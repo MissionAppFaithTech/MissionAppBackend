@@ -315,6 +315,28 @@ test.group('Faith communities - CRUD', (group) => {
     assert.lengthOf(await Pastor.query().where('faith_community_id', id), 0)
   })
 
+  test('persiste o website na atualização', async ({ client, assert }) => {
+    const { user, password } = await createTestUser()
+    const accessToken = await loginAndGetAccessToken(user.email, password, client)
+    const store = await client
+      .post(router.builder().make('v1.faith_communities.store')!)
+      .header('Authorization', `Bearer ${accessToken}`)
+      .json({ name: 'Igreja Com Site', city: 'Natal', website: 'https://antigo.example.com' })
+
+    store.assertStatus(200)
+    const id = (store.body() as ApiBody).data.faithCommunity.id as string
+
+    const update = await client
+      .patch(router.builder().params({ id }).make('v1.faith_communities.update')!)
+      .header('Authorization', `Bearer ${accessToken}`)
+      .json({ website: 'https://novo.example.com' })
+
+    update.assertStatus(200)
+    assert.equal((update.body() as ApiBody).data.faithCommunity.website, 'https://novo.example.com')
+    const persisted = await FaithCommunity.findOrFail(id)
+    assert.equal(persisted.website, 'https://novo.example.com')
+  })
+
   test('exige o nome do pastor quando o telefone é enviado na criação', async ({
     client,
     assert,

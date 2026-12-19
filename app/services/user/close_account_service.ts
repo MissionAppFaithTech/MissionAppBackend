@@ -1,0 +1,161 @@
+import { AccountClosure } from '#enums/user/account_closure'
+import { UserRole } from '#enums/user/user_role'
+import { SystemAction } from '#enums/user_action_audit/system_action_type'
+import MediaAssetsDiscarded from '#events/media_asset/media_assets_discarded'
+import AccountClosed from '#events/user/account_closed'
+import AccountClosureForbiddenException from '#exceptions/user/account_closure_forbidden_exception'
+import MediaAsset from '#models/media_asset'
+import User from '#models/user'
+import UserActionAudit from '#models/user_action_audit'
+import { AuthRevocationService } from '#services/auth/auth_revocation_service'
+import { RefreshTokenService } from '#services/auth/refresh_token_service'
+import db from '@adonisjs/lucid/services/db'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { DateTime } from 'luxon'
+
+type CloseAccountPayload = {
+  currentPassword: string
+}
+
+type CloseAccountContext = {
+  ipAddress: string | null
+}
+
+/** Só o titular missionário ou apoiador encerra a própria conta. */
+function assertClosable(role: UserRole): void {
+  if (role !== UserRole.MISSIONARY && role !== UserRole.SUPPORTER) {
+    throw new AccountClosureForbiddenException(
+      'Somente contas de missionário ou apoiador podem ser encerradas pelo titular'
+    )
+  }
+}
+
+/**
+ * Encerramento de conta pelo próprio titular (RF 15.5), mediante a senha
+ * atual. Missionário é desativado (exclusão lógica): some de tudo que é
+ * público, mas mantém seguidores, e-mail e username para uma reativação por
+ * administradores. Apoiador é excluído de fato: as FKs apagam sessões,
+ * seguidas, curtidas e comentários e desvinculam catálogos, auditorias e
+ * arquivos; os arquivos enviados por ele são descartados do storage.
+ */
+export class CloseAccountService {
+  /**
+   * @param actor Usuário autenticado que pede o encerramento.
+   * @param payload Senha atual em texto plano.
+   * @param context IP de origem, gravado na auditoria.
+   * @returns `DEACTIVATED` (missionário) ou `DELETED` (apoiador).
+   * @throws {AccountClosureForbiddenException} Papel diferente de missionário e apoiador.
+   * @throws {errors.E_VALIDATION_ERROR} Senha atual incorreta (campo `currentPassword`).
+   * @example
+   * const closure = await new CloseAccountService().execute(user, { currentPassword }, { ipAddress })
+   */
+  async execute(
+    actor: User,
+    payload: CloseAccountPayload,
+    context: CloseAccountContext
+  ): Promise<AccountClosure> {
+    // Recusa cedo pelo papel autenticado, antes de qualquer lock ou senha.
+    assertClosable(actor.role)
+
+    await actor.validatePassword(payload.currentPassword)
+
+    const { closure, role, discarded } = await db.transaction(async (trx) => {
+      // NOTE: mesma ordem de locks do `FollowsService` (vínculos de seguidor,
+      // depois `users`), para um unfollow simultâneo não travar em deadlock
+      await trx.from('followers').where('follower_id', actor.id).select('id').forUpdate()
+      const user = await this.lock(actor.id, trx)
+      // O papel vale como está na linha bloqueada: uma conversão concorrente de
+      // apoiador para missionário não pode levar à exclusão definitiva.
+      assertClosable(user.role)
+
+      return user.role === UserRole.MISSIONARY
+        ? { closure: await this.deactivate(user, context, trx), role: user.role, discarded: [] }
+        : { ...(await this.delete(user, context, trx)), role: user.role }
+    })
+
+    if (closure === AccountClosure.DEACTIVATED) {
+      await new AuthRevocationService().revokeAllSessions(actor.id, new RefreshTokenService())
+    }
+    if (discarded.length > 0) {
+      await MediaAssetsDiscarded.dispatch(discarded)
+    }
+
+    await AccountClosed.dispatch(actor.id, role, closure)
+
+    return closure
+  }
+
+  private async deactivate(
+    user: User,
+    context: CloseAccountContext,
+    trx: TransactionClientContract
+  ): Promise<AccountClosure> {
+    user.deletedAt = DateTime.now()
+    // NOTE: um link de redefinição já enviado não pode reabrir a conta
+    user.recoveryPasswordToken = null
+    user.recoveryPasswordTokenExpiresAt = null
+    await user.save()
+
+    await this.audit(
+      SystemAction.ACCOUNT_INACTIVATED,
+      user,
+      AccountClosure.DEACTIVATED,
+      context,
+      trx
+    )
+
+    return AccountClosure.DEACTIVATED
+  }
+
+  private async delete(
+    user: User,
+    context: CloseAccountContext,
+    trx: TransactionClientContract
+  ): Promise<{ closure: AccountClosure; discarded: string[] }> {
+    await this.audit(SystemAction.ACCOUNT_DELETED, user, AccountClosure.DELETED, context, trx)
+
+    // NOTE: as linhas de `followers` somem em cascata, mas o contador em cache
+    // dos missionários seguidos não — corrige antes de excluir
+    await trx
+      .from('users')
+      .whereIn('id', trx.from('followers').select('following_id').where('follower_id', user.id))
+      .update({ followers_count: trx.raw('GREATEST(followers_count - 1, 0)') })
+
+    const assets = await MediaAsset.query({ client: trx })
+      .where('uploadedByUserId', user.id)
+      .select('id')
+    const assetIds = new Set(assets.map((asset) => asset.id))
+    if (user.profilePictureId) assetIds.add(user.profilePictureId)
+
+    await user.delete()
+
+    return { closure: AccountClosure.DELETED, discarded: [...assetIds] }
+  }
+
+  private lock(userId: string, trx: TransactionClientContract): Promise<User> {
+    return User.query({ client: trx }).where('id', userId).forUpdate().firstOrFail()
+  }
+
+  /**
+   * Na exclusão, `actor_id`/`target_id` viram null pela FK (SET NULL): o
+   * registro fica sem dado pessoal, só com o papel e o tipo de encerramento.
+   */
+  private async audit(
+    actionType: SystemAction,
+    user: User,
+    closure: AccountClosure,
+    context: CloseAccountContext,
+    trx: TransactionClientContract
+  ): Promise<void> {
+    await UserActionAudit.create(
+      {
+        actionType,
+        actorId: user.id,
+        targetId: user.id,
+        ipAddress: context.ipAddress,
+        metadata: { closure, role: user.role },
+      },
+      { client: trx }
+    )
+  }
+}

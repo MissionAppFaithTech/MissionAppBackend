@@ -9,3 +9,6 @@
  * campo separado no payload.
  */
 export const EMAIL_QUEUE_NAME = 'emails'
+
+/** Contato do suporte citado nos emails de segurança (o mesmo do `SUPPORT.md`). */
+export const SUPPORT_EMAIL = 'missionapp.faithtech@gmail.com'

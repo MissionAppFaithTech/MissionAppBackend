@@ -230,6 +230,8 @@ paths:
       description: >-
         Valida a senha atual e atualiza o e-mail de acesso do usuário autenticado,
         garantindo que o novo endereço seja diferente do atual e único na plataforma.
+        Em seguida enfileira um aviso de segurança para o endereço anterior, com o
+        novo endereço mascarado.
       security:
         - bearerAuth: []
       requestBody:
@@ -271,7 +273,8 @@ paths:
         Valida a senha atual, atualiza o hash e dispara revogação global:
         incrementa o auth_version do usuário (invalidando todos os access
         tokens ativos, incluindo o da própria requisição na próxima chamada)
-        e revoga todos os refresh tokens. Ver ADR-0023.
+        e revoga todos os refresh tokens. Ver ADR-0023. Em seguida enfileira um
+        aviso de segurança para o e-mail da conta (RF 15.4).
       security:
         - bearerAuth: []
       requestBody:
@@ -299,6 +302,62 @@ paths:
           description: >-
             Senha atual incorreta, ou nova senha/confirmação inválidas. Códigos:
             `E_VALIDATION_ERROR`.
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
+
+  /account:
+    delete:
+      operationId: accountDestroy
+      tags: [user]
+      summary: Encerramento da própria conta
+      description: >-
+        Encerra a conta do usuário autenticado mediante a senha atual (RF 15.5).
+        Missionário é desativado (exclusão lógica, `closure: DEACTIVATED`): todas
+        as sessões são revogadas, o perfil público, as postagens, o projeto de
+        impacto, o feed dos seguidores e a busca deixam de mostrá-lo, os vínculos
+        de seguidores são mantidos e o e-mail e o username continuam reservados;
+        o login passa a responder 403 `E_ACCOUNT_DEACTIVATED`. Apoiador é
+        excluído de fato (`closure: DELETED`): sessões, seguidas, curtidas e
+        comentários são apagados, catálogos que ele cadastrou ficam sem dono e
+        os arquivos que enviou (foto de perfil incluída) são removidos do
+        storage. Administradores não encerram a própria conta.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloseAccountRequest'
+      responses:
+        '200':
+          description: Conta encerrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountClosureResponse'
+        '401':
+          description: >-
+            Access token ausente, inválido ou revogado. Códigos:
+            `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            Só missionários e apoiadores encerram a própria conta. Códigos:
+            `E_ACCOUNT_CLOSURE_FORBIDDEN`.
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '422':
+          description: >-
+            Senha atual ausente ou incorreta (campo `currentPassword`, regra
+            `current_password`). Códigos: `E_VALIDATION_ERROR`.
           content:
             application/json:
               schema:
@@ -427,6 +486,28 @@ components:
           maxLength: 254
         currentPassword:
           type: string
+
+    CloseAccountRequest:
+      type: object
+      required: [currentPassword]
+      properties:
+        currentPassword:
+          type: string
+
+    AccountClosureResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [closure]
+          properties:
+            closure:
+              type: string
+              enum: [DEACTIVATED, DELETED]
+              description: >-
+                `DEACTIVATED` para missionário (exclusão lógica, reativável por
+                administradores); `DELETED` para apoiador (exclusão definitiva).
 
     ChangePasswordRequest:
       type: object

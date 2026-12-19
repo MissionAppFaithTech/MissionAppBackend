@@ -38,6 +38,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            Senha correta, mas a conta foi desativada pelo titular (encerramento
+            de conta de missionário). A mensagem é "Conta desativada. Fale com o
+            suporte para reativá-la.". Com senha errada a resposta continua 400.
+            Códigos: `E_ACCOUNT_DEACTIVATED`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
           description: >-
             Erro de validação do corpo da requisição. Códigos:
@@ -168,6 +178,14 @@ paths:
             fora da janela de tolerância (`E_INVALID_REFRESH_TOKEN`; no último
             caso, toda a família foi invalidada). Códigos:
             `E_INVALID_REFRESH_TOKEN`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            A conta dona do refresh token foi desativada pelo titular; a sessão
+            é revogada. Códigos: `E_ACCOUNT_DEACTIVATED`.
           content:
             application/json:
               schema:

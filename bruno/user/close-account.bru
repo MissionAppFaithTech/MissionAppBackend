@@ -1,0 +1,29 @@
+meta {
+  name: Close Account
+  type: http
+  seq: 8
+}
+
+delete {
+  url: {{base_url}}/api/v1/account
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{auth_token}}
+}
+
+body:json {
+  {
+    "currentPassword": "senha12345"
+  }
+}
+
+docs {
+  Encerra a conta do usuário autenticado mediante a senha atual (RF 15.5).
+  Missionário é desativado (`closure: DEACTIVATED`) e passa a ter o login
+  recusado com 403 `E_ACCOUNT_DEACTIVATED`; apoiador é excluído
+  (`closure: DELETED`). Administrador recebe 403 `E_ACCOUNT_CLOSURE_FORBIDDEN`.
+  Atenção: a conta usada no `auth_token` deixa de funcionar.
+}

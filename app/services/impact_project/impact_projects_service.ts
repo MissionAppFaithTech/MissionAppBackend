@@ -46,7 +46,7 @@ type UpdateImpactProjectPayload = {
  */
 export class ImpactProjectsService {
   async list(filters: ListImpactProjectsFilters = {}) {
-    const query = this.withMedia(ImpactProject.query())
+    const query = this.withMedia(this.visible(ImpactProject.query()))
 
     if (filters.search) {
       query.whereILike('title', `%${escapeLike(filters.search)}%`)
@@ -66,12 +66,21 @@ export class ImpactProjectsService {
   }
 
   async show(id: string): Promise<ImpactProject> {
-    const project = await this.withMedia(ImpactProject.query()).where('id', id).first()
+    const project = await this.withMedia(this.visible(ImpactProject.query()))
+      .where('id', id)
+      .first()
     if (!project) {
       throw new ImpactProjectNotFoundException('Projeto de impacto não encontrado')
     }
 
     return project
+  }
+
+  /** Esconde o projeto de missionário com a conta desativada (exclusão lógica). */
+  private visible(query: ModelQueryBuilderContract<typeof ImpactProject>) {
+    return query.whereHas('missionary', (missionary) =>
+      missionary.whereHas('user', (user) => user.whereNull('deletedAt'))
+    )
   }
 
   async create(actor: User, payload: CreateImpactProjectPayload): Promise<ImpactProject> {
