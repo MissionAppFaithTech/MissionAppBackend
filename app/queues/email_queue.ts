@@ -1,4 +1,5 @@
 import { bullMQConnection } from '#config/redis'
+import { QUEUE_RETRY_OPTIONS } from '#constants/queue'
 import { EMAIL_QUEUE_NAME } from '#constants/mail'
 import type { PASSWORD_RESET_EMAIL_JOB_NAME } from '#constants/password_reset'
 import type {
@@ -32,4 +33,8 @@ export const emailQueue = new Queue<
   | typeof WELCOME_EMAIL_JOB_NAME
   | typeof PASSWORD_CHANGED_EMAIL_JOB_NAME
   | typeof EMAIL_CHANGED_EMAIL_JOB_NAME
->(EMAIL_QUEUE_NAME, { connection: bullMQConnection })
+>(EMAIL_QUEUE_NAME, {
+  connection: bullMQConnection,
+  // NOTE: uma falha transitória do SMTP não pode descartar um aviso de segurança
+  defaultJobOptions: QUEUE_RETRY_OPTIONS,
+})

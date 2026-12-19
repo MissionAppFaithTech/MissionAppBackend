@@ -1,4 +1,5 @@
 import { bullMQConnection } from '#config/redis'
+import { QUEUE_RETRY_OPTIONS } from '#constants/queue'
 import type { CATALOG_INDEXING_JOB_NAME } from '#constants/catalog_search'
 import type {
   MISSIONARY_INDEXING_JOB_NAME,
@@ -36,4 +37,6 @@ export const searchIndexingQueue = new Queue<
   | typeof MISSIONARY_SEARCH_REMOVAL_JOB_NAME
 >(SEARCH_INDEXING_QUEUE_NAME, {
   connection: bullMQConnection,
+  // NOTE: com o Elasticsearch fora do ar, a remoção de um desativado não pode se perder
+  defaultJobOptions: QUEUE_RETRY_OPTIONS,
 })
