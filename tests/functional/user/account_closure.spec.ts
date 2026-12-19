@@ -10,6 +10,7 @@ import MediaAsset from '#models/media_asset'
 import Post from '#models/post'
 import User from '#models/user'
 import UserActionAudit from '#models/user_action_audit'
+import { CloseAccountService } from '#services/user/close_account_service'
 import { emailQueue } from '#queues/email_queue'
 import { searchIndexingQueue } from '#queues/search_indexing_queue'
 import { randomPassword } from '#tests/functional/auth/helpers'
@@ -481,5 +482,32 @@ test.group('User - encerramento de conta de apoiador (exclusão)', (group) => {
       .json({ login: user.email, password })
 
     login.assertStatus(400)
+  })
+})
+
+test.group('User - encerramento de conta (concorrência)', (group) => {
+  group.each.setup(async () => {
+    const rollback = await testUtils.db().wrapInGlobalTransaction()
+    return rollback
+  })
+
+  test('decide pelo papel da linha bloqueada, não pelo snapshot da autenticação', async ({
+    assert,
+  }) => {
+    const { user: snapshot, password } = await createActiveSupporter()
+    // O snapshot é o que a autenticação carregou do banco (papel SUPPORTER)...
+    await snapshot.refresh()
+    // ...e uma conversão concorrente para missionário terminou depois da autenticação.
+    await User.query().where('id', snapshot.id).update({ role: UserRole.MISSIONARY })
+
+    const closure = await new CloseAccountService().execute(
+      snapshot,
+      { currentPassword: password },
+      { ipAddress: null }
+    )
+
+    assert.equal(closure, 'DEACTIVATED')
+    const persisted = await User.findOrFail(snapshot.id)
+    assert.isNotNull(persisted.deletedAt)
   })
 })

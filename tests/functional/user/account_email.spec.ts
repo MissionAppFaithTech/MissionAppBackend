@@ -1,6 +1,7 @@
 import { EMAIL_CHANGED_EMAIL_JOB_NAME } from '#constants/security_notification'
 import User from '#models/user'
 import { emailQueue } from '#queues/email_queue'
+import { ChangeEmailService } from '#services/user/change_email_service'
 import { createTestUser, randomPassword } from '#tests/functional/auth/helpers'
 import router from '@adonisjs/core/services/router'
 import testUtils from '@adonisjs/core/services/test_utils'
@@ -198,5 +199,31 @@ test.group('User - account email update', (group) => {
     response.assertStatus(422)
     assert.equal((response.body() as any).errors[0].field, 'email')
     assert.equal((response.body() as any).errors[0].rule, 'database.unique')
+  })
+})
+
+test.group('User - account email update (concorrência)', (group) => {
+  group.each.setup(async () => {
+    const rollback = await testUtils.db().wrapInGlobalTransaction()
+    return rollback
+  })
+
+  test('avisa o endereço que a troca de fato substituiu, não o do snapshot', async ({ assert }) => {
+    const { user: snapshot, password } = await createTestUser()
+    const replaced = `intermediario.${Date.now()}@example.com`
+    // Outra troca (A→B) terminou depois da autenticação desta (que ainda vê A).
+    await User.query().where('id', snapshot.id).update({ email: replaced })
+    const newEmail = `final.${Date.now()}@example.com`
+
+    const updated = await new ChangeEmailService().execute(snapshot, {
+      email: newEmail,
+      currentPassword: password,
+    })
+
+    assert.equal(updated.email, newEmail)
+    const enqueued = await findEmailChangedJob(replaced)
+    assert.isNotNull(enqueued)
+    assert.isNull(await findEmailChangedJob(snapshot.email))
+    await enqueued?.job.remove()
   })
 })

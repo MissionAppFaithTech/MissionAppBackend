@@ -21,6 +21,15 @@ type CloseAccountContext = {
   ipAddress: string | null
 }
 
+/** Só o titular missionário ou apoiador encerra a própria conta. */
+function assertClosable(role: UserRole): void {
+  if (role !== UserRole.MISSIONARY && role !== UserRole.SUPPORTER) {
+    throw new AccountClosureForbiddenException(
+      'Somente contas de missionário ou apoiador podem ser encerradas pelo titular'
+    )
+  }
+}
+
 /**
  * Encerramento de conta pelo próprio titular (RF 15.5), mediante a senha
  * atual. Missionário é desativado (exclusão lógica): some de tudo que é
@@ -45,76 +54,82 @@ export class CloseAccountService {
     payload: CloseAccountPayload,
     context: CloseAccountContext
   ): Promise<AccountClosure> {
-    if (actor.role !== UserRole.MISSIONARY && actor.role !== UserRole.SUPPORTER) {
-      throw new AccountClosureForbiddenException(
-        'Somente contas de missionário ou apoiador podem ser encerradas pelo titular'
-      )
-    }
+    // Recusa cedo pelo papel autenticado, antes de qualquer lock ou senha.
+    assertClosable(actor.role)
 
     await actor.validatePassword(payload.currentPassword)
 
-    const closure =
-      actor.role === UserRole.MISSIONARY
-        ? await this.deactivate(actor, context)
-        : await this.delete(actor, context)
-
-    await AccountClosed.dispatch(actor.id, actor.role, closure)
-
-    return closure
-  }
-
-  private async deactivate(actor: User, context: CloseAccountContext): Promise<AccountClosure> {
-    await db.transaction(async (trx) => {
+    const { closure, role, discarded } = await db.transaction(async (trx) => {
+      // NOTE: mesma ordem de locks do `FollowsService` (vínculos de seguidor,
+      // depois `users`), para um unfollow simultâneo não travar em deadlock
+      await trx.from('followers').where('follower_id', actor.id).select('id').forUpdate()
       const user = await this.lock(actor.id, trx)
-      user.deletedAt = DateTime.now()
-      // NOTE: um link de redefinição já enviado não pode reabrir a conta
-      user.recoveryPasswordToken = null
-      user.recoveryPasswordTokenExpiresAt = null
-      await user.save()
+      // O papel vale como está na linha bloqueada: uma conversão concorrente de
+      // apoiador para missionário não pode levar à exclusão definitiva.
+      assertClosable(user.role)
 
-      await this.audit(
-        SystemAction.ACCOUNT_INACTIVATED,
-        user,
-        AccountClosure.DEACTIVATED,
-        context,
-        trx
-      )
+      return user.role === UserRole.MISSIONARY
+        ? { closure: await this.deactivate(user, context, trx), role: user.role, discarded: [] }
+        : { ...(await this.delete(user, context, trx)), role: user.role }
     })
 
-    await new AuthRevocationService().revokeAllSessions(actor.id, new RefreshTokenService())
-
-    return AccountClosure.DEACTIVATED
-  }
-
-  private async delete(actor: User, context: CloseAccountContext): Promise<AccountClosure> {
-    const discarded = await db.transaction(async (trx) => {
-      const user = await this.lock(actor.id, trx)
-
-      await this.audit(SystemAction.ACCOUNT_DELETED, user, AccountClosure.DELETED, context, trx)
-
-      // NOTE: as linhas de `followers` somem em cascata, mas o contador em cache
-      // dos missionários seguidos não — corrige antes de excluir
-      await trx
-        .from('users')
-        .whereIn('id', trx.from('followers').select('following_id').where('follower_id', user.id))
-        .update({ followers_count: trx.raw('GREATEST(followers_count - 1, 0)') })
-
-      const assets = await MediaAsset.query({ client: trx })
-        .where('uploadedByUserId', user.id)
-        .select('id')
-      const assetIds = new Set(assets.map((asset) => asset.id))
-      if (user.profilePictureId) assetIds.add(user.profilePictureId)
-
-      await user.delete()
-
-      return [...assetIds]
-    })
-
+    if (closure === AccountClosure.DEACTIVATED) {
+      await new AuthRevocationService().revokeAllSessions(actor.id, new RefreshTokenService())
+    }
     if (discarded.length > 0) {
       await MediaAssetsDiscarded.dispatch(discarded)
     }
 
-    return AccountClosure.DELETED
+    await AccountClosed.dispatch(actor.id, role, closure)
+
+    return closure
+  }
+
+  private async deactivate(
+    user: User,
+    context: CloseAccountContext,
+    trx: TransactionClientContract
+  ): Promise<AccountClosure> {
+    user.deletedAt = DateTime.now()
+    // NOTE: um link de redefinição já enviado não pode reabrir a conta
+    user.recoveryPasswordToken = null
+    user.recoveryPasswordTokenExpiresAt = null
+    await user.save()
+
+    await this.audit(
+      SystemAction.ACCOUNT_INACTIVATED,
+      user,
+      AccountClosure.DEACTIVATED,
+      context,
+      trx
+    )
+
+    return AccountClosure.DEACTIVATED
+  }
+
+  private async delete(
+    user: User,
+    context: CloseAccountContext,
+    trx: TransactionClientContract
+  ): Promise<{ closure: AccountClosure; discarded: string[] }> {
+    await this.audit(SystemAction.ACCOUNT_DELETED, user, AccountClosure.DELETED, context, trx)
+
+    // NOTE: as linhas de `followers` somem em cascata, mas o contador em cache
+    // dos missionários seguidos não — corrige antes de excluir
+    await trx
+      .from('users')
+      .whereIn('id', trx.from('followers').select('following_id').where('follower_id', user.id))
+      .update({ followers_count: trx.raw('GREATEST(followers_count - 1, 0)') })
+
+    const assets = await MediaAsset.query({ client: trx })
+      .where('uploadedByUserId', user.id)
+      .select('id')
+    const assetIds = new Set(assets.map((asset) => asset.id))
+    if (user.profilePictureId) assetIds.add(user.profilePictureId)
+
+    await user.delete()
+
+    return { closure: AccountClosure.DELETED, discarded: [...assetIds] }
   }
 
   private lock(userId: string, trx: TransactionClientContract): Promise<User> {
