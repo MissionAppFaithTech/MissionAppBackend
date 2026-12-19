@@ -1,3 +1,4 @@
+import PasswordChanged from '#events/auth/password_changed'
 import { AuthRevocationService } from '#services/auth/auth_revocation_service'
 import { LoginAttemptService } from '#services/auth/login_attempt_service'
 import { RefreshTokenService } from '#services/auth/refresh_token_service'
@@ -18,6 +19,8 @@ export default class AccountPasswordController {
       new AuthRevocationService().revokeAllSessions(user.id, new RefreshTokenService()),
       new LoginAttemptService().recordSuccess(user),
     ])
+
+    await PasswordChanged.dispatch(user.fullName, user.email)
 
     return { message: 'Password changed successfully' }
   }

@@ -511,7 +511,7 @@ paths:
       tags:
         - user
       summary: Troca de e-mail de login
-      description: Valida a senha atual e atualiza o e-mail de acesso do usuário autenticado, garantindo que o novo endereço seja diferente do atual e único na plataforma.
+      description: Valida a senha atual e atualiza o e-mail de acesso do usuário autenticado, garantindo que o novo endereço seja diferente do atual e único na plataforma. Em seguida enfileira um aviso de segurança para o endereço anterior, com o novo endereço mascarado.
       security:
         - bearerAuth: []
       requestBody:
@@ -549,7 +549,7 @@ paths:
       tags:
         - user
       summary: Troca de senha
-      description: 'Valida a senha atual, atualiza o hash e dispara revogação global: incrementa o auth_version do usuário (invalidando todos os access tokens ativos, incluindo o da própria requisição na próxima chamada) e revoga todos os refresh tokens. Ver ADR-0023.'
+      description: 'Valida a senha atual, atualiza o hash e dispara revogação global: incrementa o auth_version do usuário (invalidando todos os access tokens ativos, incluindo o da própria requisição na próxima chamada) e revoga todos os refresh tokens. Ver ADR-0023. Em seguida enfileira um aviso de segurança para o e-mail da conta (RF 15.4).'
       security:
         - bearerAuth: []
       requestBody:

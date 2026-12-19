@@ -1,4 +1,6 @@
+import EmailChanged from '#events/user/email_changed'
 import User from '#models/user'
+import { emailMask } from '#utils/email_mask'
 import { fieldValidationError } from '#utils/field_validation_error'
 import { uniqueViolationFieldError } from '#utils/unique_violation_field_error'
 import db from '@adonisjs/lucid/services/db'
@@ -14,7 +16,8 @@ type ChangeEmailPayload = {
  */
 export class ChangeEmailService {
   /**
-   * Confirma a senha atual do usuário e altera seu e-mail de acesso.
+   * Confirma a senha atual do usuário e altera seu e-mail de acesso. Após o
+   * commit, avisa o endereço anterior (evento `EmailChanged`).
    *
    * @param actor Usuário autenticado que solicita a troca.
    * @param payload Novo e-mail normalizado e senha atual em texto plano.
@@ -43,6 +46,8 @@ export class ChangeEmailService {
       throw fieldValidationError('email', 'database.unique', 'Este e-mail já está em uso.')
     }
 
+    const previousEmail = actor.email
+
     try {
       await db.transaction(async (trx) => {
         actor.useTransaction(trx)
@@ -52,6 +57,8 @@ export class ChangeEmailService {
     } catch (error) {
       throw uniqueViolationFieldError(error) ?? error
     }
+
+    await EmailChanged.dispatch(actor.fullName, previousEmail, emailMask(actor.email))
 
     await actor.load('profilePicture')
     return actor

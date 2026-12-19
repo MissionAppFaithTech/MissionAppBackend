@@ -1,3 +1,4 @@
+import { SUPPORT_EMAIL } from '#constants/mail'
 import env from '#start/env'
 import app from '@adonisjs/core/services/app'
 import { defineConfig, transports } from '@adonisjs/mail'
@@ -13,6 +14,7 @@ const mailConfig = defineConfig({
 
   globals: {
     brandName: 'MissionApp',
+    supportEmail: SUPPORT_EMAIL,
     /**
      * Path absoluto das logos usadas no header dos emails. Consumido pelo
      * helper `embedImage` do Edge (injetado por `@adonisjs/mail`) dentro de
