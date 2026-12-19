@@ -18,6 +18,7 @@ export const listeners = {
   },
   user: {
     IndexMissionaryListener: () => import('#listeners/user/index_missionary_listener'),
+    RemoveMissionaryFromSearchListener: () => import('#listeners/user/remove_missionary_from_search_listener'),
     SendEmailChangedEmailListener: () => import('#listeners/user/send_email_changed_email_listener'),
     SendWelcomeEmailListener: () => import('#listeners/user/send_welcome_email_listener'),
   },

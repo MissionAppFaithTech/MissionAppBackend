@@ -22,3 +22,6 @@ export const ACCOUNT_LOCK_MAX_SECONDS = 24 * 60 * 60
  * como incidente isolado, não ataque contínuo).
  */
 export const LOCK_COUNT_DECAY_DAYS = 1
+
+/** Mensagem da recusa de login (e de refresh) de uma conta desativada pelo titular. */
+export const ACCOUNT_DEACTIVATED_MESSAGE = 'Conta desativada. Fale com o suporte para reativá-la.'

@@ -39,6 +39,19 @@ export class MissionarySearchService {
   }
 
   /**
+   * Tira um missionário do índice — conta desativada não aparece em busca.
+   * Documento ou índice ausente não é erro.
+   *
+   * @param userId ID do usuário (o `_id` do documento).
+   * @returns Nada.
+   * @example
+   * await service.remove(user.id)
+   */
+  async remove(userId: string): Promise<void> {
+    await searchClient.remove(MISSIONARY_SEARCH_INDEX, userId)
+  }
+
+  /**
    * Busca missionários pelo nome — full-text, tolera erro de digitação
    * (`fuzziness: 'AUTO'`) e palavra parcial.
    *

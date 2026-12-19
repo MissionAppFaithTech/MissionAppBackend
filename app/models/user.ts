@@ -1,11 +1,12 @@
 // fallow-ignore-file circular-dependency -- relacionamento Lucid com lazy loading via callback; ciclo inexistente em runtime
-import { AUTH_UIDS } from '#constants/user'
+import { ACCOUNT_DEACTIVATED_MESSAGE, AUTH_UIDS } from '#constants/user'
 import { UserSchema } from '#database/schema'
 import { AuthenticationStatus } from '#enums/authentication_audit/authentication_status'
 import { Gender } from '#enums/user/gender'
 import { MembershipStatus } from '#enums/user/membership_status'
 import { UserRole } from '#enums/user/user_role'
 import LoginAttempted from '#events/auth/login_attempted'
+import AccountDeactivatedException from '#exceptions/auth/account_deactivated_exception'
 import { LoginAttemptService } from '#services/auth/login_attempt_service'
 import { compose } from '@adonisjs/core/helpers'
 import { belongsTo, hasMany } from '@adonisjs/lucid/orm'
@@ -81,6 +82,7 @@ export default class User extends compose(
    * @returns Usuário autenticado.
    * @throws {AccountLockedException} Conta bloqueada por excesso de tentativas.
    * @throws {errors.E_INVALID_CREDENTIALS} Credenciais inválidas (do mixin original).
+   * @throws {AccountDeactivatedException} Senha certa, mas a conta foi desativada pelo titular.
    * @example
    * const user = await User.verifyCredentials(email, password)
    */
@@ -98,14 +100,10 @@ export default class User extends compose(
       }
     }
 
+    let verified: User
+
     try {
-      const verified = (await super.verifyCredentials(uid, password)) as User
-
-      await loginAttemptService.recordSuccess(verified)
-
-      await LoginAttempted.dispatch(verified.id, AuthenticationStatus.SUCCESS)
-
-      return verified
+      verified = (await super.verifyCredentials(uid, password)) as User
     } catch (error) {
       if (user) {
         await loginAttemptService.recordFailure(user)
@@ -118,5 +116,18 @@ export default class User extends compose(
 
       throw error
     }
+
+    // NOTE: só depois da senha certa — com senha errada a resposta continua a
+    // mesma de credenciais inválidas, sem revelar que a conta foi desativada
+    if (verified.deletedAt) {
+      await LoginAttempted.dispatch(verified.id, AuthenticationStatus.BLOCKED)
+      throw new AccountDeactivatedException(ACCOUNT_DEACTIVATED_MESSAGE)
+    }
+
+    await loginAttemptService.recordSuccess(verified)
+
+    await LoginAttempted.dispatch(verified.id, AuthenticationStatus.SUCCESS)
+
+    return verified
   }
 }

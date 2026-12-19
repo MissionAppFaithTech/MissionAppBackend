@@ -1,3 +1,5 @@
+import { ACCOUNT_DEACTIVATED_MESSAGE } from '#constants/user'
+import AccountDeactivatedException from '#exceptions/auth/account_deactivated_exception'
 import User from '#models/user'
 import { AuthRevocationService } from '#services/auth/auth_revocation_service'
 import { RefreshTokenService } from '#services/auth/refresh_token_service'
@@ -11,13 +13,21 @@ export default class RefreshTokensController {
     const validated = await request.validateUsing(refreshValidator)
     const meta = await toDeviceMetadata(request)
 
-    const { userId, newRaw, familyId } = await new RefreshTokenService().rotate(
+    const refreshTokenService = new RefreshTokenService()
+    const { userId, newRaw, familyId } = await refreshTokenService.rotate(
       validated.refreshToken,
       meta,
       new AuthRevocationService()
     )
 
     const user = await User.findOrFail(userId)
+    // NOTE: o encerramento já revoga todos os refresh tokens; isto só fecha a
+    // janela de um refresh concorrente com o encerramento
+    if (user.deletedAt) {
+      await refreshTokenService.revokeFamily(familyId, userId)
+      throw new AccountDeactivatedException(ACCOUNT_DEACTIVATED_MESSAGE)
+    }
+
     const tokens = await new TokenIssuanceService().deliver(auth, user, newRaw, familyId)
 
     return serialize(tokens)

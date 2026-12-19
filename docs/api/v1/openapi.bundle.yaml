@@ -60,6 +60,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            Senha correta, mas a conta foi desativada pelo titular (encerramento
+            de conta de missionário). A mensagem é "Conta desativada. Fale com o
+            suporte para reativá-la.". Com senha errada a resposta continua 400.
+            Códigos: `E_ACCOUNT_DEACTIVATED`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
           description: >-
             Erro de validação do corpo da requisição. Códigos:
@@ -170,6 +180,14 @@ paths:
             fora da janela de tolerância (`E_INVALID_REFRESH_TOKEN`; no último
             caso, toda a família foi invalidada). Códigos:
             `E_INVALID_REFRESH_TOKEN`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            A conta dona do refresh token foi desativada pelo titular; a sessão
+            é revogada. Códigos: `E_ACCOUNT_DEACTIVATED`.
           content:
             application/json:
               schema:
@@ -501,6 +519,52 @@ paths:
           description: >-
             Erro de validação dos campos de perfil. Códigos:
             `E_VALIDATION_ERROR`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+  /account:
+    delete:
+      operationId: accountDestroy
+      tags:
+        - user
+      summary: Encerramento da própria conta
+      description: 'Encerra a conta do usuário autenticado mediante a senha atual (RF 15.5). Missionário é desativado (exclusão lógica, `closure: DEACTIVATED`): todas as sessões são revogadas, o perfil público, as postagens, o projeto de impacto, o feed dos seguidores e a busca deixam de mostrá-lo, os vínculos de seguidores são mantidos e o e-mail e o username continuam reservados; o login passa a responder 403 `E_ACCOUNT_DEACTIVATED`. Apoiador é excluído de fato (`closure: DELETED`): sessões, seguidas, curtidas e comentários são apagados, catálogos que ele cadastrou ficam sem dono e os arquivos que enviou (foto de perfil incluída) são removidos do storage. Administradores não encerram a própria conta.'
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloseAccountRequest'
+      responses:
+        '200':
+          description: Conta encerrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountClosureResponse'
+        '401':
+          description: >-
+            Access token ausente, inválido ou revogado. Códigos:
+            `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            Só missionários e apoiadores encerram a própria conta. Códigos:
+            `E_ACCOUNT_CLOSURE_FORBIDDEN`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: >-
+            Senha atual ausente ou incorreta (campo `currentPassword`, regra
+            `current_password`). Códigos: `E_VALIDATION_ERROR`.
           content:
             application/json:
               schema:
@@ -3404,6 +3468,29 @@ components:
           maxLength: 254
         currentPassword:
           type: string
+    CloseAccountRequest:
+      type: object
+      required:
+        - currentPassword
+      properties:
+        currentPassword:
+          type: string
+    AccountClosureResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: object
+          required:
+            - closure
+          properties:
+            closure:
+              type: string
+              enum:
+                - DEACTIVATED
+                - DELETED
+              description: '`DEACTIVATED` para missionário (exclusão lógica, reativável por administradores); `DELETED` para apoiador (exclusão definitiva).'
     ChangePasswordRequest:
       type: object
       required:

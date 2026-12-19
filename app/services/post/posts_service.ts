@@ -49,7 +49,7 @@ type UpdatePostPayload = {
  */
 export class PostsService {
   async list(filters: ListPostsFilters = {}) {
-    const query = this.withImages(Post.query())
+    const query = this.withImages(this.visible(Post.query()))
 
     if (filters.missionaryId) {
       query.where('missionaryId', filters.missionaryId)
@@ -65,12 +65,19 @@ export class PostsService {
   }
 
   async show(id: string): Promise<Post> {
-    const post = await this.withImages(Post.query()).where('id', id).first()
+    const post = await this.withImages(this.visible(Post.query())).where('id', id).first()
     if (!post) {
       throw new PostNotFoundException('Postagem não encontrada')
     }
 
     return post
+  }
+
+  /** Esconde as postagens de missionário com a conta desativada (exclusão lógica). */
+  private visible(query: ModelQueryBuilderContract<typeof Post>) {
+    return query.whereHas('missionary', (missionary) =>
+      missionary.whereHas('user', (user) => user.whereNull('deletedAt'))
+    )
   }
 
   async create(actor: User, payload: CreatePostPayload): Promise<Post> {

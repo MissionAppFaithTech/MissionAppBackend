@@ -1,3 +1,4 @@
+import AccountClosed from '#events/user/account_closed'
 import EmailChanged from '#events/user/email_changed'
 import LoginAttempted from '#events/auth/login_attempted'
 import MediaAssetUploaded from '#events/media_asset/media_asset_uploaded'
@@ -38,3 +39,7 @@ emitter.listen(PasswordChanged, [
 ])
 
 emitter.listen(EmailChanged, [() => import('#listeners/user/send_email_changed_email_listener')])
+
+emitter.listen(AccountClosed, [
+  () => import('#listeners/user/remove_missionary_from_search_listener'),
+])

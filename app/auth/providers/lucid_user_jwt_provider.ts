@@ -14,7 +14,8 @@ export class LucidJwtUserProvider implements JwtUserProviderContract<User> {
   }
 
   async findById(id: string | number | bigint): Promise<JwtGuardUser<User> | null> {
-    const user = await User.find(id)
+    // NOTE: conta desativada (exclusão lógica) não autentica nem com token ainda válido
+    const user = await User.query().where('id', String(id)).whereNull('deletedAt').first()
 
     if (!user) return null
 

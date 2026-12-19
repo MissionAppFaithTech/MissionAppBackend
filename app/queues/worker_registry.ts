@@ -1,7 +1,10 @@
 import { PASSWORD_RESET_EMAIL_JOB_NAME } from '#constants/password_reset'
 import { EMAIL_QUEUE_NAME } from '#constants/mail'
 import { CATALOG_INDEXING_JOB_NAME } from '#constants/catalog_search'
-import { MISSIONARY_INDEXING_JOB_NAME } from '#constants/missionary_search'
+import {
+  MISSIONARY_INDEXING_JOB_NAME,
+  MISSIONARY_SEARCH_REMOVAL_JOB_NAME,
+} from '#constants/missionary_search'
 import {
   EMAIL_CHANGED_EMAIL_JOB_NAME,
   PASSWORD_CHANGED_EMAIL_JOB_NAME,
@@ -12,6 +15,7 @@ import { sendPasswordChangedEmail } from '#jobs/auth/send_password_changed_email
 import { sendPasswordResetEmail } from '#jobs/auth/send_password_reset_email_job'
 import { indexCatalogItem } from '#jobs/catalog/index_catalog_item_job'
 import { indexMissionary } from '#jobs/user/index_missionary_job'
+import { removeMissionaryFromSearch } from '#jobs/user/remove_missionary_from_search_job'
 import { sendEmailChangedEmail } from '#jobs/user/send_email_changed_email_job'
 import { sendWelcomeEmail } from '#jobs/user/send_welcome_email_job'
 import {
@@ -72,6 +76,11 @@ export const workerRegistry: WorkerRegistryEntry[] = [
     queueName: SEARCH_INDEXING_QUEUE_NAME,
     jobName: MISSIONARY_INDEXING_JOB_NAME,
     handle: indexMissionary,
+  },
+  {
+    queueName: SEARCH_INDEXING_QUEUE_NAME,
+    jobName: MISSIONARY_SEARCH_REMOVAL_JOB_NAME,
+    handle: removeMissionaryFromSearch,
   },
   {
     queueName: SEARCH_INDEXING_QUEUE_NAME,

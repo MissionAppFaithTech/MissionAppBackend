@@ -3,7 +3,10 @@ import User from '#models/user'
 import { AuthRevocationService } from '#services/auth/auth_revocation_service'
 import { RefreshTokenService } from '#services/auth/refresh_token_service'
 import { TokenIssuanceService } from '#services/auth/token_issuance_service'
+import { CloseAccountService } from '#services/user/close_account_service'
+import { resolveClientIp } from '#utils/client_ip'
 import { toDeviceMetadata } from '#utils/client_metadata'
+import { closeAccountValidator } from '#validators/user/close_account'
 import { signupValidator } from '#validators/user/signup'
 import type { HttpContext } from '@adonisjs/core/http'
 import UserTransformer from '#transformers/user_transformer'
@@ -43,5 +46,15 @@ export default class AccountController {
       user: UserTransformer.transform(user),
       ...tokens,
     })
+  }
+
+  async destroy({ auth, request, serialize }: HttpContext) {
+    const payload = await request.validateUsing(closeAccountValidator)
+
+    const closure = await new CloseAccountService().execute(auth.getUserOrFail(), payload, {
+      ipAddress: resolveClientIp(request),
+    })
+
+    return serialize({ closure })
   }
 }

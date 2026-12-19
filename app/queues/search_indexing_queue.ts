@@ -1,9 +1,13 @@
 import { bullMQConnection } from '#config/redis'
 import type { CATALOG_INDEXING_JOB_NAME } from '#constants/catalog_search'
-import type { MISSIONARY_INDEXING_JOB_NAME } from '#constants/missionary_search'
+import type {
+  MISSIONARY_INDEXING_JOB_NAME,
+  MISSIONARY_SEARCH_REMOVAL_JOB_NAME,
+} from '#constants/missionary_search'
 import { SEARCH_INDEXING_QUEUE_NAME } from '#constants/search'
 import type { MissionaryProfileCreatedPayload } from '#types/events/missionary/missionary_profile_created'
 import type { UserRegisteredPayload } from '#types/events/user/user_registered'
+import type { MissionarySearchRemovalPayload } from '#types/jobs/user/remove_missionary_from_search'
 import type { CatalogIndexingPayload } from '#types/services/catalog_indexing'
 import { Queue } from 'bullmq'
 
@@ -22,9 +26,14 @@ import { Queue } from 'bullmq'
  * default de `job.name` quando `DataTypeOrJob` é uma união.
  */
 export const searchIndexingQueue = new Queue<
-  UserRegisteredPayload | MissionaryProfileCreatedPayload | CatalogIndexingPayload,
+  | UserRegisteredPayload
+  | MissionaryProfileCreatedPayload
+  | CatalogIndexingPayload
+  | MissionarySearchRemovalPayload,
   void,
-  typeof MISSIONARY_INDEXING_JOB_NAME | typeof CATALOG_INDEXING_JOB_NAME
+  | typeof MISSIONARY_INDEXING_JOB_NAME
+  | typeof CATALOG_INDEXING_JOB_NAME
+  | typeof MISSIONARY_SEARCH_REMOVAL_JOB_NAME
 >(SEARCH_INDEXING_QUEUE_NAME, {
   connection: bullMQConnection,
 })
