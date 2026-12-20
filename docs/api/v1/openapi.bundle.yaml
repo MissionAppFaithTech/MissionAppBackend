@@ -2544,7 +2544,9 @@ paths:
       summary: Curte uma postagem
       description: >-
         Idempotente: curtir de novo não duplica a curtida nem o contador.
-        Postagens de missionário inativo, não aprovado ou excluído respondem 404.
+        Segue a visibilidade da leitura de `/posts/{id}`: postagem de perfil
+        não público (missionário não aprovado, inativo ou excluído) responde
+        404 para quem não é o dono nem ADMIN.
         Os contadores são eventualmente consistentes (ADR-0044): a relação é
         gravada na hora e o contador recebe um delta no cache, aplicado no
         banco em lote; a resposta já soma os deltas pendentes.
@@ -2568,7 +2570,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: >-
-            Postagem não encontrada ou indisponível. Códigos: `E_POST_NOT_FOUND`.
+            Postagem não encontrada ou fora da visibilidade de quem curte.
+            Códigos: `E_POST_NOT_FOUND`.
           content:
             application/json:
               schema:
@@ -2593,8 +2596,9 @@ paths:
       tags: [post]
       summary: Remove a curtida de uma postagem
       description: >-
-        Idempotente. Permite remover curtida mesmo se o autor da postagem foi
-        desativado. Os contadores são eventualmente consistentes (ADR-0044): a
+        Idempotente. Segue a mesma visibilidade de curtir: postagem de perfil
+        não público (inclusive de autor desativado depois da curtida) responde
+        404 para quem não é o dono nem ADMIN. Os contadores são eventualmente consistentes (ADR-0044): a
         relação é gravada na hora e o contador recebe um delta no cache,
         aplicado no banco em lote; a resposta já soma os deltas pendentes.
       security:
@@ -2617,7 +2621,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: >-
-            Postagem não encontrada. Códigos: `E_POST_NOT_FOUND`.
+            Postagem não encontrada ou fora da visibilidade de quem descurte.
+            Códigos: `E_POST_NOT_FOUND`.
           content:
             application/json:
               schema:
