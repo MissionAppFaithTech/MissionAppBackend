@@ -6,6 +6,8 @@ import { UserRole } from '#enums/user/user_role'
 import Post from '#models/post'
 import PostImage from '#models/post_image'
 import type User from '#models/user'
+import cache from '#services/shared/cache/cache'
+import { PublicReadCache } from '#services/shared/cache/public_read_cache'
 import { createTestUser } from '#tests/functional/auth/helpers'
 import {
   assertNoStorageInternals,
@@ -46,6 +48,7 @@ async function missionaryImageIds(missionaryId: string): Promise<string[]> {
 
 test.group('Posts - CRUD', (group) => {
   group.each.setup(async () => {
+    await new PublicReadCache('posts').invalidate()
     const rollback = await testUtils.db().wrapInGlobalTransaction()
     return rollback
   })
@@ -176,6 +179,7 @@ test.group('Posts - CRUD', (group) => {
 
 test.group('Posts - limite de 50 imagens por missionário (RF 8.2)', (group) => {
   group.each.setup(async () => {
+    await new PublicReadCache('posts').invalidate()
     const rollback = await testUtils.db().wrapInGlobalTransaction()
     return rollback
   })
@@ -267,6 +271,7 @@ test.group('Posts - limite de 50 imagens por missionário (RF 8.2)', (group) => 
 
 test.group('Posts - listagem por cursor (ADR-0033)', (group) => {
   group.each.setup(async () => {
+    await new PublicReadCache('posts').invalidate()
     const rollback = await testUtils.db().wrapInGlobalTransaction()
     return rollback
   })
@@ -330,6 +335,7 @@ test.group('Posts - listagem por cursor (ADR-0033)', (group) => {
 
 test.group('Posts - permissões', (group) => {
   group.each.setup(async () => {
+    await new PublicReadCache('posts').invalidate()
     const rollback = await testUtils.db().wrapInGlobalTransaction()
     return rollback
   })
@@ -440,6 +446,7 @@ test.group('Posts - permissões', (group) => {
 test.group('Posts - leitura pública (RF 1.4 / RF 24.3)', (group) => {
   group.each.setup(async () => {
     await clearCounterBuffers()
+    await new PublicReadCache('posts').invalidate()
     const rollback = await testUtils.db().wrapInGlobalTransaction()
     return async () => {
       await rollback()
@@ -671,5 +678,134 @@ test.group('Posts - leitura pública (RF 1.4 / RF 24.3)', (group) => {
 
     response.assertStatus(200)
     assert.deepEqual(contentsOf(response), ['Visível'])
+  })
+})
+
+test.group('Posts - cache da leitura anônima (ADR-0045)', (group) => {
+  group.each.setup(async () => {
+    await clearCounterBuffers()
+    await new PublicReadCache('posts').invalidate()
+    const rollback = await testUtils.db().wrapInGlobalTransaction()
+    return async () => {
+      await rollback()
+      await clearCounterBuffers()
+    }
+  })
+
+  async function ownerWithPost(client: Parameters<typeof loginAs>[0], content: string) {
+    const owner = await createActiveMissionary()
+    const token = await loginAs(client, owner.user, owner.password)
+    const response = await client.post(url.store()).bearerToken(token).json({ content })
+    response.assertStatus(200)
+    return { owner, token, id: (response.body() as ApiBody).data.post.id as string }
+  }
+
+  const contentsOf = (response: { body(): unknown }): string[] =>
+    (response.body() as ApiBody).data.posts.map((post: any) => post.content)
+
+  test('a leitura anônima vem do cache; a logada vai sempre ao banco', async ({
+    client,
+    assert,
+  }) => {
+    const { owner, token, id } = await ownerWithPost(client, 'Original')
+    const byOwner = { username: owner.user.username }
+
+    const first = await client.get(url.show(id))
+    first.assertStatus(200)
+    await client.get(url.index()).qs(byOwner)
+
+    // Mudança fora dos fluxos do dono (sem invalidação): o anônimo vê a cópia em cache
+    await Post.query().where('id', id).update({ content: 'Mudado no banco' })
+
+    const cachedShow = await client.get(url.show(id))
+    const cachedList = await client.get(url.index()).qs(byOwner)
+    assert.equal((cachedShow.body() as ApiBody).data.post.content, 'Original')
+    assert.deepEqual(contentsOf(cachedList), ['Original'])
+
+    const logged = await client.get(url.show(id)).bearerToken(token)
+    const loggedList = await client.get(url.index()).qs(byOwner).bearerToken(token)
+    assert.equal((logged.body() as ApiBody).data.post.content, 'Mudado no banco')
+    assert.deepEqual(contentsOf(loggedList), ['Mudado no banco'])
+  })
+
+  test('criar, editar e remover pelo dono invalidam o cache anônimo na hora', async ({
+    client,
+    assert,
+  }) => {
+    const owner = await createActiveMissionary()
+    const token = await loginAs(client, owner.user, owner.password)
+    const byOwner = { username: owner.user.username }
+
+    assert.deepEqual(contentsOf(await client.get(url.index()).qs(byOwner)), [])
+
+    const created = await client.post(url.store()).bearerToken(token).json({ content: 'Nova' })
+    const id = (created.body() as ApiBody).data.post.id as string
+    assert.deepEqual(contentsOf(await client.get(url.index()).qs(byOwner)), ['Nova'])
+    await client.get(url.show(id))
+
+    await client.patch(url.update(id)).bearerToken(token).json({ content: 'Editada' })
+    const shown = await client.get(url.show(id))
+    assert.equal((shown.body() as ApiBody).data.post.content, 'Editada')
+    assert.deepEqual(contentsOf(await client.get(url.index()).qs(byOwner)), ['Editada'])
+
+    await client.delete(url.destroy(id)).bearerToken(token)
+    const removed = await client.get(url.show(id))
+    removed.assertStatus(404)
+    assert.deepEqual(contentsOf(await client.get(url.index()).qs(byOwner)), [])
+  })
+
+  test('a escrita do admin também invalida o cache anônimo', async ({ client, assert }) => {
+    const { id } = await ownerWithPost(client, 'Antes do admin')
+    const { user: admin, password } = await createTestUser()
+    admin.role = UserRole.ADMIN
+    await admin.save()
+    const adminToken = await loginAs(client, admin, password)
+
+    await client.get(url.show(id))
+    await client.patch(url.update(id)).bearerToken(adminToken).json({ content: 'Pelo admin' })
+
+    const shown = await client.get(url.show(id))
+    assert.equal((shown.body() as ApiBody).data.post.content, 'Pelo admin')
+  })
+
+  test('sem o Dragonfly a leitura anônima segue direto do banco', async ({ client, assert }) => {
+    const { id } = await ownerWithPost(client, 'Sem cache')
+    const originalGet = cache.get.bind(cache)
+    cache.get = async () => {
+      throw new Error('dragonfly down')
+    }
+
+    try {
+      const response = await client.get(url.show(id))
+      response.assertStatus(200)
+      assert.equal((response.body() as ApiBody).data.post.content, 'Sem cache')
+    } finally {
+      cache.get = originalGet
+    }
+  })
+
+  test('cabeçalhos: anônimo público e curto, logado privado, erro sem cache', async ({
+    client,
+    assert,
+  }) => {
+    const { owner, token, id } = await ownerWithPost(client, 'Cabeçalhos')
+
+    for (const path of [url.show(id), `${url.index()}?username=${owner.user.username}`]) {
+      const anonymous = await client.get(path)
+      anonymous.assertStatus(200)
+      assert.equal(
+        anonymous.header('cache-control'),
+        'public, max-age=30, stale-while-revalidate=60',
+        path
+      )
+      assert.include(anonymous.header('vary') ?? '', 'Authorization', path)
+
+      const logged = await client.get(path).bearerToken(token)
+      assert.equal(logged.header('cache-control'), 'private, no-store', path)
+    }
+
+    const missing = await client.get(url.show('01900000-0000-7000-8000-000000000000'))
+    missing.assertStatus(404)
+    assert.equal(missing.header('cache-control'), 'no-store')
   })
 })

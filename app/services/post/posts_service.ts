@@ -13,6 +13,7 @@ import type User from '#models/user'
 import { MediaAttachmentService } from '#services/media_asset/media_attachment_service'
 import { whereMissionaryVisibleTo } from '#services/missionary/missionary_visibility'
 import { ResolveMissionaryService } from '#services/missionary/resolve_missionary_service'
+import { PublicReadCache } from '#services/shared/cache/public_read_cache'
 import { paginateByCursor } from '#utils/cursor_pagination'
 import string from '@adonisjs/core/helpers/string'
 import db from '@adonisjs/lucid/services/db'
@@ -43,6 +44,13 @@ type UpdatePostPayload = {
   imageAssetIds?: string[]
   replaceOldestImages?: boolean
 }
+
+/**
+ * Respostas anônimas da listagem e do detalhe (ADR-0045): a escrita do dono ou
+ * do admin invalida na hora; curtidas e mudanças de visibilidade do
+ * missionário (aprovação, desativação) aparecem em até 30 s.
+ */
+export const postsPublicCache = new PublicReadCache('posts')
 
 /**
  * Centraliza o CRUD de postagens de missionários (RF 8.1/8.2) e o limite de
@@ -128,6 +136,7 @@ export class PostsService {
       return { post: created, discarded: evicted }
     })
 
+    await postsPublicCache.invalidate()
     await this.dispatchDiscarded(discarded)
 
     return this.show(post.id, actor)
@@ -189,6 +198,7 @@ export class PostsService {
       return [...removed.map((image) => image.imageAssetId), ...evicted]
     })
 
+    await postsPublicCache.invalidate()
     await this.dispatchDiscarded(discarded)
 
     return this.show(id, actor)
@@ -206,6 +216,7 @@ export class PostsService {
       return images.map((image) => image.imageAssetId)
     })
 
+    await postsPublicCache.invalidate()
     await this.dispatchDiscarded(discarded)
   }
 

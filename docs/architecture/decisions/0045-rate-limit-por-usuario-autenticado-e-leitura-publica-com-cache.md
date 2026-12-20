@@ -28,13 +28,13 @@ O usuário vem do `silent_auth` global. Token inválido ou ausente cai nos limit
 
 ### 2. Anônimo em leituras públicas: teto alto por IP
 
-| Rotas                                                                                           | Origem                                          | Chave                                             | Limite       |
-| ----------------------------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------- | ------------ |
-| Perfil público, área de doação, `GET /impact-projects` e `/:id` (e `GET /posts` quando público) | Anônimo (IP de `resolveClientIp`, ADR-0032)     | `rate_limit:public_profile:ip:<ip>`               | **1500/min** |
-| Idem                                                                                            | Servidor do BFF com segredo e sem IP de usuário | `rate_limit:public_profile:bff_server`            | **1500/min** |
-| `GET /missionary-agencies`, `/faith-communities` e `/:id`                                       | Anônimo                                         | `rate_limit:public_catalog:<catálogo>:ip:<ip>`    | **1500/min** |
-| Idem                                                                                            | Servidor do BFF com segredo e sem IP de usuário | `rate_limit:public_catalog:<catálogo>:bff_server` | **1500/min** |
-| Todas as anteriores                                                                             | Com token válido                                | `rate_limit:user:<userId>` (item 1)               | 700/min      |
+| Rotas                                                                         | Origem                                          | Chave                                             | Limite       |
+| ----------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------- | ------------ |
+| Perfil público, área de doação, `GET /impact-projects`, `GET /posts` e `/:id` | Anônimo (IP de `resolveClientIp`, ADR-0032)     | `rate_limit:public_profile:ip:<ip>`               | **1500/min** |
+| Idem                                                                          | Servidor do BFF com segredo e sem IP de usuário | `rate_limit:public_profile:bff_server`            | **1500/min** |
+| `GET /missionary-agencies`, `/faith-communities` e `/:id`                     | Anônimo                                         | `rate_limit:public_catalog:<catálogo>:ip:<ip>`    | **1500/min** |
+| Idem                                                                          | Servidor do BFF com segredo e sem IP de usuário | `rate_limit:public_catalog:<catálogo>:bff_server` | **1500/min** |
+| Todas as anteriores                                                           | Com token válido                                | `rate_limit:user:<userId>` (item 1)               | 700/min      |
 
 O teto por IP serve só contra abuso e scraping pesado. O orçamento do servidor do BFF sobe de 600 para 1500/min. Ao exceder: 429, `Retry-After: 60` e o envelope do [ADR-0034](./0034-envelope-de-erro-unico-com-codigo.md).
 
@@ -47,7 +47,7 @@ O teto por IP serve só contra abuso e scraping pesado. O orçamento do servidor
 - erro (404, 422, 429): `no-store`;
 - sempre `Vary: Authorization`, para um cache compartilhado não trocar a resposta anônima pela logada.
 
-**(b) Servidor.** `PublicReadCache` guarda no Dragonfly ([ADR-0007](./0007-adocao-do-dragonfly-como-cache-e-armazenamento-temporario.md)), pelo `CacheClient` que já existe, o corpo serializado das leituras **anônimas** de listagem e detalhe de projeto de impacto, por 30 s. A chave leva uma versão do recurso (`public_read:<recurso>:version`); criar, editar ou remover pelo dono ou pelo admin incrementa a versão e invalida todas as respostas de uma vez, sem varrer chaves. As entradas antigas só expiram pelo TTL. Mudanças fora desses fluxos (aprovação ou desativação do missionário) e contadores de curtidas aparecem em até 30 s. Com o Dragonfly fora do ar, a leitura vai direto ao banco (fail-open). As postagens entram no mesmo mecanismo quando a listagem e o detalhe delas ficarem públicos.
+**(b) Servidor.** `PublicReadCache` guarda no Dragonfly ([ADR-0007](./0007-adocao-do-dragonfly-como-cache-e-armazenamento-temporario.md)), pelo `CacheClient` que já existe, o corpo serializado das leituras **anônimas** de listagem e detalhe de projeto de impacto e de postagem, por 30 s. A chave leva uma versão do recurso (`public_read:<recurso>:version`); criar, editar ou remover pelo dono ou pelo admin incrementa a versão e invalida todas as respostas de uma vez, sem varrer chaves. As entradas antigas só expiram pelo TTL. Mudanças fora desses fluxos (aprovação ou desativação do missionário) e contadores de curtidas aparecem em até 30 s. Com o Dragonfly fora do ar, a leitura vai direto ao banco (fail-open). Nota (2026-12-20): as postagens, públicas desde o PR #199, usam o mesmo mecanismo (`PublicReadCache('posts')`, invalidado na escrita do dono ou do admin); o `likesCount` anônimo pode atrasar até 30 s, e o leitor logado (com `isLiked`) lê sempre do banco.
 
 ### 4. Rotas sensíveis continuam por IP
 

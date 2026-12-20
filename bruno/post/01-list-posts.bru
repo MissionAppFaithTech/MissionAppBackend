@@ -28,5 +28,6 @@ docs {
   Publica (RF 1.4 / RF 24.3): o token e opcional. Sem ele, so postagens de perfis
   publicos (missionario aprovado e ativo) e isLiked vem false; com ele, o dono ve
   as proprias postagens antes da aprovacao e o ADMIN ve todas. Filtre por
-  missionaryId ou pelo username do perfil publico.
+  missionaryId ou pelo username do perfil publico. Sem token, cache de ate 30 s
+  (Cache-Control public, max-age=30; ADR-0045).
 }

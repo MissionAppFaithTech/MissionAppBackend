@@ -1139,7 +1139,7 @@ paths:
         Pública (RF 1.4 / RF 24.3): sem token, lista só postagens de
         missionários com perfil público (aprovado, papel missionário e conta
         ativa) e `isLiked` vem `false`; com token, o dono também vê as próprias
-        postagens antes da aprovação e o ADMIN vê todas. Paginação por cursor (ADR-0033): envie o `meta.nextCursor` da resposta
+        postagens antes da aprovação e o ADMIN vê todas. Sem token, a resposta sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60` e vem de um cache de até 30 s (curtidas podem atrasar esse tempo); com token, `private, no-store` e sempre do banco (ADR-0045). Paginação por cursor (ADR-0033): envie o `meta.nextCursor` da resposta
         anterior em `cursor` para buscar a próxima página. Um cursor que não
         pode ser decodificado responde 422 `E_INVALID_CURSOR` sem o array
         `errors`.
@@ -1177,8 +1177,7 @@ paths:
                 $ref: '#/components/schemas/PostsResponse'
         '429':
           description: >-
-            Limite de consultas excedido, com o mesmo orçamento do perfil
-            público. Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido: sem login, o mesmo orçamento do perfil público (1500/min por IP); com token, o teto de 700/min do usuário (ADR-0045). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até a janela do rate limit expirar.
@@ -1281,7 +1280,7 @@ paths:
       description: >-
         Pública (RF 1.4 / RF 24.3), com a mesma regra de visibilidade da
         listagem: uma postagem fora de um perfil público responde 404 para
-        quem não é o dono nem ADMIN. Sem token, `isLiked` vem `false`.
+        quem não é o dono nem ADMIN. Sem token, `isLiked` vem `false` e a resposta tem o mesmo cache de 30 s da listagem (ADR-0045).
       security:
         - {}
         - bearerAuth: []
@@ -1296,8 +1295,7 @@ paths:
                 $ref: '#/components/schemas/PostResponse'
         '429':
           description: >-
-            Limite de consultas excedido, com o mesmo orçamento do perfil
-            público. Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido: sem login, o mesmo orçamento do perfil público (1500/min por IP); com token, o teto de 700/min do usuário (ADR-0045). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até a janela do rate limit expirar.
