@@ -12,6 +12,7 @@ import Missionary from '#models/missionary'
 import type User from '#models/user'
 import { MediaAttachmentService } from '#services/media_asset/media_attachment_service'
 import { ResolveMissionaryService } from '#services/missionary/resolve_missionary_service'
+import { PublicReadCache } from '#services/shared/cache/public_read_cache'
 import { paginateByCursor } from '#utils/cursor_pagination'
 import { escapeLike } from '#utils/escape_like'
 import db from '@adonisjs/lucid/services/db'
@@ -42,6 +43,13 @@ type UpdateImpactProjectPayload = {
   coverImageAssetId?: string
   videoUrl?: string | null
 }
+
+/**
+ * Respostas anônimas da listagem e do detalhe (ADR-0045): a escrita do dono ou
+ * do admin invalida na hora; mudanças de visibilidade do missionário
+ * (aprovação, desativação) aparecem em até 30 s.
+ */
+export const impactProjectsPublicCache = new PublicReadCache('impact_projects')
 
 /**
  * Centraliza o CRUD de projetos de impacto — um por missionário — com
@@ -156,6 +164,8 @@ export class ImpactProjectsService {
       )
     })
 
+    await impactProjectsPublicCache.invalidate()
+
     return this.show(project.id, actor)
   }
 
@@ -165,17 +175,7 @@ export class ImpactProjectsService {
     payload: UpdateImpactProjectPayload
   ): Promise<ImpactProject> {
     const discarded = await db.transaction(async (trx) => {
-      const project = await ImpactProject.query({ client: trx })
-        .where('id', id)
-        .preload('missionary')
-        .forUpdate()
-        .first()
-
-      if (!project) {
-        throw new ImpactProjectNotFoundException('Projeto de impacto não encontrado')
-      }
-
-      this.assertCanManage(actor, project.missionary.userId)
+      const project = await this.findForWrite(actor, id, trx)
 
       const coverChanged =
         payload.coverImageAssetId !== undefined &&
@@ -198,6 +198,8 @@ export class ImpactProjectsService {
       return coverChanged ? [previousCover] : []
     })
 
+    await impactProjectsPublicCache.invalidate()
+
     if (discarded.length > 0) {
       await MediaAssetsDiscarded.dispatch(discarded)
     }
@@ -207,24 +209,36 @@ export class ImpactProjectsService {
 
   async destroy(actor: User, id: string): Promise<void> {
     const discarded = await db.transaction(async (trx) => {
-      const project = await ImpactProject.query({ client: trx })
-        .where('id', id)
-        .preload('missionary')
-        .forUpdate()
-        .first()
-
-      if (!project) {
-        throw new ImpactProjectNotFoundException('Projeto de impacto não encontrado')
-      }
-
-      this.assertCanManage(actor, project.missionary.userId)
+      const project = await this.findForWrite(actor, id, trx)
 
       await project.delete()
 
       return [project.coverImageAssetId]
     })
 
+    await impactProjectsPublicCache.invalidate()
     await MediaAssetsDiscarded.dispatch(discarded)
+  }
+
+  /**
+   * Trava o projeto para escrita e confere se `actor` pode alterá-lo.
+   *
+   * @throws {ImpactProjectNotFoundException} Projeto inexistente.
+   */
+  private async findForWrite(actor: User, id: string, trx: TransactionClientContract) {
+    const project = await ImpactProject.query({ client: trx })
+      .where('id', id)
+      .preload('missionary')
+      .forUpdate()
+      .first()
+
+    if (!project) {
+      throw new ImpactProjectNotFoundException('Projeto de impacto não encontrado')
+    }
+
+    this.assertCanManage(actor, project.missionary.userId)
+
+    return project
   }
 
   private withMedia(query: ModelQueryBuilderContract<typeof ImpactProject>) {
