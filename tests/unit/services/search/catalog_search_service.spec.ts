@@ -57,9 +57,9 @@ test.group('catalogSearchRequest', () => {
   })
 
   test('filtra a localidade informada e ignora a vazia', ({ assert }) => {
-    const { filter } = boolOf(catalogSearchRequest('igreja', { city: 'São Paulo', state: '' }, 5))
+    const bool = boolOf(catalogSearchRequest('igreja', { city: 'São Paulo', state: '' }, 5))
 
-    assert.deepEqual(filter, [{ match: { city: { query: 'São Paulo', operator: 'and' } } }])
+    assert.deepEqual(bool.filter, [{ match: { city: { query: 'São Paulo', operator: 'and' } } }])
   })
 
   test('termo só de pontuação ainda vira uma busca pelo nome', ({ assert }) => {

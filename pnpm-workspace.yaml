@@ -11,8 +11,17 @@ overrides:
   # dos advisories do addressparser e do cliente SMTP só existem no 10.x.
   # Validado com o transporte Resend — remover quando o Adonis suportar o 10.
   nodemailer: 10.6.0
-  # NOTE: corrige advisories high/critical do Snyk em undici <7.30.2 (via @elastic/transport).
-  undici: 7.30.2
+  # NOTE: corrige os advisories do Snyk em undici <7.30.4 (via @elastic/transport),
+  # entre eles SNYK-JS-UNDICI-23775807/23775810/23775839 (critical).
+  undici: 7.30.5
+  # NOTE: corrige SNYK-JS-CROSSSPAWN-23184491/23184493 (critical) e 23184495 (high)
+  # no cross-spawn 7.0.6 do cross-env (via argon2). A 7.1 mantém a API da 7.0.
+  'cross-spawn@^7': 7.1.2
+  # NOTE: corrige SNYK-JS-SEMVER-24427173 (ReDoS) no semver 7.8.5 do sharp e do bullmq.
+  'semver@^7': 7.8.6
+  # NOTE: corrige SNYK-JS-MINIMATCH-23184402 (minimatch <11.0.8) no @ts-morph/common
+  # (via @adonisjs/assembler) e no eslint-plugin-import-x (>=4.19 aceita a 11).
+  'minimatch@^10': 11.0.18
   # NOTE: o @opentelemetry/core 2.x (via @elastic/transport) exige api <1.10.
   '@opentelemetry/api': 1.10.0
   # NOTE: corrige SNYK-JS-MSGPACKR-22744130 (high) no msgpackr 2.1.2 do bullmq 6.4.1.
