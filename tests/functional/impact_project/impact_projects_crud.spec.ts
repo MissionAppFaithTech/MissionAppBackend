@@ -6,6 +6,7 @@ import ImpactProject from '#models/impact_project'
 import cache from '#services/shared/cache/cache'
 import { createTestUser } from '#tests/functional/auth/helpers'
 import {
+  assertNoStorageInternals,
   createTestMediaAsset,
   loginAs,
   queuedDiscardIds,
@@ -61,6 +62,7 @@ test.group('Impact projects - CRUD', (group) => {
     assert.equal(stored.missionaryId, missionary.id)
     assert.equal(stored.coverImage.id, cover.id)
     assert.isString(stored.coverImage.url)
+    assertNoStorageInternals(assert, stored.coverImage)
     // NOTE: o link colado vira o endereço de embed (RF 9.2)
     assert.equal(stored.videoUrl, YOUTUBE_EMBED)
     assert.notProperty(stored, 'videoAssetId')
@@ -403,6 +405,7 @@ test.group('Impact projects - leitura pública (RF 9.3)', (group) => {
     const detail = await client.get(url.show(id))
     detail.assertStatus(200)
     assert.equal((detail.body() as ApiBody).data.impactProject.title, 'Projeto Público')
+    assertNoStorageInternals(assert, (detail.body() as ApiBody).data.impactProject.coverImage)
   })
 
   test('filtra pelo username do missionário, como na URL do perfil público', async ({

@@ -15,5 +15,6 @@ auth:bearer {
 }
 
 docs {
-  Remove a curtida da postagem (idempotente). Funciona mesmo se o autor foi desativado.
+  Remove a curtida da postagem (idempotente). Funciona mesmo se o autor foi desativado
+  ou o perfil deixou de ser publico; so responde 404 se a postagem nao existir.
 }

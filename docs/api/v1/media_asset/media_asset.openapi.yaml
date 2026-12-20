@@ -172,17 +172,13 @@ components:
   schemas:
     MediaAsset:
       type: object
+      description: >-
+        Detalhes internos do storage (provedor, bucket e chave do arquivo) não
+        são expostos; o arquivo é acessado só pelo `url`.
       properties:
         id:
           type: string
           format: uuid
-        provider:
-          type: string
-          enum: [S3, R2, GCS, AZURE]
-        bucket:
-          type: string
-        fileKey:
-          type: string
         mimeType:
           type: string
         fileSizeBytes:
@@ -197,9 +193,8 @@ components:
           type: [string, 'null']
           format: uri
           description: >-
-            URL pública do arquivo no disco público do storage
-            (`S3_ENDPOINT/<bucket>/<fileKey>` no MinIO, `R2_PUBLIC_URL/<fileKey>`
-            no R2); `null` enquanto o status não for `READY`.
+            URL pública do arquivo no disco público do storage; `null`
+            enquanto o status não for `READY`.
         createdAt:
           type: string
           format: date-time

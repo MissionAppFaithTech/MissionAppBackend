@@ -1136,11 +1136,15 @@ paths:
       tags: [post]
       summary: Lista postagens por cursor (mais recentes primeiro)
       description: >-
-        Paginação por cursor (ADR-0033): envie o `meta.nextCursor` da resposta
+        Pública (RF 1.4 / RF 24.3): sem token, lista só postagens de
+        missionários com perfil público (aprovado, papel missionário e conta
+        ativa) e `isLiked` vem `false`; com token, o dono também vê as próprias
+        postagens antes da aprovação e o ADMIN vê todas. Sem token, a resposta sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60` e vem de um cache de até 30 s (curtidas podem atrasar esse tempo); com token, `private, no-store` e sempre do banco (ADR-0045). Paginação por cursor (ADR-0033): envie o `meta.nextCursor` da resposta
         anterior em `cursor` para buscar a próxima página. Um cursor que não
         pode ser decodificado responde 422 `E_INVALID_CURSOR` sem o array
         `errors`.
       security:
+        - {}
         - bearerAuth: []
       parameters:
         - name: missionaryId
@@ -1150,6 +1154,18 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: username
+          in: query
+          required: false
+          description: >-
+            Filtra pelo username do missionário autor, como na URL do perfil
+            público (sem diferenciar maiúsculas). Username inexistente devolve
+            a lista vazia.
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 32
+            pattern: '^[A-Za-z0-9_]+$'
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
@@ -1159,17 +1175,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PostsResponse'
-        '401':
+        '429':
           description: >-
-            Access token ausente, inválido ou revogado. Códigos:
-            `E_UNAUTHORIZED_ACCESS`.
+            Limite de consultas excedido: sem login, o mesmo orçamento do perfil público (1500/min por IP); com token, o teto de 700/min do usuário (ADR-0045). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até a janela do rate limit expirar.
+              schema:
+                type: integer
+                example: 60
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
           description: >-
-            Filtro inválido (`missionaryId` que não é UUID, `limit` acima de 20)
+            Filtro inválido (`missionaryId` que não é UUID, `username` fora do
+            formato, `limit` acima de 20)
             ou cursor malformado. Códigos: `E_VALIDATION_ERROR`,
             `E_INVALID_CURSOR`.
           content:
@@ -1255,7 +1277,12 @@ paths:
       operationId: postShow
       tags: [post]
       summary: Exibe uma postagem
+      description: >-
+        Pública (RF 1.4 / RF 24.3), com a mesma regra de visibilidade da
+        listagem: uma postagem fora de um perfil público responde 404 para
+        quem não é o dono nem ADMIN. Sem token, `isLiked` vem `false` e a resposta tem o mesmo cache de 30 s da listagem (ADR-0045).
       security:
+        - {}
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/PostId'
@@ -1266,17 +1293,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PostResponse'
-        '401':
+        '429':
           description: >-
-            Access token ausente, inválido ou revogado. Códigos:
-            `E_UNAUTHORIZED_ACCESS`.
+            Limite de consultas excedido: sem login, o mesmo orçamento do perfil público (1500/min por IP); com token, o teto de 700/min do usuário (ADR-0045). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até a janela do rate limit expirar.
+              schema:
+                type: integer
+                example: 60
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: >-
-            Postagem não encontrada. Códigos: `E_POST_NOT_FOUND`.
+            Postagem não encontrada ou fora da visibilidade de quem consulta.
+            Códigos: `E_POST_NOT_FOUND`.
           content:
             application/json:
               schema:
@@ -2509,7 +2542,9 @@ paths:
       summary: Curte uma postagem
       description: >-
         Idempotente: curtir de novo não duplica a curtida nem o contador.
-        Postagens de missionário inativo, não aprovado ou excluído respondem 404.
+        Segue a visibilidade da leitura de `/posts/{id}`: postagem de perfil
+        não público (missionário não aprovado, inativo ou excluído) responde
+        404 para quem não é o dono nem ADMIN.
         Os contadores são eventualmente consistentes (ADR-0044): a relação é
         gravada na hora e o contador recebe um delta no cache, aplicado no
         banco em lote; a resposta já soma os deltas pendentes.
@@ -2533,7 +2568,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: >-
-            Postagem não encontrada ou indisponível. Códigos: `E_POST_NOT_FOUND`.
+            Postagem não encontrada ou fora da visibilidade de quem curte.
+            Códigos: `E_POST_NOT_FOUND`.
           content:
             application/json:
               schema:
@@ -2558,8 +2594,9 @@ paths:
       tags: [post]
       summary: Remove a curtida de uma postagem
       description: >-
-        Idempotente. Permite remover curtida mesmo se o autor da postagem foi
-        desativado. Os contadores são eventualmente consistentes (ADR-0044): a
+        Idempotente. Sempre permitido enquanto a postagem existir, mesmo se ela
+        saiu da visibilidade de quem curtiu (autor desativado ou perfil não
+        mais público). Os contadores são eventualmente consistentes (ADR-0044): a
         relação é gravada na hora e o contador recebe um delta no cache,
         aplicado no banco em lote; a resposta já soma os deltas pendentes.
       security:
@@ -4305,17 +4342,13 @@ components:
 
     MediaAsset:
       type: object
+      description: >-
+        Detalhes internos do storage (provedor, bucket e chave do arquivo) não
+        são expostos; o arquivo é acessado só pelo `url`.
       properties:
         id:
           type: string
           format: uuid
-        provider:
-          type: string
-          enum: [S3, R2, GCS, AZURE]
-        bucket:
-          type: string
-        fileKey:
-          type: string
         mimeType:
           type: string
         fileSizeBytes:
@@ -4330,9 +4363,8 @@ components:
           type: [string, 'null']
           format: uri
           description: >-
-            URL pública do arquivo no disco público do storage
-            (`S3_ENDPOINT/<bucket>/<fileKey>` no MinIO, `R2_PUBLIC_URL/<fileKey>`
-            no R2); `null` enquanto o status não for `READY`.
+            URL pública do arquivo no disco público do storage; `null`
+            enquanto o status não for `READY`.
         createdAt:
           type: string
           format: date-time
@@ -4553,7 +4585,9 @@ components:
             deltas ainda não aplicados no banco (ADR-0044); logo após criar é 0.
         isLiked:
           type: boolean
-          description: Se o usuário logado curtiu a postagem (sempre `false` na criação).
+          description: >-
+            Se o usuário logado curtiu a postagem (sempre `false` na criação e
+            para o visitante anônimo).
     PostResponse:
       type: object
       properties:

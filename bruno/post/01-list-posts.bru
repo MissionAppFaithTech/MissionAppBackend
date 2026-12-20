@@ -12,6 +12,7 @@ get {
 
 params:query {
   ~missionaryId: 
+  ~username: 
   ~cursor: 
   ~limit: 20
 }
@@ -24,4 +25,9 @@ docs {
   Lista postagens por cursor (ADR-0033), mais recentes primeiro; limit vai ate 20.
   Para a proxima pagina, envie em cursor o meta.nextCursor da resposta anterior
   (meta.hasMore indica se ha mais). Cursor malformado responde 422 E_INVALID_CURSOR.
+  Publica (RF 1.4 / RF 24.3): o token e opcional. Sem ele, so postagens de perfis
+  publicos (missionario aprovado e ativo) e isLiked vem false; com ele, o dono ve
+  as proprias postagens antes da aprovacao e o ADMIN ve todas. Filtre por
+  missionaryId ou pelo username do perfil publico. Sem token, cache de ate 30 s
+  (Cache-Control public, max-age=30; ADR-0045).
 }
