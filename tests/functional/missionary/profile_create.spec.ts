@@ -91,4 +91,31 @@ test.group('Missionary - profile create', (group) => {
 
     response.assertStatus(409)
   })
+
+  test('retorna 409 (não 403) para quem já virou missionário e ainda tem sessão válida', async ({
+    client,
+  }) => {
+    const { user, password } = await createTestUser()
+    const { user: agencyOwner } = await createTestUser()
+    const agency = await MissionaryAgency.create({
+      name: 'Agência Já Convertida',
+      phoneNumber: '+5511933333333',
+      userId: agencyOwner.id,
+    })
+    const login = await client
+      .post(router.builder().make('v1.auth.access_tokens.store')!)
+      .json({ login: user.email, password })
+    const accessToken = (login.body() as TokensBody).data.accessToken
+
+    // Outra conversão venceu: o role já é MISSIONARY, mas este token ainda vale.
+    await Missionary.create({ userId: user.id, missionaryAgencyId: agency.id })
+    await User.query().where('id', user.id).update({ role: UserRole.MISSIONARY })
+
+    const response = await client
+      .post(router.builder().make('v1.missionary.profile.store')!)
+      .header('Authorization', `Bearer ${accessToken}`)
+      .json({ missionaryAgencyId: agency.id })
+
+    response.assertStatus(409)
+  })
 })

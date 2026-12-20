@@ -7,8 +7,9 @@ type Bool = {
   filter: Record<string, any>[]
 }
 
-const boolOf = (request: ReturnType<typeof catalogSearchRequest>) =>
-  (request.query as { bool: Bool }).bool
+/** Cláusula `bool` do corpo de busca do Elasticsearch montado por `catalogSearchRequest`. */
+const boolOf = (searchBody: ReturnType<typeof catalogSearchRequest>) =>
+  (searchBody.query as { bool: Bool }).bool
 
 test.group('catalogSearchRequest', () => {
   test('exige cada palavra, aproximada (AUTO) ou como começo de palavra', ({ assert }) => {
@@ -57,9 +58,9 @@ test.group('catalogSearchRequest', () => {
   })
 
   test('filtra a localidade informada e ignora a vazia', ({ assert }) => {
-    const { filter } = boolOf(catalogSearchRequest('igreja', { city: 'São Paulo', state: '' }, 5))
+    const bool = boolOf(catalogSearchRequest('igreja', { city: 'São Paulo', state: '' }, 5))
 
-    assert.deepEqual(filter, [{ match: { city: { query: 'São Paulo', operator: 'and' } } }])
+    assert.deepEqual(bool.filter, [{ match: { city: { query: 'São Paulo', operator: 'and' } } }])
   })
 
   test('termo só de pontuação ainda vira uma busca pelo nome', ({ assert }) => {

@@ -21,14 +21,17 @@ type CreateMissionaryProfilePayload = {
  */
 export class CreateMissionaryProfileService {
   async execute(actor: User, payload: CreateMissionaryProfilePayload): Promise<Missionary> {
+    // NOTE: quem já é missionário com perfil recebe 409, não 403 — inclusive o
+    // pedido simultâneo que se autentica depois da conversão vencedora e antes
+    // da revogação das sessões, quando o role já chega como MISSIONARY
+    const existingProfile = await Missionary.findBy('userId', actor.id)
+    if (existingProfile) throw this.alreadyExists()
+
     if (actor.role !== UserRole.SUPPORTER) {
       throw new MissionaryProfileForbiddenException(
         'Somente usuários com role SUPPORTER podem converter para missionário'
       )
     }
-
-    const existingProfile = await Missionary.findBy('userId', actor.id)
-    if (existingProfile) throw this.alreadyExists()
 
     const agency = await MissionaryAgency.find(payload.missionaryAgencyId)
     if (!agency) {
