@@ -89,8 +89,9 @@ router
       .use(middleware.auth())
 
     // NOTE: listagem e detalhe são públicos (RF 9.3): o visitante anônimo vê o
-    // projeto no perfil do missionário, com o mesmo orçamento de rate limit do
-    // perfil público, de onde é aberto. Escrita continua exigindo auth.
+    // projeto no perfil do missionário, com o mesmo orçamento de rate limit e o
+    // mesmo cache HTTP do perfil público, de onde é aberto (ADR-0045). Escrita
+    // continua exigindo auth.
     router
       .resource('impact-projects', controllers.impactProject.ImpactProjects)
       .apiOnly()

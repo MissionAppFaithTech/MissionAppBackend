@@ -6,7 +6,6 @@ import { MembershipStatus } from '#enums/user/membership_status'
 import { UserRole } from '#enums/user/user_role'
 import FaithCommunity from '#models/faith_community'
 import MissionaryWorkAddress from '#models/missionary_work_address'
-import cache from '#services/shared/cache/cache'
 import env from '#start/env'
 import { createTestMediaAsset } from '#tests/functional/media_asset/helpers'
 import {
@@ -14,6 +13,7 @@ import {
   uniqueClientIp,
   uniqueCpf,
 } from '#tests/functional/missionary/helpers'
+import { withRateLimitAt } from '#tests/functional/rate_limit/helpers'
 import { BFF_SECRET_HEADER, CLIENT_IP_HEADER } from '#utils/client_ip'
 import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
@@ -25,8 +25,10 @@ import { v7 as uuidv7 } from 'uuid'
 type PublicProfileBody = { data: { missionary: Record<string, unknown> } }
 type ErrorBody = { message: string; code: string; meta?: { retryAfterSeconds?: number } }
 
-const PER_IP_LIMIT = 60
+const PER_IP_LIMIT = 1500
+const BFF_SERVER_LIMIT = 1500
 const BFF_SERVER_BUCKET = 'rate_limit:public_profile:bff_server'
+const ipBucket = (ip: string) => `rate_limit:public_profile:ip:${ip}`
 
 const shortUsername = (prefix = 'm') => `${prefix}_${uuidv7().replaceAll('-', '').slice(-12)}`
 const profileUrl = (username: string) =>
@@ -229,7 +231,7 @@ test.group('Perfil público de missionário (ADR-0036)', (group) => {
   })
 })
 
-test.group('Perfil público de missionário - rate limit (ADR-0036)', (group) => {
+test.group('Perfil público de missionário - rate limit (ADR-0045)', (group) => {
   let previousSecret: string | undefined
   const secret = randomBytes(32).toString('hex')
 
@@ -243,25 +245,29 @@ test.group('Perfil público de missionário - rate limit (ADR-0036)', (group) =>
     }
   })
 
-  test('limita a 60 consultas por minuto por IP, com envelope e Retry-After', async ({
+  test('limita a 1500 consultas por minuto por IP, com envelope e Retry-After', async ({
     client,
     assert,
   }) => {
     const { user } = await createPublicMissionary()
     const clientIp = uniqueClientIp()
 
-    for (let attempt = 1; attempt <= PER_IP_LIMIT; attempt++) {
-      const ok = await client.get(profileUrl(user.username)).header('X-Forwarded-For', clientIp)
-      ok.assertStatus(200)
-    }
+    await withRateLimitAt(ipBucket(clientIp), PER_IP_LIMIT - 1, async () => {
+      const lastAllowed = await client
+        .get(profileUrl(user.username))
+        .header('X-Forwarded-For', clientIp)
+      lastAllowed.assertStatus(200)
 
-    const limited = await client.get(profileUrl(user.username)).header('X-Forwarded-For', clientIp)
-    limited.assertStatus(429)
-    assert.equal(limited.header('retry-after'), '60')
-    assert.deepEqual(limited.body() as ErrorBody, {
-      message: 'Muitas consultas a perfis públicos. Tente novamente em instantes.',
-      code: 'E_TOO_MANY_REQUESTS',
-      meta: { retryAfterSeconds: 60 },
+      const limited = await client
+        .get(profileUrl(user.username))
+        .header('X-Forwarded-For', clientIp)
+      limited.assertStatus(429)
+      assert.equal(limited.header('retry-after'), '60')
+      assert.deepEqual(limited.body() as ErrorBody, {
+        message: 'Muitas consultas a perfis públicos. Tente novamente em instantes.',
+        code: 'E_TOO_MANY_REQUESTS',
+        meta: { retryAfterSeconds: 60 },
+      })
     })
   })
 
@@ -269,28 +275,27 @@ test.group('Perfil público de missionário - rate limit (ADR-0036)', (group) =>
     const { user } = await createPublicMissionary()
     const connectionIp = uniqueClientIp()
 
-    for (let attempt = 1; attempt <= PER_IP_LIMIT; attempt++) {
-      await client.get(profileUrl(user.username)).header('X-Forwarded-For', connectionIp)
-    }
-    const exhausted = await client
-      .get(profileUrl(user.username))
-      .header('X-Forwarded-For', connectionIp)
-    exhausted.assertStatus(429)
+    await withRateLimitAt(ipBucket(connectionIp), PER_IP_LIMIT, async () => {
+      const exhausted = await client
+        .get(profileUrl(user.username))
+        .header('X-Forwarded-For', connectionIp)
+      exhausted.assertStatus(429)
 
-    // NOTE: mesmo IP de conexão, mas autenticado como BFF e sem IP de usuário
-    // (renderização pública cacheada no Next) — não conta no limite por IP
-    const fromBffServer = await client
-      .get(profileUrl(user.username))
-      .header('X-Forwarded-For', connectionIp)
-      .header(BFF_SECRET_HEADER, secret)
-    fromBffServer.assertStatus(200)
+      // NOTE: mesmo IP de conexão, mas autenticado como BFF e sem IP de usuário
+      // (renderização pública cacheada no Next) — não conta no limite por IP
+      const fromBffServer = await client
+        .get(profileUrl(user.username))
+        .header('X-Forwarded-For', connectionIp)
+        .header(BFF_SECRET_HEADER, secret)
+      fromBffServer.assertStatus(200)
 
-    // NOTE: com segredo falso, volta a contar pelo IP da conexão (já esgotado)
-    const forged = await client
-      .get(profileUrl(user.username))
-      .header('X-Forwarded-For', connectionIp)
-      .header(BFF_SECRET_HEADER, randomBytes(32).toString('hex'))
-    forged.assertStatus(429)
+      // NOTE: com segredo falso, volta a contar pelo IP da conexão (já esgotado)
+      const forged = await client
+        .get(profileUrl(user.username))
+        .header('X-Forwarded-For', connectionIp)
+        .header(BFF_SECRET_HEADER, randomBytes(32).toString('hex'))
+      forged.assertStatus(429)
+    })
   })
 
   test('o BFF com IP de usuário conta no limite daquele usuário (ADR-0032)', async ({ client }) => {
@@ -298,36 +303,27 @@ test.group('Perfil público de missionário - rate limit (ADR-0036)', (group) =>
     const bffIp = uniqueClientIp()
     const visitor = uniqueClientIp()
 
-    for (let attempt = 1; attempt <= PER_IP_LIMIT; attempt++) {
-      await client
+    await withRateLimitAt(ipBucket(visitor), PER_IP_LIMIT, async () => {
+      const limited = await client
         .get(profileUrl(user.username))
         .header('X-Forwarded-For', bffIp)
         .header(BFF_SECRET_HEADER, secret)
         .header(CLIENT_IP_HEADER, visitor)
-    }
+      limited.assertStatus(429)
 
-    const limited = await client
-      .get(profileUrl(user.username))
-      .header('X-Forwarded-For', bffIp)
-      .header(BFF_SECRET_HEADER, secret)
-      .header(CLIENT_IP_HEADER, visitor)
-    limited.assertStatus(429)
-
-    const otherVisitor = await client
-      .get(profileUrl(user.username))
-      .header('X-Forwarded-For', bffIp)
-      .header(BFF_SECRET_HEADER, secret)
-      .header(CLIENT_IP_HEADER, uniqueClientIp())
-    otherVisitor.assertStatus(200)
+      const otherVisitor = await client
+        .get(profileUrl(user.username))
+        .header('X-Forwarded-For', bffIp)
+        .header(BFF_SECRET_HEADER, secret)
+        .header(CLIENT_IP_HEADER, uniqueClientIp())
+      otherVisitor.assertStatus(200)
+    })
   })
 
-  test('o orçamento do servidor do BFF para em 600 por minuto', async ({ client, assert }) => {
+  test('o orçamento do servidor do BFF para em 1500 por minuto', async ({ client, assert }) => {
     const { user } = await createPublicMissionary()
 
-    // NOTE: pré-carrega o contador em vez de disparar 600 requisições; a chave é
-    // devolvida a 0 (com TTL curto) no fim para não afetar outras execuções.
-    await cache.set(BFF_SERVER_BUCKET, '600', 60)
-    try {
+    await withRateLimitAt(BFF_SERVER_BUCKET, BFF_SERVER_LIMIT, async () => {
       const response = await client
         .get(profileUrl(user.username))
         .header('X-Forwarded-For', uniqueClientIp())
@@ -335,8 +331,6 @@ test.group('Perfil público de missionário - rate limit (ADR-0036)', (group) =>
 
       response.assertStatus(429)
       assert.equal((response.body() as ErrorBody).code, 'E_TOO_MANY_REQUESTS')
-    } finally {
-      await cache.set(BFF_SERVER_BUCKET, '0', 1)
-    }
+    })
   })
 })

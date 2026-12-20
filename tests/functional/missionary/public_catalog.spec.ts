@@ -1,6 +1,5 @@
 import { createTestUser } from '#tests/functional/auth/helpers'
 import env from '#start/env'
-import cache from '#services/shared/cache/cache'
 import { BFF_SECRET_HEADER, CLIENT_IP_HEADER } from '#utils/client_ip'
 import { uniqueClientIp } from '#tests/functional/missionary/helpers'
 import type { CatalogSearchKind } from '#constants/catalog_search'
@@ -9,6 +8,7 @@ import FaithCommunity from '#models/faith_community'
 import MissionaryAgency from '#models/missionary_agency'
 import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
+import { withRateLimitAt } from '#tests/functional/rate_limit/helpers'
 import { test } from '@japa/runner'
 import { randomBytes } from 'node:crypto'
 import { v7 as uuidv7 } from 'uuid'
@@ -45,7 +45,9 @@ const catalogs: Catalog[] = [
   },
 ]
 
-const RATE_LIMIT_MAX_REQUESTS = 20
+const RATE_LIMIT_MAX_REQUESTS = 1500
+const BFF_SERVER_LIMIT = 1500
+const ipBucket = (kind: string, ip: string) => `rate_limit:public_catalog:${kind}:ip:${ip}`
 
 /** Cria o item direto no banco e no índice de busca dos testes (ADR-0042). */
 async function createCatalogEntry(catalog: Catalog, name: string) {
@@ -120,23 +122,27 @@ test.group('Catálogo público - agências missionárias e comunidades de fé', 
       assert.notEqual(entry.name, 'Sem auth')
     })
 
-  test('limita a listagem de {label} por IP e devolve 429 com Retry-After')
+  test('limita a listagem de {label} a 1500 por minuto por IP e devolve 429 com Retry-After')
     .with(catalogs)
     .run(async ({ client, assert }, catalog) => {
       const url = router.builder().make(`${catalog.routes}.index`)!
       const clientIp = uniqueClientIp()
 
-      for (let attempt = 1; attempt <= RATE_LIMIT_MAX_REQUESTS; attempt++) {
-        const response = await client.get(url).header('X-Forwarded-For', clientIp)
-        response.assertStatus(200)
-      }
+      await withRateLimitAt(
+        ipBucket(catalog.kind, clientIp),
+        RATE_LIMIT_MAX_REQUESTS - 1,
+        async () => {
+          const lastAllowed = await client.get(url).header('X-Forwarded-For', clientIp)
+          lastAllowed.assertStatus(200)
 
-      const limited = await client.get(url).header('X-Forwarded-For', clientIp)
-      limited.assertStatus(429)
-      assert.equal(limited.header('retry-after'), '60')
+          const limited = await client.get(url).header('X-Forwarded-For', clientIp)
+          limited.assertStatus(429)
+          assert.equal(limited.header('retry-after'), '60')
 
-      const otherIp = await client.get(url).header('X-Forwarded-For', uniqueClientIp())
-      otherIp.assertStatus(200)
+          const otherIp = await client.get(url).header('X-Forwarded-For', uniqueClientIp())
+          otherIp.assertStatus(200)
+        }
+      )
     })
 
   test('separa o limite por usuário atrás do BFF autenticado (ADR-0032)', async ({ client }) => {
@@ -156,25 +162,29 @@ test.group('Catálogo público - agências missionárias e comunidades de fé', 
           .header(BFF_SECRET_HEADER, headerSecret)
           .header(CLIENT_IP_HEADER, userIp)
 
-      const expectStatus = async (userIp: string, status: number, headerSecret = secret) => {
-        const response = await asUser(userIp, headerSecret)
-        response.assertStatus(status)
-      }
-
       const firstUser = uniqueClientIp()
-      for (let attempt = 1; attempt <= RATE_LIMIT_MAX_REQUESTS; attempt++) {
-        await expectStatus(firstUser, 200)
-      }
-      await expectStatus(firstUser, 429)
+      await withRateLimitAt(
+        ipBucket('faith_communities', firstUser),
+        RATE_LIMIT_MAX_REQUESTS,
+        async () => {
+          const limited = await asUser(firstUser)
+          limited.assertStatus(429)
 
-      // NOTE: outro usuário atrás do mesmo BFF continua com orçamento próprio
-      await expectStatus(uniqueClientIp(), 200)
+          // NOTE: outro usuário atrás do mesmo BFF continua com orçamento próprio
+          const other = await asUser(uniqueClientIp())
+          other.assertStatus(200)
+        }
+      )
 
       // NOTE: sem o segredo certo o IP repassado é ignorado — conta pelo IP da conexão
-      for (let attempt = 1; attempt <= RATE_LIMIT_MAX_REQUESTS; attempt++) {
-        await expectStatus(uniqueClientIp(), 200, forgedSecret)
-      }
-      await expectStatus(uniqueClientIp(), 429, forgedSecret)
+      await withRateLimitAt(
+        ipBucket('faith_communities', bffIp),
+        RATE_LIMIT_MAX_REQUESTS,
+        async () => {
+          const forged = await asUser(uniqueClientIp(), forgedSecret)
+          forged.assertStatus(429)
+        }
+      )
     } finally {
       env.set('BFF_SHARED_SECRET', previous ?? '')
     }
@@ -182,17 +192,22 @@ test.group('Catálogo público - agências missionárias e comunidades de fé', 
 
   test('conta o limite de cada catálogo separadamente', async ({ client }) => {
     const clientIp = uniqueClientIp()
-    const agenciesUrl = router.builder().make('v1.missionary_agencies.index')!
 
-    for (let attempt = 1; attempt <= RATE_LIMIT_MAX_REQUESTS + 1; attempt++) {
-      await client.get(agenciesUrl).header('X-Forwarded-For', clientIp)
-    }
+    await withRateLimitAt(
+      ipBucket('missionary_agencies', clientIp),
+      RATE_LIMIT_MAX_REQUESTS,
+      async () => {
+        const agencies = await client
+          .get(router.builder().make('v1.missionary_agencies.index')!)
+          .header('X-Forwarded-For', clientIp)
+        agencies.assertStatus(429)
 
-    const communities = await client
-      .get(router.builder().make('v1.faith_communities.index')!)
-      .header('X-Forwarded-For', clientIp)
-
-    communities.assertStatus(200)
+        const communities = await client
+          .get(router.builder().make('v1.faith_communities.index')!)
+          .header('X-Forwarded-For', clientIp)
+        communities.assertStatus(200)
+      }
+    )
   })
 
   test('a busca cacheada no servidor do BFF usa cota própria, fora do limite por IP (ADR-0041)', async ({
@@ -205,54 +220,55 @@ test.group('Catálogo público - agências missionárias e comunidades de fé', 
     env.set('BFF_SHARED_SECRET', secret)
 
     try {
-      for (let attempt = 1; attempt <= RATE_LIMIT_MAX_REQUESTS; attempt++) {
-        await client.get(url).header('X-Forwarded-For', connectionIp)
-      }
-      const exhausted = await client.get(url).header('X-Forwarded-For', connectionIp)
-      exhausted.assertStatus(429)
+      await withRateLimitAt(
+        ipBucket('missionary_agencies', connectionIp),
+        RATE_LIMIT_MAX_REQUESTS,
+        async () => {
+          const exhausted = await client.get(url).header('X-Forwarded-For', connectionIp)
+          exhausted.assertStatus(429)
 
-      // NOTE: mesmo IP de conexão, mas autenticado como BFF e sem IP de usuário
-      // (busca cacheada com `use cache`) — não conta no limite por IP
-      const fromBffServer = await client
-        .get(url)
-        .header('X-Forwarded-For', connectionIp)
-        .header(BFF_SECRET_HEADER, secret)
-      fromBffServer.assertStatus(200)
+          // NOTE: mesmo IP de conexão, mas autenticado como BFF e sem IP de usuário
+          // (busca cacheada com `use cache`) — não conta no limite por IP
+          const fromBffServer = await client
+            .get(url)
+            .header('X-Forwarded-For', connectionIp)
+            .header(BFF_SECRET_HEADER, secret)
+          fromBffServer.assertStatus(200)
 
-      // NOTE: com segredo falso, volta a contar pelo IP da conexão (já esgotado)
-      const forged = await client
-        .get(url)
-        .header('X-Forwarded-For', connectionIp)
-        .header(BFF_SECRET_HEADER, randomBytes(32).toString('hex'))
-      forged.assertStatus(429)
+          // NOTE: com segredo falso, volta a contar pelo IP da conexão (já esgotado)
+          const forged = await client
+            .get(url)
+            .header('X-Forwarded-For', connectionIp)
+            .header(BFF_SECRET_HEADER, randomBytes(32).toString('hex'))
+          forged.assertStatus(429)
+        }
+      )
     } finally {
       env.set('BFF_SHARED_SECRET', previous ?? '')
     }
   })
 
-  test('a cota do servidor do BFF para em 600 por minuto em cada catálogo', async ({ client }) => {
+  test('a cota do servidor do BFF para em 1500 por minuto em cada catálogo', async ({ client }) => {
     const bucket = 'rate_limit:public_catalog:faith_communities:bff_server'
     const secret = randomBytes(32).toString('hex')
     const previous = env.get('BFF_SHARED_SECRET')
     env.set('BFF_SHARED_SECRET', secret)
 
-    // NOTE: pré-carrega o contador em vez de disparar 600 requisições e o devolve
-    // a 0 no fim, para não afetar outras execuções
-    await cache.set(bucket, '600', 60)
     try {
-      const limited = await client
-        .get(router.builder().make('v1.faith_communities.index')!)
-        .header('X-Forwarded-For', uniqueClientIp())
-        .header(BFF_SECRET_HEADER, secret)
-      limited.assertStatus(429)
+      await withRateLimitAt(bucket, BFF_SERVER_LIMIT, async () => {
+        const limited = await client
+          .get(router.builder().make('v1.faith_communities.index')!)
+          .header('X-Forwarded-For', uniqueClientIp())
+          .header(BFF_SECRET_HEADER, secret)
+        limited.assertStatus(429)
 
-      const otherCatalog = await client
-        .get(router.builder().make('v1.missionary_agencies.index')!)
-        .header('X-Forwarded-For', uniqueClientIp())
-        .header(BFF_SECRET_HEADER, secret)
-      otherCatalog.assertStatus(200)
+        const otherCatalog = await client
+          .get(router.builder().make('v1.missionary_agencies.index')!)
+          .header('X-Forwarded-For', uniqueClientIp())
+          .header(BFF_SECRET_HEADER, secret)
+        otherCatalog.assertStatus(200)
+      })
     } finally {
-      await cache.set(bucket, '0', 1)
       env.set('BFF_SHARED_SECRET', previous ?? '')
     }
   })

@@ -39,6 +39,9 @@ router.use([
   () => import('@adonisjs/shield/shield_middleware'),
   () => import('@adonisjs/auth/initialize_auth_middleware'),
   () => import('#middleware/silent_auth_middleware'),
+  // NOTE: depois do silent auth — teto geral por userId para quem está logado
+  // (ADR-0045); anônimos seguem só os limites por IP de cada rota
+  () => import('#middleware/user_rate_limit_middleware'),
 ])
 
 /**

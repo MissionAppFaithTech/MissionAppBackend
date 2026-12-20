@@ -20,7 +20,9 @@ docs {
   visíveis; qualquer outro caso responde o mesmo 404
   (E_MISSIONARY_PROFILE_NOT_FOUND). Username com maiúsculas é aceito.
 
-  Rate limit: 60 consultas por minuto por IP. O servidor do BFF autenticado
-  sem IP de usuário (renderização pública com cache) tem orçamento próprio de
-  600 por minuto. Ao exceder: 429 + Retry-After, com `code: E_TOO_MANY_REQUESTS`.
+  Rate limit (ADR-0045): 1500 consultas por minuto por IP sem login. O servidor
+  do BFF autenticado sem IP de usuário (renderização pública com cache) tem
+  orçamento próprio de 1500 por minuto; com token, conta no teto de 700/min do
+  usuário. Ao exceder: 429 + Retry-After, com `code: E_TOO_MANY_REQUESTS`.
+  Resposta anônima: `Cache-Control: public, max-age=30, stale-while-revalidate=60`.
 }
