@@ -867,6 +867,17 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: username
+          in: query
+          required: false
+          description: >-
+            Filtra pelo username do missionário dono, como na URL do perfil
+            público (sem diferenciar maiúsculas).
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 32
+            pattern: '^[A-Za-z0-9_]+$'
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:

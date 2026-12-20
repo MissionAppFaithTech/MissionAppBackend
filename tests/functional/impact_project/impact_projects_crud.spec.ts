@@ -398,6 +398,26 @@ test.group('Impact projects - leitura pública (RF 9.3)', (group) => {
     assert.equal((detail.body() as ApiBody).data.impactProject.title, 'Projeto Público')
   })
 
+  test('filtra pelo username do missionário, como na URL do perfil público', async ({
+    client,
+    assert,
+  }) => {
+    const owner = await createActiveMissionary()
+    const other = await createActiveMissionary()
+    await createProject(client, owner, 'Projeto do Dono')
+    await createProject(client, other, 'Projeto de Outro')
+
+    const response = await client
+      .get(url.index())
+      .qs({ username: owner.user.username.toUpperCase() })
+
+    response.assertStatus(200)
+    assert.deepEqual(
+      (response.body() as ApiBody).data.impactProjects.map((project: any) => project.title),
+      ['Projeto do Dono']
+    )
+  })
+
   test('não mostra a ninguém além do dono o projeto de quem não tem perfil público', async ({
     client,
     assert,

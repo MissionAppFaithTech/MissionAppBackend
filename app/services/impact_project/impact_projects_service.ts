@@ -21,6 +21,8 @@ import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 type ListImpactProjectsFilters = {
   search?: string
   missionaryId?: string
+  /** Username do missionário dono, como na URL do perfil público. */
+  username?: string
   cursor?: string
   limit?: number
 }
@@ -60,6 +62,13 @@ export class ImpactProjectsService {
 
     if (filters.missionaryId) {
       query.where('missionaryId', filters.missionaryId)
+    }
+
+    if (filters.username) {
+      const { username } = filters
+      query.whereHas('missionary', (missionary) =>
+        missionary.whereHas('user', (user) => user.where('username', username))
+      )
     }
 
     return paginateByCursor(query, {
