@@ -7,8 +7,9 @@ type Bool = {
   filter: Record<string, any>[]
 }
 
-const boolOf = (request: ReturnType<typeof catalogSearchRequest>) =>
-  (request.query as { bool: Bool }).bool
+/** Cláusula `bool` do corpo de busca do Elasticsearch montado por `catalogSearchRequest`. */
+const boolOf = (searchBody: ReturnType<typeof catalogSearchRequest>) =>
+  (searchBody.query as { bool: Bool }).bool
 
 test.group('catalogSearchRequest', () => {
   test('exige cada palavra, aproximada (AUTO) ou como começo de palavra', ({ assert }) => {
