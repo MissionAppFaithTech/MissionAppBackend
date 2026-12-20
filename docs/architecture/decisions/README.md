@@ -579,5 +579,10 @@ flowchart LR
          <td align="left">Criptografia dos Dados Bancários com Chave Dedicada</td>
          <td>🟡 Proposto</td>
       </tr>
+      <tr>
+         <td><a href="./0044-contadores-de-engajamento-bufferizados-no-dragonfly.md">ADR-0044</a></td>
+         <td align="left">Contadores de Engajamento Bufferizados no Dragonfly com Flush em Lote e Reconciliação</td>
+         <td>🟢 Aceito</td>
+      </tr>
    </tbody>
 </table>

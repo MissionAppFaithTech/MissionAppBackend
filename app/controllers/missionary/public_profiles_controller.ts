@@ -9,10 +9,12 @@ export default class PublicProfilesController {
       params: { username },
     } = await request.validateUsing(publicMissionaryProfileValidator)
 
-    const missionary = await new PublicMissionaryProfileService().findByUsername(username)
+    const { missionary, counters } = await new PublicMissionaryProfileService().findWithCounters(
+      username
+    )
 
     return serialize({
-      missionary: PublicMissionaryProfileTransformer.transform(missionary),
+      missionary: PublicMissionaryProfileTransformer.transform(missionary, counters),
     })
   }
 }

@@ -1,4 +1,8 @@
 import Missionary from '#models/missionary'
+import {
+  CounterBufferService,
+  withPendingDelta,
+} from '#services/shared/counter/counter_buffer_service'
 import { UpdateProfileService } from '#services/user/update_profile_service'
 import CatalogReferenceTransformer from '#transformers/catalog_reference_transformer'
 import UserTransformer from '#transformers/user_transformer'
@@ -9,18 +13,26 @@ import type { HttpContext } from '@adonisjs/core/http'
 export default class ProfileController {
   async show({ auth, serialize }: HttpContext) {
     const user = auth.getUserOrFail()
-    await user.load((loader) => {
-      loader.load('profilePicture').load('faithCommunity')
-    })
-    const missionary = await Missionary.query()
-      .where('userId', user.id)
-      .preload('workAddresses')
-      .preload('agency')
-      .preload('faithCommunity')
-      .first()
+    const buffer = new CounterBufferService()
+    const [, missionary, followersOverlay, followingOverlay] = await Promise.all([
+      user.load((loader) => {
+        loader.load('profilePicture').load('faithCommunity')
+      }),
+      Missionary.query()
+        .where('userId', user.id)
+        .preload('workAddresses')
+        .preload('agency')
+        .preload('faithCommunity')
+        .first(),
+      buffer.pending('userFollowers', [user.id]),
+      buffer.pending('userFollowing', [user.id]),
+    ])
 
     return serialize({
-      user: UserTransformer.transform(user),
+      user: UserTransformer.transform(user, {
+        followersCount: withPendingDelta(user.followersCount ?? 0, followersOverlay, user.id),
+        followingCount: withPendingDelta(user.followingCount ?? 0, followingOverlay, user.id),
+      }),
       ...missionaryProfilePayload(missionary, user.faithCommunity),
     })
   }

@@ -3,13 +3,16 @@ import { PASSWORD_RESET_EMAIL_JOB_NAME } from '#constants/password_reset'
 import { MediaAssetPurpose } from '#enums/media_asset/media_asset_purpose'
 import { UserRole } from '#enums/user/user_role'
 import { SystemAction } from '#enums/user_action_audit/system_action_type'
+import { flushCounters } from '#jobs/counter/flush_counters_job'
 import FaithCommunity from '#models/faith_community'
 import Follower from '#models/follower'
 import ImpactProject from '#models/impact_project'
+import Like from '#models/like'
 import MediaAsset from '#models/media_asset'
 import Post from '#models/post'
 import User from '#models/user'
 import UserActionAudit from '#models/user_action_audit'
+import { CounterBufferService } from '#services/shared/counter/counter_buffer_service'
 import { CloseAccountService } from '#services/user/close_account_service'
 import { emailQueue } from '#queues/email_queue'
 import { searchIndexingQueue } from '#queues/search_indexing_queue'
@@ -345,9 +348,8 @@ test.group('User - encerramento de conta de missionário (desativação)', (grou
     const followerToken = await loginAs(client, follower.user, follower.password)
 
     const follow = await client
-      .post(router.builder().make('v1.followings.store')!)
+      .post(router.builder().params({ id: user.id }).make('v1.user_follows.store')!)
       .header('Authorization', `Bearer ${followerToken}`)
-      .json({ username: user.username })
     follow.assertStatus(200)
 
     const feedBefore = await client
@@ -365,7 +367,7 @@ test.group('User - encerramento de conta de missionário (desativação)', (grou
     assert.lengthOf((feed.body() as ApiBody).data.posts, 0)
 
     const following = await client
-      .get(router.builder().make('v1.followings.index')!)
+      .get(router.builder().params({ id: follower.user.id }).make('v1.following.index')!)
       .header('Authorization', `Bearer ${followerToken}`)
     following.assertStatus(200)
     assert.lengthOf((following.body() as ApiBody).data.following, 0)
@@ -393,8 +395,12 @@ test.group('User - encerramento de conta de missionário (desativação)', (grou
 
 test.group('User - encerramento de conta de apoiador (exclusão)', (group) => {
   group.each.setup(async () => {
+    await new CounterBufferService().clearAll()
     const rollback = await testUtils.db().wrapInGlobalTransaction()
-    return rollback
+    return async () => {
+      await rollback()
+      await new CounterBufferService().clearAll()
+    }
   })
 
   test('exclui a conta e mantém a auditoria sem vínculo', async ({ client, assert }) => {
@@ -417,28 +423,61 @@ test.group('User - encerramento de conta de apoiador (exclusão)', (group) => {
     assert.isNull(audit.targetId)
   })
 
-  test('remove os vínculos de seguidor e corrige o contador do missionário', async ({
+  test('remove vínculos de seguidor e curtidas e corrige os contadores via buffer', async ({
     client,
     assert,
   }) => {
     const { user, password } = await createActiveSupporter()
-    const { user: missionaryUser } = await createActiveMissionary()
+    const { user: missionaryUser, missionary } = await createActiveMissionary()
+    const viewer = await createActiveSupporter()
+    const post = await Post.create({
+      missionaryId: missionary.id,
+      content: 'Post para curtir antes de encerrar a conta',
+      slug: `post-${uuidv7()}`,
+    })
     const accessToken = await loginAs(client, user, password)
+    const viewerToken = await loginAs(client, viewer.user, viewer.password)
 
-    await client
-      .post(router.builder().make('v1.followings.store')!)
+    const follow = await client
+      .post(router.builder().params({ id: missionaryUser.id }).make('v1.user_follows.store')!)
       .header('Authorization', `Bearer ${accessToken}`)
-      .json({ username: missionaryUser.username })
-    await missionaryUser.refresh()
-    assert.equal(missionaryUser.followersCount, 1)
+    follow.assertStatus(200)
 
+    const like = await client
+      .post(router.builder().params({ id: post.id }).make('v1.post_likes.store')!)
+      .header('Authorization', `Bearer ${accessToken}`)
+    like.assertStatus(200)
+
+    // Não faz flush antes do delete para garantir que delta +1 e -1 se anulem no buffer
     const response = await closeAccount(client, accessToken, password)
     response.assertStatus(200)
 
+    const publicProfile = await client.get(
+      router
+        .builder()
+        .params({ username: missionaryUser.username })
+        .make('v1.public.missionaries.show')!
+    )
+    publicProfile.assertStatus(200)
+    assert.equal((publicProfile.body() as ApiBody).data.missionary.followersCount, 0)
+
+    const postShow = await client
+      .get(router.builder().params({ id: post.id }).make('v1.posts.show')!)
+      .header('Authorization', `Bearer ${viewerToken}`)
+    postShow.assertStatus(200)
+    assert.equal((postShow.body() as ApiBody).data.post.likesCount, 0)
+
+    await flushCounters()
+
     await missionaryUser.refresh()
+    await post.refresh()
     assert.equal(missionaryUser.followersCount, 0)
+    assert.equal(post.likesCount, 0)
+
     const links = await Follower.query().where('followingId', missionaryUser.id)
+    const likes = await Like.query().where('postId', post.id)
     assert.lengthOf(links, 0)
+    assert.lengthOf(likes, 0)
   })
 
   test('mantém os itens de catálogo cadastrados por ele, sem dono', async ({ client, assert }) => {

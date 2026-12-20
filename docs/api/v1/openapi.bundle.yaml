@@ -21,9 +21,7 @@ tags:
   - name: impact_project
     description: Projeto de impacto do missionário — vitrine principal da causa, com capa e link de vídeo opcional (YouTube ou Vimeo). Um por missionário.
   - name: post
-    description: Postagens de missionários para o feed, com até 3 imagens por postagem e limite de 50 imagens por missionário (substituir as mais antigas exige confirmação), e o feed cronológico de quem o usuário segue.
-  - name: follower
-    description: Rede de conexões — apoiadores e missionários seguem missionários; listas de "seguindo" e de seguidores.
+    description: Postagens de missionários para o feed, com até 3 imagens por postagem e limite de 50 imagens por missionário (substituir as mais antigas exige confirmação), curtidas e o feed cronológico de quem o usuário segue.
   - name: financial_config
     description: Área de doação do missionário — mensagem aos apoiadores, Pix (só chave) e transferência bancária, gravados com AES-256-GCM. O pagamento acontece fora do app.
 paths:
@@ -2484,6 +2482,106 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /posts/{id}/like:
+    post:
+      operationId: postLikeStore
+      tags: [post]
+      summary: Curte uma postagem
+      description: >-
+        Idempotente: curtir de novo não duplica a curtida nem o contador.
+        Postagens de missionário inativo, não aprovado ou excluído respondem 404.
+        Os contadores são eventualmente consistentes (ADR-0044): a relação é
+        gravada na hora e o contador recebe um delta no cache, aplicado no
+        banco em lote; a resposta já soma os deltas pendentes.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+      responses:
+        '200':
+          description: Postagem curtida (ou já era).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LikeStateResponse'
+        '401':
+          description: >-
+            Access token ausente, inválido ou revogado. Códigos: `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: >-
+            Postagem não encontrada ou indisponível. Códigos: `E_POST_NOT_FOUND`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: >-
+            O `id` informado não é um UUID válido. Códigos: `E_VALIDATION_ERROR`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Mais de 120 ações de seguir/curtir por minuto para o mesmo usuário. Códigos: `E_TOO_MANY_REQUESTS`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    delete:
+      operationId: postLikeDestroy
+      tags: [post]
+      summary: Remove a curtida de uma postagem
+      description: >-
+        Idempotente. Permite remover curtida mesmo se o autor da postagem foi
+        desativado. Os contadores são eventualmente consistentes (ADR-0044): a
+        relação é gravada na hora e o contador recebe um delta no cache,
+        aplicado no banco em lote; a resposta já soma os deltas pendentes.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+      responses:
+        '200':
+          description: Curtida removida (ou não existia).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LikeStateResponse'
+        '401':
+          description: >-
+            Access token ausente, inválido ou revogado. Códigos: `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: >-
+            Postagem não encontrada. Códigos: `E_POST_NOT_FOUND`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: >-
+            O `id` informado não é um UUID válido. Códigos: `E_VALIDATION_ERROR`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Mais de 120 ações de seguir/curtir por minuto para o mesmo usuário. Códigos: `E_TOO_MANY_REQUESTS`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /feed:
     get:
       operationId: feedIndex
@@ -2526,151 +2624,169 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
-  /account/following:
+  /users/{id}/follow:
     get:
-      operationId: followingIndex
-      tags:
-        - follower
-      summary: Lista os missionários que o usuário segue (mais recentes primeiro)
-      description: 'Aba "Seguindo" (RF 11.6). Paginação por cursor (ADR-0033): envie o `meta.nextCursor` da resposta anterior em `cursor`. Perfis suspensos ou excluídos somem da lista, mas o vínculo continua gravado.'
+      operationId: userFollowShow
+      tags: [user]
+      summary: Informa se o usuário logado segue o perfil
+      description: >-
+        Estado do follow para quem está logado. Fica fora do perfil público,
+        que é cacheado e compartilhado entre visitantes (ADR-0036). Só
+        missionários públicos podem ser seguidos.
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/CursorParam'
-        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/UserId'
       responses:
         '200':
-          description: Página de perfis seguidos.
+          description: Estado do follow.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/FollowingResponse'
+                $ref: '#/components/schemas/FollowStateResponse'
         '401':
-          description: 'Access token ausente, inválido ou revogado. Códigos: `E_UNAUTHORIZED_ACCESS`.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '422':
-          description: '`limit` acima de 20 ou cursor malformado. Códigos: `E_VALIDATION_ERROR`, `E_INVALID_CURSOR`.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ValidationErrorResponse'
-    post:
-      operationId: followingStore
-      tags:
-        - follower
-      summary: Segue um missionário
-      description: 'Apoiadores e missionários seguem missionários (RF 4.4.1, RF 5.2); ninguém segue apoiadores nem a si mesmo. Idempotente: seguir de novo responde 200 sem duplicar o vínculo nem os contadores `followersCount`/`followingCount`. Só missionários aprovados e com conta ativa podem ser seguidos; os demais respondem o mesmo 404.'
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/FollowRequest'
-      responses:
-        '200':
-          description: O usuário passa a seguir o missionário.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FollowStatusResponse'
-        '401':
-          description: 'Access token ausente, inválido ou revogado. Códigos: `E_UNAUTHORIZED_ACCESS`.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: 'Administradores não seguem perfis. Códigos: `E_FOLLOW_FORBIDDEN`.'
+          description: >-
+            Access token ausente, inválido ou revogado. Códigos: `E_UNAUTHORIZED_ACCESS`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
-          description: 'Username inexistente, de apoiador ou de missionário não visível. Códigos: `E_FOLLOWED_USER_NOT_FOUND`.'
+          description: >-
+            Usuário inexistente ou que não é missionário público. Códigos: `E_USER_NOT_FOUND`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: 'Username com formato inválido ou o próprio usuário. Códigos: `E_VALIDATION_ERROR`, `E_FOLLOW_SELF`.'
+          description: >-
+            O `id` informado não é um UUID válido. Códigos: `E_VALIDATION_ERROR`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
-  /account/following/{username}:
-    get:
-      operationId: followingShow
-      tags:
-        - follower
-      summary: Diz se o usuário segue o missionário
-      description: Estado do botão "Seguir"/"Seguindo" no perfil do missionário.
+
+    post:
+      operationId: userFollowStore
+      tags: [user]
+      summary: Segue um missionário
+      description: >-
+        Idempotente: seguir de novo não duplica a relação nem o contador.
+        Apenas apoiadores e missionários podem seguir (`ADMIN` recebe 403);
+        só missionários públicos (aprovados e ativos) podem ser seguidos.
+        Os contadores são eventualmente consistentes (ADR-0044): a relação é
+        gravada na hora e o contador recebe um delta no cache, aplicado no
+        banco em lote; a resposta já soma os deltas pendentes.
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/FollowedUsername'
+        - $ref: '#/components/parameters/UserId'
       responses:
         '200':
-          description: Estado atual do vínculo.
+          description: Perfil seguido (ou já era seguido).
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/FollowStatusResponse'
+                $ref: '#/components/schemas/FollowStateResponse'
         '401':
-          description: 'Access token ausente, inválido ou revogado. Códigos: `E_UNAUTHORIZED_ACCESS`.'
+          description: >-
+            Access token ausente, inválido ou revogado. Códigos: `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            Somente apoiadores e missionários podem seguir perfis. Códigos: `E_FOLLOW_FORBIDDEN`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: >-
+            Usuário inexistente ou que não é missionário público. Códigos: `E_USER_NOT_FOUND`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: 'Username com formato inválido. Códigos: `E_VALIDATION_ERROR`.'
+          description: >-
+            O `id` não é um UUID válido ou é o próprio usuário. Códigos: `E_VALIDATION_ERROR`, `E_CANNOT_FOLLOW_SELF`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Mais de 120 ações de seguir/curtir por minuto para o mesmo usuário. Códigos: `E_TOO_MANY_REQUESTS`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
     delete:
-      operationId: followingDestroy
-      tags:
-        - follower
+      operationId: userFollowDestroy
+      tags: [user]
       summary: Deixa de seguir um missionário
-      description: 'Idempotente: deixar de seguir quem não se segue (ou um username inexistente) responde 200 sem alterar os contadores. Funciona mesmo que o missionário esteja suspenso.'
+      description: >-
+        Idempotente. Não exige que o missionário ainda esteja ativo/aprovado,
+        para permitir deixar de seguir um perfil desativado. Os contadores são
+        eventualmente consistentes (ADR-0044): a relação é gravada na hora e o
+        contador recebe um delta no cache, aplicado no banco em lote; a resposta
+        já soma os deltas pendentes.
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/FollowedUsername'
+        - $ref: '#/components/parameters/UserId'
       responses:
         '200':
-          description: O usuário não segue mais o missionário.
+          description: Perfil deixou de ser seguido (ou já não era).
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/FollowStatusResponse'
+                $ref: '#/components/schemas/FollowStateResponse'
         '401':
-          description: 'Access token ausente, inválido ou revogado. Códigos: `E_UNAUTHORIZED_ACCESS`.'
+          description: >-
+            Access token ausente, inválido ou revogado. Códigos: `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: >-
+            Usuário inexistente ou que não é missionário. Códigos: `E_USER_NOT_FOUND`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: 'Username com formato inválido. Códigos: `E_VALIDATION_ERROR`.'
+          description: >-
+            O `id` não é um UUID válido ou é o próprio usuário. Códigos: `E_VALIDATION_ERROR`, `E_CANNOT_FOLLOW_SELF`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
-  /account/followers:
+        '429':
+          description: >-
+            Mais de 120 ações de seguir/curtir por minuto para o mesmo usuário. Códigos: `E_TOO_MANY_REQUESTS`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /users/{id}/followers:
     get:
-      operationId: followersIndex
-      tags:
-        - follower
-      summary: Lista quem segue o usuário (mais recentes primeiro)
-      description: Seguidores do próprio usuário (RF 10.6), por cursor (ADR-0033). Contas suspensas ou excluídas não aparecem.
+      operationId: userFollowersIndex
+      tags: [user]
+      summary: Lista os seguidores de um usuário por cursor
+      description: >-
+        Quem seguiu mais recentemente primeiro (ADR-0033). Restrito ao próprio
+        titular ou a um `ADMIN` (RF 10.6). Contas removidas ou inativas ficam
+        fora da lista. O total vem de `followersCount` no perfil, não da lista.
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
@@ -2681,13 +2797,80 @@ paths:
               schema:
                 $ref: '#/components/schemas/FollowersResponse'
         '401':
-          description: 'Access token ausente, inválido ou revogado. Códigos: `E_UNAUTHORIZED_ACCESS`.'
+          description: >-
+            Access token ausente, inválido ou revogado. Códigos: `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            Somente o titular do perfil ou um administrador pode consultar esta lista. Códigos: `E_FOLLOW_FORBIDDEN`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: >-
+            Usuário inexistente, removido ou inativo. Códigos: `E_USER_NOT_FOUND`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: '`limit` acima de 20 ou cursor malformado. Códigos: `E_VALIDATION_ERROR`, `E_INVALID_CURSOR`.'
+          description: >-
+            Parâmetro inválido ou cursor malformado. Códigos: `E_VALIDATION_ERROR`, `E_INVALID_CURSOR`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+
+  /users/{id}/following:
+    get:
+      operationId: userFollowingIndex
+      tags: [user]
+      summary: Lista quem um usuário segue por cursor
+      description: >-
+        Seguido mais recentemente primeiro (ADR-0033). Restrito ao próprio
+        titular ou a um `ADMIN` (RF 11.6). Contas removidas ou inativas ficam
+        fora da lista.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Página de perfis seguidos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowingResponse'
+        '401':
+          description: >-
+            Access token ausente, inválido ou revogado. Códigos: `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            Somente o titular do perfil ou um administrador pode consultar esta lista. Códigos: `E_FOLLOW_FORBIDDEN`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: >-
+            Usuário inexistente, removido ou inativo. Códigos: `E_USER_NOT_FOUND`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: >-
+            Parâmetro inválido ou cursor malformado. Códigos: `E_VALIDATION_ERROR`, `E_INVALID_CURSOR`.
           content:
             application/json:
               schema:
@@ -3019,16 +3202,14 @@ components:
       schema:
         type: string
         format: uuid
-    FollowedUsername:
-      name: username
+    UserId:
+      name: id
       in: path
       required: true
-      description: Username do missionário (maiúsculas são aceitas e normalizadas).
+      description: Id do usuário (o `id` do perfil público de missionário).
       schema:
         type: string
-        minLength: 3
-        maxLength: 32
-        pattern: ^[A-Za-z0-9_]+$
+        format: uuid
   schemas:
     CursorPaginationMeta:
       type: object
@@ -3092,6 +3273,14 @@ components:
           type: string
           enum: [ADMIN, MISSIONARY, SUPPORTER]
           description: Cadastro público sempre cria SUPPORTER.
+        followersCount:
+          type: integer
+          minimum: 0
+          description: Seguidores do usuário (no `/account/profile`, já soma deltas pendentes do Dragonfly — ADR-0044).
+        followingCount:
+          type: integer
+          minimum: 0
+          description: Perfis seguidos pelo usuário (no `/account/profile`, já soma deltas pendentes do Dragonfly — ADR-0044).
         createdAt:
           type: string
           format: date-time
@@ -3985,6 +4174,7 @@ components:
       description: Campos públicos do perfil de missionário (ADR-0036). Nunca inclui PII.
       required:
         [
+          id,
           username,
           fullName,
           biography,
@@ -3999,6 +4189,10 @@ components:
           contact,
         ]
       properties:
+        id:
+          type: string
+          format: uuid
+          description: Id do usuário, alvo de `/users/{id}/follow`.
         username:
           type: string
         fullName:
@@ -4062,8 +4256,12 @@ components:
               type: string
         followersCount:
           type: integer
+          description: >-
+            Eventualmente consistente (ADR-0044); o site ainda pode segurar o
+            valor pelo tempo do cache do perfil (ADR-0037).
         followingCount:
           type: integer
+          description: Eventualmente consistente (ADR-0044).
         contact:
           type: object
           properties:
@@ -4327,6 +4525,15 @@ components:
         createdAt:
           type: string
           format: date-time
+        likesCount:
+          type: integer
+          minimum: 0
+          description: >-
+            Curtidas da postagem. Em listagem/detalhe/feed/edição já soma os
+            deltas ainda não aplicados no banco (ADR-0044); logo após criar é 0.
+        isLiked:
+          type: boolean
+          description: Se o usuário logado curtiu a postagem (sempre `false` na criação).
     PostResponse:
       type: object
       properties:
@@ -4417,85 +4624,92 @@ components:
             - string
             - 'null'
           format: uri
-    FollowRequest:
+    LikeState:
       type: object
-      required:
-        - username
+      required: [liked, likesCount]
       properties:
-        username:
-          type: string
-          minLength: 3
-          maxLength: 32
-          pattern: ^[A-Za-z0-9_]+$
-          description: Username do missionário a seguir (maiúsculas são normalizadas).
-    FollowStatusResponse:
+        liked:
+          type: boolean
+        likesCount:
+          type: integer
+          minimum: 0
+          description: Curtidas da postagem, já somando deltas ainda não aplicados no banco.
+    LikeStateResponse:
       type: object
       properties:
         data:
           type: object
-          required:
-            - following
           properties:
-            following:
-              type: boolean
-    Connection:
+            like:
+              $ref: '#/components/schemas/LikeState'
+    FollowState:
       type: object
-      description: Card público de um perfil na lista de seguidores ou de "seguindo".
+      required: [following, followersCount]
       properties:
+        following:
+          type: boolean
+          description: Se o usuário logado segue o perfil.
+        followersCount:
+          type: integer
+          minimum: 0
+          description: Seguidores do perfil, já somando deltas ainda não aplicados no banco.
+    FollowStateResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            follow:
+              $ref: '#/components/schemas/FollowState'
+    FollowListItem:
+      type: object
+      required: [id, username, fullName, profilePictureUrl, role, followedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
         username:
           type: string
         fullName:
           type: string
+        profilePictureUrl:
+          type: [string, 'null']
+          format: uri
         role:
           type: string
-          enum:
-            - MISSIONARY
-            - SUPPORTER
-            - ADMIN
-        biography:
-          type:
-            - string
-            - 'null'
-        profilePictureUrl:
-          type:
-            - string
-            - 'null'
-          format: uri
+          enum: [ADMIN, MISSIONARY, SUPPORTER]
         followedAt:
           type: string
           format: date-time
+          description: Quando o follow aconteceu (ordem da lista).
     FollowingResponse:
       type: object
-      required:
-        - data
-        - meta
+      required: [data, meta]
       properties:
         data:
           type: object
-          required:
-            - following
+          required: [following]
           properties:
             following:
               type: array
+              description: Quem o usuário segue.
               items:
-                $ref: '#/components/schemas/Connection'
+                $ref: '#/components/schemas/FollowListItem'
         meta:
           $ref: '#/components/schemas/CursorPaginationMeta'
     FollowersResponse:
       type: object
-      required:
-        - data
-        - meta
+      required: [data, meta]
       properties:
         data:
           type: object
-          required:
-            - followers
+          required: [followers]
           properties:
             followers:
               type: array
+              description: Quem segue o usuário.
               items:
-                $ref: '#/components/schemas/Connection'
+                $ref: '#/components/schemas/FollowListItem'
         meta:
           $ref: '#/components/schemas/CursorPaginationMeta'
     PixKeyType:

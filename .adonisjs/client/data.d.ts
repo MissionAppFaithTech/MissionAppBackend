@@ -6,9 +6,9 @@
 /// <reference path="./manifest.d.ts" />
 import type { InferData, InferVariants } from '@adonisjs/core/types/transformers'
 import type CatalogReferenceTransformer from '#transformers/catalog_reference_transformer'
-import type ConnectionTransformer from '#transformers/connection_transformer'
 import type DonationSettingsTransformer from '#transformers/donation_settings_transformer'
 import type FaithCommunityTransformer from '#transformers/faith_community_transformer'
+import type FollowTransformer from '#transformers/follow_transformer'
 import type ImpactProjectTransformer from '#transformers/impact_project_transformer'
 import type MediaAssetTransformer from '#transformers/media_asset_transformer'
 import type MissionaryAgencyTransformer from '#transformers/missionary_agency_transformer'
@@ -26,10 +26,6 @@ export namespace Data {
   export namespace CatalogReference {
     export type Variants = InferVariants<CatalogReferenceTransformer>
   }
-  export type Connection = InferData<ConnectionTransformer>
-  export namespace Connection {
-    export type Variants = InferVariants<ConnectionTransformer>
-  }
   export type DonationSettings = InferData<DonationSettingsTransformer>
   export namespace DonationSettings {
     export type Variants = InferVariants<DonationSettingsTransformer>
@@ -37,6 +33,10 @@ export namespace Data {
   export type FaithCommunity = InferData<FaithCommunityTransformer>
   export namespace FaithCommunity {
     export type Variants = InferVariants<FaithCommunityTransformer>
+  }
+  export type Follow = InferData<FollowTransformer>
+  export namespace Follow {
+    export type Variants = InferVariants<FollowTransformer>
   }
   export type ImpactProject = InferData<ImpactProjectTransformer>
   export namespace ImpactProject {

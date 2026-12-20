@@ -132,7 +132,7 @@ Funciona enquanto a ordem for por criação, mas não serve para listas ordenada
 ### Negativas / Riscos
 
 - **Dois padrões de paginação** na mesma API. Mitigação: a tabela da Decisão define qual usar, e os schemas do OpenAPI deixam explícito em cada endpoint.
-- **Sem "ir para a página N" e sem total** nas listas por cursor. Contagens exibidas exigem contadores desnormalizados, com a manutenção que isso implica (atualizar no follow/unfollow, de forma transacional, NF 5.2).
+- **Sem "ir para a página N" e sem total** nas listas por cursor. Contagens exibidas exigem contadores desnormalizados — a estratégia de buffer no Dragonfly, flush em lote e reconciliação diária está documentada no [ADR-0044](./0044-contadores-de-engajamento-bufferizados-no-dragonfly.md).
 - **Índices compostos** precisam ser criados para cada ordenação usada, e revisados quando surgir uma ordem nova.
 - **Itens editados ou apagados** entre páginas não reaparecem nem geram buraco, mas uma página já carregada pode mostrar um item apagado até o cliente revalidar.
 
