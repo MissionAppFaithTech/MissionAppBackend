@@ -546,6 +546,14 @@ components:
           type: string
           enum: [ADMIN, MISSIONARY, SUPPORTER]
           description: Cadastro público sempre cria SUPPORTER.
+        followersCount:
+          type: integer
+          minimum: 0
+          description: Seguidores do usuário (no `/account/profile`, já soma deltas pendentes do Dragonfly — ADR-0044).
+        followingCount:
+          type: integer
+          minimum: 0
+          description: Perfis seguidos pelo usuário (no `/account/profile`, já soma deltas pendentes do Dragonfly — ADR-0044).
         createdAt:
           type: string
           format: date-time

@@ -9,6 +9,8 @@ import User from '#models/user'
 import UserActionAudit from '#models/user_action_audit'
 import { AuthRevocationService } from '#services/auth/auth_revocation_service'
 import { RefreshTokenService } from '#services/auth/refresh_token_service'
+import { CounterBufferService } from '#services/shared/counter/counter_buffer_service'
+import type { CounterDelta } from '#types/services/shared/counter_buffer'
 import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { DateTime } from 'luxon'
@@ -39,6 +41,8 @@ function assertClosable(role: UserRole): void {
  * arquivos; os arquivos enviados por ele são descartados do storage.
  */
 export class CloseAccountService {
+  constructor(private counters = new CounterBufferService()) {}
+
   /**
    * @param actor Usuário autenticado que pede o encerramento.
    * @param payload Senha atual em texto plano.
@@ -59,19 +63,21 @@ export class CloseAccountService {
 
     await actor.validatePassword(payload.currentPassword)
 
-    const { closure, role, discarded } = await db.transaction(async (trx) => {
-      // NOTE: mesma ordem de locks do `FollowsService` (vínculos de seguidor,
-      // depois `users`), para um unfollow simultâneo não travar em deadlock
-      await trx.from('followers').where('follower_id', actor.id).select('id').forUpdate()
-      const user = await this.lock(actor.id, trx)
-      // O papel vale como está na linha bloqueada: uma conversão concorrente de
-      // apoiador para missionário não pode levar à exclusão definitiva.
-      assertClosable(user.role)
+    const { closure, role, discarded } = await this.counters.withCompensatedDeltas((record) =>
+      db.transaction(async (trx) => {
+        // NOTE: tranca a linha de `users` primeiro para barrar novos `INSERT`
+        // concorrentes em `followers`/`likes` (FK `FOR KEY SHARE`); depois a
+        // exclusão com `RETURNING` captura o conjunto exato de vínculos removidos.
+        const user = await this.lock(actor.id, trx)
+        // O papel vale como está na linha bloqueada: uma conversão concorrente de
+        // apoiador para missionário não pode levar à exclusão definitiva.
+        assertClosable(user.role)
 
-      return user.role === UserRole.MISSIONARY
-        ? { closure: await this.deactivate(user, context, trx), role: user.role, discarded: [] }
-        : { ...(await this.delete(user, context, trx)), role: user.role }
-    })
+        return user.role === UserRole.MISSIONARY
+          ? { closure: await this.deactivate(user, context, trx), role: user.role, discarded: [] }
+          : { ...(await this.delete(user, context, trx, record)), role: user.role }
+      })
+    )
 
     if (closure === AccountClosure.DEACTIVATED) {
       await new AuthRevocationService().revokeAllSessions(actor.id, new RefreshTokenService())
@@ -110,16 +116,22 @@ export class CloseAccountService {
   private async delete(
     user: User,
     context: CloseAccountContext,
-    trx: TransactionClientContract
+    trx: TransactionClientContract,
+    recordDeltas: (deltas: CounterDelta[]) => Promise<void>
   ): Promise<{ closure: AccountClosure; discarded: string[] }> {
     await this.audit(SystemAction.ACCOUNT_DELETED, user, AccountClosure.DELETED, context, trx)
 
-    // NOTE: as linhas de `followers` somem em cascata, mas o contador em cache
-    // dos missionários seguidos não — corrige antes de excluir
-    await trx
-      .from('users')
-      .whereIn('id', trx.from('followers').select('following_id').where('follower_id', user.id))
-      .update({ followers_count: trx.raw('GREATEST(followers_count - 1, 0)') })
+    // NOTE: remove `followers` e `likes` explicitamente com `RETURNING` em vez
+    // de esperar pelo `ON DELETE CASCADE`, para gravar no buffer de contadores
+    // (ADR-0044) exatamente os vínculos eliminados por esta transação.
+    const deletedFollows = await trx.rawQuery<{ rows: { following_id: string }[] }>(
+      'DELETE FROM followers WHERE follower_id = ? RETURNING following_id',
+      [user.id]
+    )
+    const deletedLikes = await trx.rawQuery<{ rows: { post_id: string }[] }>(
+      'DELETE FROM likes WHERE user_id = ? RETURNING post_id',
+      [user.id]
+    )
 
     const assets = await MediaAsset.query({ client: trx })
       .where('uploadedByUserId', user.id)
@@ -128,6 +140,20 @@ export class CloseAccountService {
     if (user.profilePictureId) assetIds.add(user.profilePictureId)
 
     await user.delete()
+
+    const deltas: CounterDelta[] = [
+      ...deletedFollows.rows.map(({ following_id }): CounterDelta => ({
+        target: 'userFollowers',
+        id: following_id,
+        delta: -1,
+      })),
+      ...deletedLikes.rows.map(({ post_id }): CounterDelta => ({
+        target: 'postLikes',
+        id: post_id,
+        delta: -1,
+      })),
+    ]
+    await recordDeltas(deltas)
 
     return { closure: AccountClosure.DELETED, discarded: [...assetIds] }
   }

@@ -16,10 +16,6 @@ export const controllers = {
     DonationSettings: () => import('#controllers/financial_config/donation_settings_controller'),
     PublicDonations: () => import('#controllers/financial_config/public_donations_controller'),
   },
-  follower: {
-    Followers: () => import('#controllers/follower/followers_controller'),
-    Followings: () => import('#controllers/follower/followings_controller'),
-  },
   impactProject: {
     ImpactProjects: () => import('#controllers/impact_project/impact_projects_controller'),
   },
@@ -39,14 +35,18 @@ export const controllers = {
   },
   post: {
     Feeds: () => import('#controllers/post/feeds_controller'),
+    PostLikes: () => import('#controllers/post/post_likes_controller'),
     Posts: () => import('#controllers/post/posts_controller'),
   },
   user: {
     Account: () => import('#controllers/user/account_controller'),
     AccountEmail: () => import('#controllers/user/account_email_controller'),
     AccountPassword: () => import('#controllers/user/account_password_controller'),
+    Followers: () => import('#controllers/user/followers_controller'),
+    Following: () => import('#controllers/user/following_controller'),
     MissionaryAccounts: () => import('#controllers/user/missionary_accounts_controller'),
     Profile: () => import('#controllers/user/profile_controller'),
+    UserFollows: () => import('#controllers/user/user_follows_controller'),
     UsernameAvailability: () => import('#controllers/user/username_availability_controller'),
   },
 }

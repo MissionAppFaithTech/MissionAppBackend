@@ -159,17 +159,24 @@ router
       .patch('account/password', [controllers.user.AccountPassword, 'update'])
       .use(middleware.auth())
 
-    // Rede de conexões (RF 4.4.1, RF 5.2, RF 10.6, RF 11.6): o alvo é sempre um
-    // missionário, identificado pelo username como na URL do perfil
+    // Rede de conexões (RF 4.4.1, RF 5.2, RF 10.6, RF 11.6): seguir/desseguir
+    // missionários públicos por UUID e listas restritas ao titular/ADMIN;
+    // contadores atualizados via buffer no Dragonfly (ADR-0044)
     router
       .group(() => {
-        router.get('following', [controllers.follower.Followings, 'index'])
-        router.post('following', [controllers.follower.Followings, 'store'])
-        router.get('following/:username', [controllers.follower.Followings, 'show'])
-        router.delete('following/:username', [controllers.follower.Followings, 'destroy'])
-        router.get('followers', [controllers.follower.Followers, 'index'])
+        router.get('users/:id/follow', [controllers.user.UserFollows, 'show'])
+        router.get('users/:id/followers', [controllers.user.Followers, 'index'])
+        router.get('users/:id/following', [controllers.user.Following, 'index'])
+
+        router
+          .group(() => {
+            router.post('users/:id/follow', [controllers.user.UserFollows, 'store'])
+            router.delete('users/:id/follow', [controllers.user.UserFollows, 'destroy'])
+            router.post('posts/:id/like', [controllers.post.PostLikes, 'store'])
+            router.delete('posts/:id/like', [controllers.post.PostLikes, 'destroy'])
+          })
+          .use(middleware.engagementRateLimit())
       })
-      .prefix('account')
       .use(middleware.auth())
 
     router
