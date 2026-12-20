@@ -1,5 +1,6 @@
 import { MediaAssetPurpose } from '#enums/media_asset/media_asset_purpose'
 import { MediaAssetStatus } from '#enums/media_asset/media_asset_status'
+import { MissionaryStatus } from '#enums/missionary/missionary_status'
 import { UserRole } from '#enums/user/user_role'
 import ImpactProject from '#models/impact_project'
 import { createTestUser } from '#tests/functional/auth/helpers'
@@ -443,6 +444,45 @@ test.group('Impact projects - leitura pública (RF 9.3)', (group) => {
     const mineDetail = await client.get(url.show(id)).bearerToken(token)
     assert.lengthOf((mine.body() as ApiBody).data.impactProjects, 1)
     mineDetail.assertStatus(200)
+  })
+
+  test('só mostra o projeto de quem tem perfil público: aprovado, missionário e ativo', async ({
+    client,
+    assert,
+  }) => {
+    const pendingApproval = await createActiveMissionary()
+    const { id: pendingId } = await createProject(client, pendingApproval, 'Perfil em análise')
+    // Conta ativa, mas o perfil de missionário ainda aguarda aprovação.
+    pendingApproval.missionary.status = MissionaryStatus.PENDING_APPROVAL
+    await pendingApproval.missionary.save()
+
+    const notMissionary = await createActiveMissionary()
+    const { id: roleId } = await createProject(client, notMissionary, 'Papel trocado')
+    // Registro de missionário aprovado, mas a conta não tem mais o papel MISSIONARY.
+    notMissionary.user.role = UserRole.SUPPORTER
+    await notMissionary.user.save()
+
+    const other = await createActiveMissionary()
+    const otherToken = await loginAs(client, other.user, other.password)
+    for (const [owner, id] of [
+      [pendingApproval, pendingId],
+      [notMissionary, roleId],
+    ] as const) {
+      const anonymous = await client.get(url.index()).qs({ missionaryId: owner.missionary.id })
+      const anonymousDetail = await client.get(url.show(id))
+      const stranger = await client
+        .get(url.index())
+        .qs({ missionaryId: owner.missionary.id })
+        .bearerToken(otherToken)
+      assert.lengthOf((anonymous.body() as ApiBody).data.impactProjects, 0)
+      anonymousDetail.assertStatus(404)
+      assert.lengthOf((stranger.body() as ApiBody).data.impactProjects, 0)
+    }
+
+    // O dono do perfil em análise continua vendo o próprio projeto.
+    const ownerToken = await loginAs(client, pendingApproval.user, pendingApproval.password)
+    const mine = await client.get(url.show(pendingId)).bearerToken(ownerToken)
+    mine.assertStatus(200)
   })
 
   test('o dono ainda pendente cria e edita o próprio projeto', async ({ client, assert }) => {

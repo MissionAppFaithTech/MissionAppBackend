@@ -98,8 +98,9 @@ export class ImpactProjectsService {
   /**
    * Esconde o projeto de missionário com a conta desativada (exclusão lógica)
    * e, para quem não é admin nem o próprio missionário, o de quem não tem
-   * perfil público — a mesma regra do perfil público: perfil `APPROVED` e
-   * conta `ACTIVE`. Assim o dono vê o próprio projeto antes da aprovação.
+   * perfil público — a mesma regra de `PublicMissionaryProfileService`: perfil
+   * `APPROVED`, papel `MISSIONARY` e conta `ACTIVE`. Assim o dono vê o próprio
+   * projeto antes da aprovação.
    */
   private visible(
     query: ModelQueryBuilderContract<typeof ImpactProject>,
@@ -112,7 +113,11 @@ export class ImpactProjectsService {
       missionary.where((visibility) => {
         visibility
           .where('status', MissionaryStatus.APPROVED)
-          .whereHas('user', (user) => user.where('membershipStatus', MembershipStatus.ACTIVE))
+          .whereHas('user', (user) =>
+            user
+              .where('role', UserRole.MISSIONARY)
+              .where('membershipStatus', MembershipStatus.ACTIVE)
+          )
         if (viewer) visibility.orWhere('userId', viewer.id)
       })
     })
