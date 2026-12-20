@@ -88,13 +88,14 @@ router
       })
       .use(middleware.auth())
 
-    // NOTE: listagem e detalhe são públicos porque o cadastro de missionário
-    // escolhe agência/comunidade antes de a conta existir; o rate limit por IP
-    // compensa a ausência de auth. Escrita continua exigindo auth.
+    // NOTE: listagem e detalhe são públicos (RF 9.3): o visitante anônimo vê o
+    // projeto no perfil do missionário, com o mesmo orçamento de rate limit do
+    // perfil público, de onde é aberto. Escrita continua exigindo auth.
     router
       .resource('impact-projects', controllers.impactProject.ImpactProjects)
       .apiOnly()
-      .use('*', middleware.auth())
+      .use(['index', 'show'], middleware.publicProfileRateLimit())
+      .use(['store', 'update', 'destroy'], middleware.auth())
 
     router.resource('posts', controllers.post.Posts).apiOnly().use('*', middleware.auth())
 
