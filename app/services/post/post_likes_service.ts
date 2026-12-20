@@ -28,29 +28,33 @@ export class PostLikesService {
    * @throws {PostNotFoundException} Post inexistente ou fora da visibilidade de `actor`.
    */
   async like(actor: User, postId: string): Promise<LikeState> {
-    return this.setLiked(actor, postId, true)
+    return this.setLiked(actor, await this.findVisiblePost(postId, actor), true)
   }
 
   /**
-   * Descurte um post visível para `actor`, com a mesma regra de `like`.
-   * Repetir não tem efeito.
+   * Descurte um post existente, mesmo se ele saiu da visibilidade de `actor`
+   * depois da curtida (autor desativado, perfil não mais público): quem curtiu
+   * sempre consegue desfazer. Repetir não tem efeito.
    *
    * @param actor Usuário autenticado.
    * @param postId Id do post.
    * @returns Estado da curtida (`liked: false`).
-   * @throws {PostNotFoundException} Post inexistente ou fora da visibilidade de `actor`.
+   * @throws {PostNotFoundException} Post inexistente.
    */
   async unlike(actor: User, postId: string): Promise<LikeState> {
-    return this.setLiked(actor, postId, false)
+    const post = await Post.find(postId)
+    if (!post) {
+      throw new PostNotFoundException('Postagem não encontrada')
+    }
+
+    return this.setLiked(actor, post, false)
   }
 
   /**
    * Grava ou remove a curtida e registra o delta só quando a linha mudou, o
    * que mantém a idempotência dos dois sentidos.
    */
-  private async setLiked(actor: User, postId: string, liked: boolean): Promise<LikeState> {
-    const post = await this.findVisiblePost(postId, actor)
-
+  private async setLiked(actor: User, post: Post, liked: boolean): Promise<LikeState> {
     await this.#counters.withCompensatedDeltas(async (record) => {
       await db.transaction(async (trx) => {
         const changed = liked
@@ -105,7 +109,7 @@ export class PostLikesService {
 
   /**
    * Mesma visibilidade da leitura (`whereMissionaryVisibleTo`): quem não vê o
-   * post não curte nem descurte.
+   * post não o curte.
    */
   private async findVisiblePost(postId: string, actor: User): Promise<Post> {
     const post = await Post.query()

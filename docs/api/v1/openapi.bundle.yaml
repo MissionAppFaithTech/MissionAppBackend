@@ -2596,9 +2596,9 @@ paths:
       tags: [post]
       summary: Remove a curtida de uma postagem
       description: >-
-        Idempotente. Segue a mesma visibilidade de curtir: postagem de perfil
-        não público (inclusive de autor desativado depois da curtida) responde
-        404 para quem não é o dono nem ADMIN. Os contadores são eventualmente consistentes (ADR-0044): a
+        Idempotente. Sempre permitido enquanto a postagem existir, mesmo se ela
+        saiu da visibilidade de quem curtiu (autor desativado ou perfil não
+        mais público). Os contadores são eventualmente consistentes (ADR-0044): a
         relação é gravada na hora e o contador recebe um delta no cache,
         aplicado no banco em lote; a resposta já soma os deltas pendentes.
       security:
@@ -2621,8 +2621,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: >-
-            Postagem não encontrada ou fora da visibilidade de quem descurte.
-            Códigos: `E_POST_NOT_FOUND`.
+            Postagem não encontrada. Códigos: `E_POST_NOT_FOUND`.
           content:
             application/json:
               schema:

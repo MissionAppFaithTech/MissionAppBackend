@@ -15,7 +15,6 @@ auth:bearer {
 }
 
 docs {
-  Remove a curtida da postagem (idempotente). Segue a visibilidade da leitura: postagem
-  de perfil nao publico (inclusive de autor desativado) responde 404 para quem nao e o
-  dono nem ADMIN.
+  Remove a curtida da postagem (idempotente). Funciona mesmo se o autor foi desativado
+  ou o perfil deixou de ser publico; so responde 404 se a postagem nao existir.
 }

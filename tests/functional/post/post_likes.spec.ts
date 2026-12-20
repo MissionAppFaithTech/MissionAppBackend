@@ -180,7 +180,7 @@ test.group('Posts - likes', (group) => {
     assert.isFalse(feedOtherBody.data.posts[0].isLiked)
   })
 
-  test('recusa curtir e descurtir post inexistente ou de missionário desativado (404)', async ({
+  test('recusa curtir post inexistente ou de missionário desativado (404), mas permite descurtir se o post existir', async ({
     client,
   }) => {
     const { user: supporter, password } = await createActiveUser()
@@ -213,13 +213,43 @@ test.group('Posts - likes', (group) => {
     deactivatedLike.assertStatus(404)
     deactivatedLike.assertBodyContains({ code: 'E_POST_NOT_FOUND' })
 
-    // Descurtir segue a mesma visibilidade da leitura: o post sumiu para quem curtiu
+    // Descurtir continua permitido para limpar o vínculo
     const deactivatedUnlike = await client.delete(likeUrl.destroy(post.id)).bearerToken(token)
-    deactivatedUnlike.assertStatus(404)
-    deactivatedUnlike.assertBodyContains({ code: 'E_POST_NOT_FOUND' })
+    deactivatedUnlike.assertStatus(200)
+    deactivatedUnlike.assertBodyContains({ data: { like: { liked: false, likesCount: 0 } } })
   })
 
-  test('curtir e descurtir seguem a visibilidade da leitura: perfil em análise só para dono e admin', async ({
+  test('descurte o post de um perfil que voltou para análise, mas não curte de novo (404)', async ({
+    client,
+    assert,
+  }) => {
+    const { user: supporter, password } = await createActiveUser()
+    const author = await createFollowableMissionary()
+    const post = await Post.create({
+      missionaryId: author.missionary.id,
+      content: 'Postagem de perfil público',
+      slug: uuidv7(),
+    })
+    const token = await loginAs(client, supporter, password)
+
+    const initialLike = await client.post(likeUrl.store(post.id)).bearerToken(token)
+    initialLike.assertStatus(200)
+
+    // O perfil deixa de ser público depois da curtida
+    author.missionary.status = MissionaryStatus.PENDING_APPROVAL
+    await author.missionary.save()
+
+    const hiddenLike = await client.post(likeUrl.store(post.id)).bearerToken(token)
+    hiddenLike.assertStatus(404)
+    hiddenLike.assertBodyContains({ code: 'E_POST_NOT_FOUND' })
+
+    const unlike = await client.delete(likeUrl.destroy(post.id)).bearerToken(token)
+    unlike.assertStatus(200)
+    unlike.assertBodyContains({ data: { like: { liked: false, likesCount: 0 } } })
+    assert.lengthOf(await Like.query().where('postId', post.id), 0)
+  })
+
+  test('curtir segue a visibilidade da leitura: perfil em análise só para dono e admin', async ({
     client,
     assert,
   }) => {
@@ -250,15 +280,15 @@ test.group('Posts - likes', (group) => {
     approvedLike.assertStatus(200)
     approvedLike.assertBodyContains({ data: { like: { liked: true, likesCount: 1 } } })
 
-    // ...mas não vê, logo não curte nem descurte, o de perfil em análise
+    // ...mas não vê, logo não curte, o de perfil em análise; descurtir é idempotente
     const hiddenLike = await client.post(likeUrl.store(pendingPost.id)).bearerToken(supporterToken)
     hiddenLike.assertStatus(404)
     hiddenLike.assertBodyContains({ code: 'E_POST_NOT_FOUND' })
     const hiddenUnlike = await client
       .delete(likeUrl.destroy(pendingPost.id))
       .bearerToken(supporterToken)
-    hiddenUnlike.assertStatus(404)
-    hiddenUnlike.assertBodyContains({ code: 'E_POST_NOT_FOUND' })
+    hiddenUnlike.assertStatus(200)
+    hiddenUnlike.assertBodyContains({ data: { like: { liked: false, likesCount: 0 } } })
     assert.lengthOf(await Like.query().where('postId', pendingPost.id), 0)
 
     // O dono curte o próprio post antes da aprovação, e o admin também
