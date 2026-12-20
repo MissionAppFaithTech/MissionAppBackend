@@ -15,6 +15,19 @@ import { v7 as uuidv7 } from 'uuid'
 
 export type ApiBody = { data: Record<string, any>; meta?: Record<string, any> }
 
+/** Campos do storage que nenhuma resposta da API expõe (só o `url` público). */
+const STORAGE_INTERNAL_FIELDS = ['provider', 'bucket', 'fileKey'] as const
+
+/** Garante que o MediaAsset serializado não traz os campos internos do storage. */
+export function assertNoStorageInternals(
+  assert: { notProperty(object: unknown, property: string): void },
+  mediaAsset: Record<string, unknown>
+): void {
+  for (const field of STORAGE_INTERNAL_FIELDS) {
+    assert.notProperty(mediaAsset, field)
+  }
+}
+
 export async function createTestMediaAsset(
   owner: User,
   purpose: MediaAssetPurpose = MediaAssetPurpose.POST_IMAGE,

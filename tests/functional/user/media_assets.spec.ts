@@ -1,4 +1,6 @@
 import { createTestUser } from '#tests/functional/auth/helpers'
+import { assertNoStorageInternals } from '#tests/functional/media_asset/helpers'
+import type { ApiBody } from '#tests/functional/media_asset/helpers'
 import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
 import { test } from '@japa/runner'
@@ -27,7 +29,7 @@ test.group('Media assets', (group) => {
     return rollback
   })
 
-  test('registra metadata de um arquivo autenticado', async ({ client }) => {
+  test('registra metadata de um arquivo autenticado', async ({ client, assert }) => {
     const { user, password } = await createTestUser()
 
     const login = await client
@@ -48,6 +50,9 @@ test.group('Media assets', (group) => {
       })
 
     response.assertStatus(200)
+    const mediaAsset = (response.body() as ApiBody).data.mediaAsset
+    assert.equal(mediaAsset.mimeType, 'image/png')
+    assertNoStorageInternals(assert, mediaAsset)
   })
 
   test('aceita os maiores valores que as colunas guardam ({label})')

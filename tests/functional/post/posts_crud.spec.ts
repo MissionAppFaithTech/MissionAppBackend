@@ -8,6 +8,7 @@ import PostImage from '#models/post_image'
 import type User from '#models/user'
 import { createTestUser } from '#tests/functional/auth/helpers'
 import {
+  assertNoStorageInternals,
   createImageAssetIds,
   createTestMediaAsset,
   loginAs,
@@ -68,6 +69,7 @@ test.group('Posts - CRUD', (group) => {
       [first, second]
     )
     assert.isString(stored.images[0].image.url)
+    assertNoStorageInternals(assert, stored.images[0].image)
 
     const show = await client.get(url.show(stored.id)).bearerToken(token)
     show.assertStatus(200)

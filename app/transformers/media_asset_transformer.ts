@@ -5,11 +5,10 @@ import { BaseTransformer } from '@adonisjs/core/transformers'
 export default class MediaAssetTransformer extends BaseTransformer<MediaAsset> {
   toObject() {
     return {
+      // NOTE: provider, bucket e fileKey são detalhes internos do storage e não
+      // saem em nenhuma resposta, nem para o dono; o cliente usa só o `url`
       ...this.pick(this.resource, [
         'id',
-        'provider',
-        'bucket',
-        'fileKey',
         'mimeType',
         'fileSizeBytes',
         'purpose',
