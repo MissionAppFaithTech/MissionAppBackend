@@ -86,18 +86,21 @@ export class PostLikesService {
    * Engajamento de uma página de posts para quem está vendo, em uma consulta
    * só a `likes` (sem N+1) e uma leitura dos deltas pendentes.
    *
-   * @param viewer Usuário autenticado.
+   * O visitante anônimo não curtiu nada, mas recebe os deltas pendentes do
+   * mesmo jeito: o contador público não fica atrás de quem está logado.
+   *
+   * @param viewer Usuário autenticado; `null` para o visitante anônimo.
    * @param posts Posts da página.
    * @returns Posts curtidos pelo usuário e deltas pendentes de curtidas.
    */
-  async viewerState(viewer: User, posts: Post[]): Promise<PostEngagement> {
+  async viewerState(viewer: User | null, posts: Post[]): Promise<PostEngagement> {
     const ids = posts.map((post) => post.id)
     if (ids.length === 0) {
       return { likedPostIds: new Set(), likesOverlay: new Map() }
     }
 
     const [liked, likesOverlay] = await Promise.all([
-      Like.query().where('userId', viewer.id).whereIn('postId', ids).select('postId'),
+      viewer ? Like.query().where('userId', viewer.id).whereIn('postId', ids).select('postId') : [],
       this.#counters.pending('postLikes', ids),
     ])
 

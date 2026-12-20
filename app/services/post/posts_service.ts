@@ -11,6 +11,7 @@ import Post from '#models/post'
 import PostImage from '#models/post_image'
 import type User from '#models/user'
 import { MediaAttachmentService } from '#services/media_asset/media_attachment_service'
+import { whereMissionaryVisibleTo } from '#services/missionary/missionary_visibility'
 import { ResolveMissionaryService } from '#services/missionary/resolve_missionary_service'
 import { paginateByCursor } from '#utils/cursor_pagination'
 import string from '@adonisjs/core/helpers/string'
@@ -22,6 +23,8 @@ import { randomBytes } from 'node:crypto'
 
 type ListPostsFilters = {
   missionaryId?: string
+  /** Username do missionário autor, como na URL do perfil público. */
+  username?: string
   cursor?: string
   limit?: number
 }
@@ -48,11 +51,22 @@ type UpdatePostPayload = {
  * tempo são desvinculadas e seus arquivos descartados.
  */
 export class PostsService {
-  async list(filters: ListPostsFilters = {}) {
-    const query = this.withImages(this.visible(Post.query()))
+  /**
+   * @param filters Missionário (id ou username) e cursor.
+   * @param viewer Quem consulta; `null` para o visitante anônimo (leitura pública).
+   */
+  async list(filters: ListPostsFilters = {}, viewer: User | null = null) {
+    const query = this.withImages(this.visible(Post.query(), viewer))
 
     if (filters.missionaryId) {
       query.where('missionaryId', filters.missionaryId)
+    }
+
+    if (filters.username) {
+      const { username } = filters
+      query.whereHas('missionary', (missionary) =>
+        missionary.whereHas('user', (user) => user.where('username', username))
+      )
     }
 
     return paginateByCursor(query, {
@@ -64,8 +78,13 @@ export class PostsService {
     })
   }
 
-  async show(id: string): Promise<Post> {
-    const post = await this.withImages(this.visible(Post.query())).where('id', id).first()
+  /**
+   * @param id Id da postagem.
+   * @param viewer Quem consulta; `null` para o visitante anônimo (leitura pública).
+   * @throws {PostNotFoundException} Inexistente ou fora da visibilidade de `viewer`.
+   */
+  async show(id: string, viewer: User | null = null): Promise<Post> {
+    const post = await this.withImages(this.visible(Post.query(), viewer)).where('id', id).first()
     if (!post) {
       throw new PostNotFoundException('Postagem não encontrada')
     }
@@ -73,10 +92,10 @@ export class PostsService {
     return post
   }
 
-  /** Esconde as postagens de missionário com a conta desativada (exclusão lógica). */
-  private visible(query: ModelQueryBuilderContract<typeof Post>) {
+  /** Regra de `whereMissionaryVisibleTo`: perfil público, ou o dono e o admin. */
+  private visible(query: ModelQueryBuilderContract<typeof Post>, viewer: User | null = null) {
     return query.whereHas('missionary', (missionary) =>
-      missionary.whereHas('user', (user) => user.whereNull('deletedAt'))
+      whereMissionaryVisibleTo(missionary, viewer)
     )
   }
 
@@ -111,7 +130,7 @@ export class PostsService {
 
     await this.dispatchDiscarded(discarded)
 
-    return this.show(post.id)
+    return this.show(post.id, actor)
   }
 
   async update(actor: User, id: string, payload: UpdatePostPayload): Promise<Post> {
@@ -172,7 +191,7 @@ export class PostsService {
 
     await this.dispatchDiscarded(discarded)
 
-    return this.show(id)
+    return this.show(id, actor)
   }
 
   async destroy(actor: User, id: string): Promise<void> {

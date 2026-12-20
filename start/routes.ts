@@ -98,7 +98,14 @@ router
       .use(['index', 'show'], middleware.publicProfileRateLimit())
       .use(['store', 'update', 'destroy'], middleware.auth())
 
-    router.resource('posts', controllers.post.Posts).apiOnly().use('*', middleware.auth())
+    // NOTE: listagem e detalhe de postagens também são públicos (RF 1.4 /
+    // RF 24.3): o visitante lê o perfil do missionário; curtir, comentar e
+    // escrever continuam exigindo auth.
+    router
+      .resource('posts', controllers.post.Posts)
+      .apiOnly()
+      .use(['index', 'show'], middleware.publicProfileRateLimit())
+      .use(['store', 'update', 'destroy'], middleware.auth())
 
     // Feed cronológico (RF 4.4.2, RF 5.3): seguidos e, para o missionário, as próprias
     router.get('feed', [controllers.post.Feeds, 'index']).use(middleware.auth())

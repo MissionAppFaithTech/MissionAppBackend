@@ -1,9 +1,11 @@
 import { POST_IMAGES_PER_MISSIONARY_LIMIT } from '#constants/post'
 import { MediaAssetPurpose } from '#enums/media_asset/media_asset_purpose'
 import { MediaAssetStatus } from '#enums/media_asset/media_asset_status'
+import { MissionaryStatus } from '#enums/missionary/missionary_status'
 import { UserRole } from '#enums/user/user_role'
 import Post from '#models/post'
 import PostImage from '#models/post_image'
+import type User from '#models/user'
 import { createTestUser } from '#tests/functional/auth/helpers'
 import {
   createImageAssetIds,
@@ -13,10 +15,13 @@ import {
   seedPostImages,
 } from '#tests/functional/media_asset/helpers'
 import type { ApiBody } from '#tests/functional/media_asset/helpers'
+import { createActiveMissionary, createActiveSupporter } from '#tests/functional/follower/helpers'
 import { createMissionaryTestUser } from '#tests/functional/missionary/helpers'
+import { clearCounterBuffers } from '#tests/functional/user/follow_helpers'
 import router from '@adonisjs/core/services/router'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { test } from '@japa/runner'
+import { DateTime } from 'luxon'
 
 const url = {
   index: () => router.builder().make('v1.posts.index')!,
@@ -24,6 +29,10 @@ const url = {
   show: (id: string) => router.builder().params({ id }).make('v1.posts.show')!,
   update: (id: string) => router.builder().params({ id }).make('v1.posts.update')!,
   destroy: (id: string) => router.builder().params({ id }).make('v1.posts.destroy')!,
+}
+
+const likeUrl = {
+  store: (id: string) => router.builder().params({ id }).make('v1.post_likes.store')!,
 }
 
 async function missionaryImageIds(missionaryId: string): Promise<string[]> {
@@ -405,9 +414,260 @@ test.group('Posts - permissões', (group) => {
     }
   })
 
-  test('exige login', async ({ client }) => {
-    const response = await client.get(url.index())
+  test('escrita exige login: criar, editar e remover respondem 401 sem token', async ({
+    client,
+    assert,
+  }) => {
+    const { user, password } = await createActiveMissionary()
+    const token = await loginAs(client, user, password)
+    const store = await client.post(url.store()).bearerToken(token).json({ content: 'Meu' })
+    const postId = (store.body() as ApiBody).data.post.id as string
 
-    response.assertStatus(401)
+    const created401 = await client.post(url.store()).json({ content: 'Anônimo' })
+    const updated401 = await client.patch(url.update(postId)).json({ content: 'Anônimo' })
+    const removed401 = await client.delete(url.destroy(postId))
+
+    created401.assertStatus(401)
+    updated401.assertStatus(401)
+    removed401.assertStatus(401)
+    const untouched = await Post.findOrFail(postId)
+    assert.equal(untouched.content, 'Meu')
+  })
+})
+
+test.group('Posts - leitura pública (RF 1.4 / RF 24.3)', (group) => {
+  group.each.setup(async () => {
+    await clearCounterBuffers()
+    const rollback = await testUtils.db().wrapInGlobalTransaction()
+    return async () => {
+      await rollback()
+      await clearCounterBuffers()
+    }
+  })
+
+  async function createPost(
+    client: Parameters<typeof loginAs>[0],
+    owner: { user: User; password: string },
+    content: string
+  ) {
+    const token = await loginAs(client, owner.user, owner.password)
+    const response = await client.post(url.store()).bearerToken(token).json({ content })
+    response.assertStatus(200)
+    return { token, id: (response.body() as ApiBody).data.post.id as string }
+  }
+
+  function contentsOf(response: { body(): unknown }): string[] {
+    return (response.body() as ApiBody).data.posts.map((post: any) => post.content)
+  }
+
+  test('o visitante anônimo lista pelo username só as postagens do perfil público', async ({
+    client,
+    assert,
+  }) => {
+    const owner = await createActiveMissionary()
+    const other = await createActiveMissionary()
+    await createPost(client, owner, 'Primeira do dono')
+    await createPost(client, owner, 'Segunda do dono')
+    await createPost(client, other, 'De outro missionário')
+
+    const response = await client
+      .get(url.index())
+      .qs({ username: owner.user.username.toUpperCase() })
+
+    response.assertStatus(200)
+    assert.deepEqual(contentsOf(response), ['Segunda do dono', 'Primeira do dono'])
+    const [post] = (response.body() as ApiBody).data.posts
+    assert.isFalse(post.isLiked)
+    assert.equal(post.likesCount, 0)
+    assert.equal(post.missionaryId, owner.missionary.id)
+  })
+
+  test('username desconhecido devolve lista vazia', async ({ client, assert }) => {
+    const owner = await createActiveMissionary()
+    await createPost(client, owner, 'Postagem')
+
+    const response = await client.get(url.index()).qs({ username: 'ninguem_aqui' })
+
+    response.assertStatus(200)
+    assert.lengthOf((response.body() as ApiBody).data.posts, 0)
+  })
+
+  test('recusa username com formato inválido', async ({ client }) => {
+    const response = await client.get(url.index()).qs({ username: 'a b' })
+
+    response.assertStatus(422)
+    response.assertBodyContains({ code: 'E_VALIDATION_ERROR' })
+  })
+
+  test('o visitante anônimo detalha a postagem visível, sem curtida', async ({
+    client,
+    assert,
+  }) => {
+    const owner = await createActiveMissionary()
+    const { id } = await createPost(client, owner, 'Postagem pública')
+
+    const response = await client.get(url.show(id))
+
+    response.assertStatus(200)
+    const post = (response.body() as ApiBody).data.post
+    assert.equal(post.content, 'Postagem pública')
+    assert.isFalse(post.isLiked)
+  })
+
+  test('curtida: o apoiador logado vê isLiked e o anônimo vê o contador com o delta pendente', async ({
+    client,
+    assert,
+  }) => {
+    const owner = await createActiveMissionary()
+    const { id } = await createPost(client, owner, 'Postagem curtida')
+    const supporter = await createActiveSupporter()
+    const supporterToken = await loginAs(client, supporter.user, supporter.password)
+
+    const like = await client.post(likeUrl.store(id)).bearerToken(supporterToken)
+    like.assertStatus(200)
+
+    const mine = await client.get(url.show(id)).bearerToken(supporterToken)
+    const mineList = await client
+      .get(url.index())
+      .qs({ username: owner.user.username })
+      .bearerToken(supporterToken)
+    assert.isTrue((mine.body() as ApiBody).data.post.isLiked)
+    assert.equal((mine.body() as ApiBody).data.post.likesCount, 1)
+    assert.isTrue((mineList.body() as ApiBody).data.posts[0].isLiked)
+
+    // O delta ainda está no buffer (sem flush): o anônimo também o vê somado.
+    const stored = await Post.findOrFail(id)
+    assert.equal(stored.likesCount, 0)
+    const anonymous = await client.get(url.show(id))
+    const anonymousList = await client.get(url.index()).qs({ username: owner.user.username })
+    assert.isFalse((anonymous.body() as ApiBody).data.post.isLiked)
+    assert.equal((anonymous.body() as ApiBody).data.post.likesCount, 1)
+    assert.isFalse((anonymousList.body() as ApiBody).data.posts[0].isLiked)
+    assert.equal((anonymousList.body() as ApiBody).data.posts[0].likesCount, 1)
+  })
+
+  test('não mostra a ninguém além do dono e do admin a postagem de perfil em análise', async ({
+    client,
+    assert,
+  }) => {
+    const owner = await createActiveMissionary()
+    const { token, id } = await createPost(client, owner, 'Perfil em análise')
+    // Conta ativa, mas o perfil de missionário ainda aguarda aprovação.
+    owner.missionary.status = MissionaryStatus.PENDING_APPROVAL
+    await owner.missionary.save()
+    const byOwner = { username: owner.user.username }
+
+    const stranger = await createActiveSupporter()
+    const strangerToken = await loginAs(client, stranger.user, stranger.password)
+    const { user: admin, password: adminPassword } = await createTestUser()
+    admin.role = UserRole.ADMIN
+    await admin.save()
+    const adminToken = await loginAs(client, admin, adminPassword)
+
+    const anonymous = await client.get(url.index()).qs(byOwner)
+    const anonymousDetail = await client.get(url.show(id))
+    assert.lengthOf(contentsOf(anonymous), 0)
+    anonymousDetail.assertStatus(404)
+    anonymousDetail.assertBodyContains({ code: 'E_POST_NOT_FOUND' })
+
+    const strangerList = await client.get(url.index()).qs(byOwner).bearerToken(strangerToken)
+    const strangerDetail = await client.get(url.show(id)).bearerToken(strangerToken)
+    assert.lengthOf(contentsOf(strangerList), 0)
+    strangerDetail.assertStatus(404)
+
+    const mine = await client.get(url.index()).qs(byOwner).bearerToken(token)
+    const mineDetail = await client.get(url.show(id)).bearerToken(token)
+    assert.deepEqual(contentsOf(mine), ['Perfil em análise'])
+    mineDetail.assertStatus(200)
+
+    const adminList = await client.get(url.index()).qs(byOwner).bearerToken(adminToken)
+    const adminDetail = await client.get(url.show(id)).bearerToken(adminToken)
+    assert.deepEqual(contentsOf(adminList), ['Perfil em análise'])
+    adminDetail.assertStatus(200)
+  })
+
+  test('o dono com a conta ainda pendente vê as próprias postagens', async ({ client, assert }) => {
+    // Missionário recém-cadastrado: a conta ainda não está ativa.
+    const owner = await createMissionaryTestUser()
+    const { token, id } = await createPost(client, owner, 'Antes da aprovação')
+
+    const anonymous = await client.get(url.index()).qs({ missionaryId: owner.missionary.id })
+    assert.lengthOf(contentsOf(anonymous), 0)
+    const anonymousDetail = await client.get(url.show(id))
+    anonymousDetail.assertStatus(404)
+
+    const mine = await client
+      .get(url.index())
+      .qs({ missionaryId: owner.missionary.id })
+      .bearerToken(token)
+    assert.deepEqual(contentsOf(mine), ['Antes da aprovação'])
+    const mineDetail = await client.get(url.show(id)).bearerToken(token)
+    mineDetail.assertStatus(200)
+  })
+
+  test('esconde de todos a postagem de missionário desativado, menos do admin', async ({
+    client,
+    assert,
+  }) => {
+    const owner = await createActiveMissionary()
+    const { id } = await createPost(client, owner, 'De conta desativada')
+    const { user: admin, password: adminPassword } = await createTestUser()
+    admin.role = UserRole.ADMIN
+    await admin.save()
+    const adminToken = await loginAs(client, admin, adminPassword)
+    owner.user.deletedAt = DateTime.now()
+    await owner.user.save()
+
+    const anonymous = await client.get(url.index()).qs({ missionaryId: owner.missionary.id })
+    assert.lengthOf(contentsOf(anonymous), 0)
+    const anonymousDetail = await client.get(url.show(id))
+    anonymousDetail.assertStatus(404)
+
+    // Exclusão lógica da conta vale até para o admin, como antes.
+    const adminList = await client
+      .get(url.index())
+      .qs({ missionaryId: owner.missionary.id })
+      .bearerToken(adminToken)
+    assert.lengthOf(contentsOf(adminList), 0)
+  })
+
+  test('esconde a postagem de quem perdeu o papel de missionário', async ({ client, assert }) => {
+    const owner = await createActiveMissionary()
+    const { id } = await createPost(client, owner, 'Papel trocado')
+    owner.user.role = UserRole.SUPPORTER
+    await owner.user.save()
+
+    const anonymous = await client.get(url.index()).qs({ username: owner.user.username })
+    assert.lengthOf(contentsOf(anonymous), 0)
+    const anonymousDetail = await client.get(url.show(id))
+    anonymousDetail.assertStatus(404)
+  })
+
+  test('postagem removida some da leitura pública', async ({ client, assert }) => {
+    const owner = await createActiveMissionary()
+    const { token, id } = await createPost(client, owner, 'Removida')
+    await createPost(client, owner, 'Mantida')
+
+    const removed = await client.delete(url.destroy(id)).bearerToken(token)
+    removed.assertStatus(200)
+
+    const anonymous = await client.get(url.index()).qs({ username: owner.user.username })
+    assert.deepEqual(contentsOf(anonymous), ['Mantida'])
+    const detail = await client.get(url.show(id))
+    detail.assertStatus(404)
+    detail.assertBodyContains({ code: 'E_POST_NOT_FOUND' })
+  })
+
+  test('uma consulta com token inválido continua pública', async ({ client, assert }) => {
+    const owner = await createActiveMissionary()
+    await createPost(client, owner, 'Visível')
+
+    const response = await client
+      .get(url.index())
+      .qs({ username: owner.user.username })
+      .bearerToken('token-invalido')
+
+    response.assertStatus(200)
+    assert.deepEqual(contentsOf(response), ['Visível'])
   })
 })
