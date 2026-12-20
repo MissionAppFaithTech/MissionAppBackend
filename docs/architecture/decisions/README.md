@@ -542,7 +542,7 @@ flowchart LR
       <tr>
          <td><a href="./0036-perfil-publico-anonimo-e-orcamento-de-rate-limit-do-servidor-do-bff.md">ADR-0036</a></td>
          <td align="left">Perfil Público Anônimo e Orçamento de Rate Limit para o Servidor do BFF</td>
-         <td>🟢 Aceito</td>
+         <td>🟢 Aceito (rate limit substituído pelo ADR-0045)</td>
       </tr>
       <tr>
          <td><a href="./0037-api-avisa-o-site-para-descartar-o-cache-do-perfil-publico.md">ADR-0037</a></td>
@@ -567,7 +567,7 @@ flowchart LR
       <tr>
          <td><a href="./0041-busca-e-deduplicacao-de-catalogos-com-coluna-normalizada-unaccent-e-pg-trgm.md">ADR-0041</a></td>
          <td align="left">Busca e Deduplicação de Catálogos com Coluna Normalizada, unaccent e pg_trgm</td>
-         <td>🟢 Aceito</td>
+         <td>🟢 Aceito (rate limit substituído pelo ADR-0045)</td>
       </tr>
       <tr>
          <td><a href="./0042-busca-de-catalogos-tolerante-a-erros-no-elasticsearch.md">ADR-0042</a></td>
@@ -582,6 +582,11 @@ flowchart LR
       <tr>
          <td><a href="./0044-contadores-de-engajamento-bufferizados-no-dragonfly.md">ADR-0044</a></td>
          <td align="left">Contadores de Engajamento Bufferizados no Dragonfly com Flush em Lote e Reconciliação</td>
+         <td>🟢 Aceito</td>
+      </tr>
+      <tr>
+         <td><a href="./0045-rate-limit-por-usuario-autenticado-e-leitura-publica-com-cache.md">ADR-0045</a></td>
+         <td align="left">Rate Limit por Usuário Autenticado e Leitura Pública com Teto Alto por IP e Cache</td>
          <td>🟢 Aceito</td>
       </tr>
    </tbody>

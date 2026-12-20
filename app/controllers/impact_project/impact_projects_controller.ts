@@ -1,4 +1,7 @@
-import { ImpactProjectsService } from '#services/impact_project/impact_projects_service'
+import {
+  ImpactProjectsService,
+  impactProjectsPublicCache,
+} from '#services/impact_project/impact_projects_service'
 import ImpactProjectTransformer from '#transformers/impact_project_transformer'
 import { createImpactProjectValidator } from '#validators/impact_project/create_impact_project'
 import { impactProjectIdValidator } from '#validators/impact_project/impact_project_id'
@@ -20,14 +23,20 @@ export default class ImpactProjectsController {
    */
   async index({ auth, request, serialize }: HttpContext) {
     const filters = await request.validateUsing(listImpactProjectsValidator)
-    const page = await new ImpactProjectsService().list(filters, await viewerOf(auth))
+    const viewer = await viewerOf(auth)
+    const respond = async () => {
+      const page = await new ImpactProjectsService().list(filters, viewer)
+      return serializeCursorPage(
+        serialize,
+        'impactProjects',
+        ImpactProjectTransformer.transform(page.items),
+        page
+      )
+    }
 
-    return serializeCursorPage(
-      serialize,
-      'impactProjects',
-      ImpactProjectTransformer.transform(page.items),
-      page
-    )
+    // NOTE: só a leitura anônima é compartilhada em cache (ADR-0045); a logada
+    // pode trazer o projeto do próprio dono ainda em aprovação
+    return viewer ? respond() : impactProjectsPublicCache.remember({ list: filters }, respond)
   }
 
   /** Pública, com a mesma regra de visibilidade da listagem. */
@@ -36,11 +45,13 @@ export default class ImpactProjectsController {
       params: { id },
     } = await request.validateUsing(impactProjectIdValidator)
 
-    const project = await new ImpactProjectsService().show(id, await viewerOf(auth))
+    const viewer = await viewerOf(auth)
+    const respond = async () => {
+      const project = await new ImpactProjectsService().show(id, viewer)
+      return serialize({ impactProject: ImpactProjectTransformer.transform(project) })
+    }
 
-    return serialize({
-      impactProject: ImpactProjectTransformer.transform(project),
-    })
+    return viewer ? respond() : impactProjectsPublicCache.remember({ show: id }, respond)
   }
 
   async store({ auth, request, serialize }: HttpContext) {

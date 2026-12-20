@@ -52,8 +52,7 @@ paths:
                 $ref: '#/components/schemas/ImpactProjectsResponse'
         '429':
           description: >-
-            Limite de consultas excedido, com o mesmo orçamento do perfil
-            público. Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido: sem login, o mesmo orçamento do perfil público (1500/min por IP); com token, o teto de 700/min do usuário (ADR-0045). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até a janela do rate limit expirar.
@@ -165,8 +164,7 @@ paths:
                 $ref: '#/components/schemas/ImpactProjectResponse'
         '429':
           description: >-
-            Limite de consultas excedido, com o mesmo orçamento do perfil
-            público. Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido: sem login, o mesmo orçamento do perfil público (1500/min por IP); com token, o teto de 700/min do usuário (ADR-0045). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até a janela do rate limit expirar.

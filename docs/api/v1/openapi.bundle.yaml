@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: MissionApp API
   version: 1.0.0
-  description: 'Contrato da API do MissionApp (ADR-0027). Endpoints agrupados por domínio em arquivos separados sob docs/api/v1/<domínio>/openapi.yaml — este arquivo referencia cada domínio via $ref. Critério de domínio: o que o endpoint faz (mecanismo de sessão vs. atributo de recurso), não a tabela onde o dado é persistido. Ver seção "Critério de separação por domínio" na ADR-0027.'
+  description: 'Contrato da API do MissionApp (ADR-0027). Endpoints agrupados por domínio em arquivos separados sob docs/api/v1/<domínio>/openapi.yaml — este arquivo referencia cada domínio via $ref. Critério de domínio: o que o endpoint faz (mecanismo de sessão vs. atributo de recurso), não a tabela onde o dado é persistido. Ver seção "Critério de separação por domínio" na ADR-0027. Rate limit (ADR-0045): toda requisição com token válido conta no teto de 700 por minuto do usuário, por userId e nunca por IP; ao exceder, qualquer rota responde 429 `E_TOO_MANY_REQUESTS` com `Retry-After`.'
   license:
     name: MIT
     identifier: MIT
@@ -889,8 +889,7 @@ paths:
                 $ref: '#/components/schemas/ImpactProjectsResponse'
         '429':
           description: >-
-            Limite de consultas excedido, com o mesmo orçamento do perfil
-            público. Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido: sem login, o mesmo orçamento do perfil público (1500/min por IP); com token, o teto de 700/min do usuário (ADR-0045). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até a janela do rate limit expirar.
@@ -1000,8 +999,7 @@ paths:
                 $ref: '#/components/schemas/ImpactProjectResponse'
         '429':
           description: >-
-            Limite de consultas excedido, com o mesmo orçamento do perfil
-            público. Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido: sem login, o mesmo orçamento do perfil público (1500/min por IP); com token, o teto de 700/min do usuário (ADR-0045). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até a janela do rate limit expirar.
@@ -1905,9 +1903,7 @@ paths:
       summary: Lista agências missionárias
       description: >-
         Consulta pública (sem autenticação) usada pelo cadastro de missionário
-        para escolher agências missionárias antes de a conta existir. Limitada a 20
-        requisições por janela de 60 segundos por IP; pedidos do servidor do BFF sem IP de
-        usuário (busca cacheada no Next, ADR-0041) têm cota própria de 600/min.
+        para escolher agências missionárias antes de a conta existir. Sem login, limitada a 1500 requisições por minuto por IP (teto contra abuso: muitos visitantes dividem o IP em redes compartilhadas); pedidos do servidor do BFF sem IP de usuário (busca cacheada no Next, ADR-0041) têm cota própria de 1500/min. Com token, conta no teto de 700/min do usuário. A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60`; a logada, `private, no-store` (ADR-0045).
       security: []
       parameters:
         - name: search
@@ -1973,7 +1969,7 @@ paths:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Limite de consultas por IP excedido. Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido (1500/min por IP sem login; 700/min por usuário com token). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até a janela do rate limit expirar.
@@ -2028,8 +2024,7 @@ paths:
       summary: Exibe uma agência missionária
       description: >-
         Consulta pública (sem autenticação) usada pelo cadastro de missionário
-        para escolher agências missionárias antes de a conta existir. Limitada a 20
-        requisições por janela de 60 segundos por IP.
+        para escolher agências missionárias antes de a conta existir. Sem login, limitada a 1500 requisições por minuto por IP; com token, conta no teto de 700/min do usuário. A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60` (ADR-0045).
       security: []
       parameters:
         - $ref: '#/components/parameters/MissionaryAgencyId'
@@ -2057,7 +2052,7 @@ paths:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Limite de consultas por IP excedido. Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido (1500/min por IP sem login; 700/min por usuário com token). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até a janela do rate limit expirar.
@@ -2185,9 +2180,7 @@ paths:
       summary: Lista comunidades de fé
       description: >-
         Consulta pública (sem autenticação) usada pelo cadastro de missionário
-        para escolher comunidades de fé antes de a conta existir. Limitada a 20
-        requisições por janela de 60 segundos por IP; pedidos do servidor do BFF sem IP de
-        usuário (busca cacheada no Next, ADR-0041) têm cota própria de 600/min.
+        para escolher comunidades de fé antes de a conta existir. Sem login, limitada a 1500 requisições por minuto por IP (teto contra abuso: muitos visitantes dividem o IP em redes compartilhadas); pedidos do servidor do BFF sem IP de usuário (busca cacheada no Next, ADR-0041) têm cota própria de 1500/min. Com token, conta no teto de 700/min do usuário. A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60`; a logada, `private, no-store` (ADR-0045).
       security: []
       parameters:
         - name: search
@@ -2253,7 +2246,7 @@ paths:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Limite de consultas por IP excedido. Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido (1500/min por IP sem login; 700/min por usuário com token). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até a janela do rate limit expirar.
@@ -2308,8 +2301,7 @@ paths:
       summary: Exibe uma comunidade de fé
       description: >-
         Consulta pública (sem autenticação) usada pelo cadastro de missionário
-        para escolher comunidades de fé antes de a conta existir. Limitada a 20
-        requisições por janela de 60 segundos por IP.
+        para escolher comunidades de fé antes de a conta existir. Sem login, limitada a 1500 requisições por minuto por IP; com token, conta no teto de 700/min do usuário. A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60` (ADR-0045).
       security: []
       parameters:
         - $ref: '#/components/parameters/FaithCommunityId'
@@ -2337,7 +2329,7 @@ paths:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Limite de consultas por IP excedido. Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido (1500/min por IP sem login; 700/min por usuário com token). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até a janela do rate limit expirar.
@@ -2460,9 +2452,7 @@ paths:
         públicos aprovados (ADR-0036): identificação, agência, comunidade de fé,
         aba Sobre, local de atuação (cidade/estado/país), contadores e contato
         público. Só missionários com perfil aprovado e conta ativa são visíveis;
-        os demais respondem o mesmo 404. Rate limit de 60 consultas por minuto
-        por IP; o servidor do BFF sem IP de usuário (renderização pública com
-        cache) tem orçamento próprio de 600 por minuto.
+        os demais respondem o mesmo 404. Rate limit de 1500 consultas por minuto por IP (teto contra abuso: muitos visitantes dividem o IP em redes compartilhadas); o servidor do BFF sem IP de usuário (renderização pública com cache) tem orçamento próprio de 1500 por minuto; com token, conta no teto de 700/min do usuário. A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60`; a logada, `private, no-store` (ADR-0045).
       security: []
       parameters:
         - name: username
@@ -3079,7 +3069,7 @@ paths:
       tags:
         - financial_config
       summary: Área de doação pública de um missionário
-      description: 'Consulta anônima, só leitura (RF 1.4, RF 12.2): mensagem aos apoiadores e apenas os métodos ativos (o pendente vem `null`). O CPF do titular sai mascarado (`***.456.789-**`); CNPJ, que é dado público de cadastro, sai completo. A chave Pix sai completa, porque é o que o apoiador copia para pagar. Só missionários com perfil aprovado e conta ativa são visíveis; os demais respondem o mesmo 404. Compartilha o rate limit do perfil público (60 por minuto por IP; 600 para o servidor do BFF).'
+      description: 'Consulta anônima, só leitura (RF 1.4, RF 12.2): mensagem aos apoiadores e apenas os métodos ativos (o pendente vem `null`). O CPF do titular sai mascarado (`***.456.789-**`); CNPJ, que é dado público de cadastro, sai completo. A chave Pix sai completa, porque é o que o apoiador copia para pagar. Só missionários com perfil aprovado e conta ativa são visíveis; os demais respondem o mesmo 404. Compartilha o rate limit e o cache HTTP do perfil público (1500 por minuto por IP; 1500 para o servidor do BFF; com token, o teto de 700/min do usuário; ADR-0045).'
       security: []
       parameters:
         - name: username

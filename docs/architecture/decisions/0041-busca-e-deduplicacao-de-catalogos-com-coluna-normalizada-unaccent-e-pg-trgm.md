@@ -2,7 +2,7 @@
 
 ## Dados
 
-- **Status:** 🟢 Aceito
+- **Status:** 🟢 Aceito (as cotas de rate limit do item 7 foi substituídas pelo [ADR-0045](./0045-rate-limit-por-usuario-autenticado-e-leitura-publica-com-cache.md))
 - **Data:** 2026-11-05
 - **Proponentes:** [Pedro Amaro](https://github.com/Amaro-peter)
 - **Complementado por:** [ADR-0042](./0042-busca-de-catalogos-tolerante-a-erros-no-elasticsearch.md) (busca tolerante a erros)
