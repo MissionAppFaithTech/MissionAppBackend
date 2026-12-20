@@ -326,14 +326,20 @@ components:
           maxLength: 255
         holderDocument:
           type: string
-          description: CPF (11 dígitos) ou CNPJ (14); a pontuação é removida.
+          description: CPF (11 dígitos) ou CNPJ (14) válido pelo módulo 11; a pontuação é removida.
 
     UpdateDonationSettingsRequest:
       type: object
       properties:
+        currentPassword:
+          type: string
+          description: >-
+            Obrigatória para o missionário titular sempre que `pix` ou
+            `bankTransfer` for informado (inclusão, edição ou limpeza). Dispensada
+            para edições exclusivas de `donationMessage` e para `ADMIN`.
         donationMessage:
           type: [string, 'null']
-          maxLength: 5000
+          maxLength: 500
           description: Apelo ou agradecimento exibido no topo da área (RF 12.1.1).
         pix:
           oneOf:

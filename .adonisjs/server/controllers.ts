@@ -38,6 +38,9 @@ export const controllers = {
     PostLikes: () => import('#controllers/post/post_likes_controller'),
     Posts: () => import('#controllers/post/posts_controller'),
   },
+  security: {
+    EnvelopeKeys: () => import('#controllers/security/envelope_keys_controller'),
+  },
   user: {
     Account: () => import('#controllers/user/account_controller'),
     AccountEmail: () => import('#controllers/user/account_email_controller'),

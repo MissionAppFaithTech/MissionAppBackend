@@ -1,6 +1,13 @@
 import env from '#start/env'
 import { defineConfig, drivers } from '@adonisjs/core/encryption'
 
+function parsePreviousKeys(secret: { release(): string } | undefined): string[] {
+  return (secret?.release() ?? '')
+    .split(',')
+    .map((key) => key.trim())
+    .filter(Boolean)
+}
+
 const encryptionConfig = defineConfig({
   /**
    * Driver de encryption padrão usado pela aplicação.
@@ -29,12 +36,22 @@ const encryptionConfig = defineConfig({
     financial: drivers.aes256gcm({
       keys: [
         env.get('FINANCIAL_DATA_ENCRYPTION_KEY'),
-        ...(env.get('FINANCIAL_DATA_ENCRYPTION_PREVIOUS_KEYS') ?? '')
-          .split(',')
-          .map((key) => key.trim())
-          .filter(Boolean),
+        ...parsePreviousKeys(env.get('FINANCIAL_DATA_ENCRYPTION_PREVIOUS_KEYS')),
       ],
       id: 'financial',
+    }),
+
+    /**
+     * Dados pessoais confidenciais (email, telefone privado, documento de
+     * identidade, CEP e bairro de atuação — ADR-0045). Isolado do APP_KEY e
+     * da chave financeira.
+     */
+    pii: drivers.aes256gcm({
+      keys: [
+        env.get('PII_ENCRYPTION_KEY'),
+        ...parsePreviousKeys(env.get('PII_ENCRYPTION_PREVIOUS_KEYS')),
+      ],
+      id: 'pii',
     }),
   },
 })

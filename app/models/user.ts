@@ -8,6 +8,7 @@ import { UserRole } from '#enums/user/user_role'
 import LoginAttempted from '#events/auth/login_attempted'
 import AccountDeactivatedException from '#exceptions/auth/account_deactivated_exception'
 import { LoginAttemptService } from '#services/auth/login_attempt_service'
+import { BlindIndex } from '#services/shared/crypto/blind_index'
 import { compose } from '@adonisjs/core/helpers'
 import { belongsTo, hasMany } from '@adonisjs/lucid/orm'
 import type { BelongsTo, HasMany } from '@adonisjs/lucid/types/relations'
@@ -18,9 +19,21 @@ import FaithCommunity from './faith_community.ts'
 import UserFilter from './filters/user_filter.ts'
 import MediaAsset from './media_asset.ts'
 import { AuthFinder } from './mixins/auth_finder.ts'
+import { withEncryptedPii } from './mixins/with_encrypted_pii.ts'
 import { WithPrimaryUuid } from './mixins/with_primary_uuid.ts'
 import { WithTimestamps } from './mixins/with_timestamps.ts'
 import UserActionAudit from './user_action_audit.ts'
+
+const WithEncryptedUserPii = withEncryptedPii({
+  entity: 'user',
+  fields: ['email', 'pendingEmail', 'phoneNumber'] as const,
+  computeBlindIndexes: (instance) => {
+    const email = instance.email
+    if (typeof email === 'string' && !/^(kms:v1:|k:[0-9a-f]{8}:)/.test(email)) {
+      instance.emailHash = new BlindIndex().email(email)
+    }
+  },
+})
 
 // TS2417 nessa declaração: `verifyCredentials()` sobrescrito abaixo com
 // assinatura concreta (`Promise<User>`), mas o mixin `AuthFinder`
@@ -44,6 +57,7 @@ export default class User extends compose(
   UserSchema,
   WithPrimaryUuid,
   WithTimestamps,
+  WithEncryptedUserPii,
   AuthFinder,
   Filterable
 ) {
@@ -68,6 +82,34 @@ export default class User extends compose(
   declare userActionAudit: HasMany<typeof UserActionAudit>
 
   /**
+   * Busca usuário pelo e-mail usando o índice cego HMAC-SHA256 (`email_hash`),
+   * já que `users.email` fica cifrado em repouso (ADR-0045).
+   */
+  static async findByEmail(email: string): Promise<User | null> {
+    return this.query().where('email_hash', new BlindIndex().email(email)).first()
+  }
+
+  static async findByEmailOrFail(email: string): Promise<User> {
+    return this.query().where('email_hash', new BlindIndex().email(email)).firstOrFail()
+  }
+
+  /**
+   * Sobrescreve `findForAuth` do mixin `AuthFinder` para consultar `email_hash`
+   * (blind index) quando a coluna de autenticação inclui `email`.
+   */
+  static async findForAuth(uids: string[], value: string): Promise<User | null> {
+    const query = this.query()
+    for (const uid of uids) {
+      if (uid === 'email') {
+        query.orWhere('email_hash', new BlindIndex().email(value))
+      } else {
+        query.orWhere(uid, value)
+      }
+    }
+    return query.limit(1).first()
+  }
+
+  /**
    * Sobrescreve `verifyCredentials()` do mixin `AuthFinder` para impor
    * bloqueio por força bruta (`LoginAttemptService`) sem duplicar nem
    * modificar a lógica de verificação timing-safe do mixin oficial — ela
@@ -89,7 +131,7 @@ export default class User extends compose(
   static async verifyCredentials(uid: string, password: string): Promise<User> {
     const loginAttemptService = new LoginAttemptService()
 
-    const user = (await super.findForAuth([...AUTH_UIDS], uid)) as User | null
+    const user = await this.findForAuth([...AUTH_UIDS], uid)
 
     if (user) {
       try {

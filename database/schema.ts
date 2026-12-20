@@ -8,16 +8,7 @@ import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
 export class AuthenticationAuditSchema extends BaseModel {
-  static $columns = [
-    'browser',
-    'createdAt',
-    'id',
-    'ipAddress',
-    'remotePort',
-    'status',
-    'userAgent',
-    'userId',
-  ] as const
+  static $columns = ['browser', 'createdAt', 'id', 'ipAddress', 'remotePort', 'status', 'userAgent', 'userId'] as const
   $columns = AuthenticationAuditSchema.$columns
   @column()
   declare browser: string | null
@@ -51,15 +42,7 @@ export class CampaignProjectSchema extends BaseModel {
 }
 
 export class CampaignSchema extends BaseModel {
-  static $columns = [
-    'createdAt',
-    'endDate',
-    'id',
-    'isActive',
-    'name',
-    'startDate',
-    'suspendedAt',
-  ] as const
+  static $columns = ['createdAt', 'endDate', 'id', 'isActive', 'name', 'startDate', 'suspendedAt'] as const
   $columns = CampaignSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -95,22 +78,7 @@ export class CommentSchema extends BaseModel {
 }
 
 export class FaithCommunitySchema extends BaseModel {
-  static $columns = [
-    'addressLine1',
-    'addressLine2',
-    'city',
-    'cityNormalized',
-    'country',
-    'createdAt',
-    'id',
-    'name',
-    'nameNormalized',
-    'phoneNumber',
-    'postalCode',
-    'state',
-    'userId',
-    'website',
-  ] as const
+  static $columns = ['addressLine1', 'addressLine2', 'city', 'cityNormalized', 'country', 'createdAt', 'id', 'name', 'nameNormalized', 'phoneNumber', 'postalCode', 'state', 'userId', 'website'] as const
   $columns = FaithCommunitySchema.$columns
   @column()
   declare addressLine1: string | null
@@ -143,21 +111,7 @@ export class FaithCommunitySchema extends BaseModel {
 }
 
 export class FinancialConfigSchema extends BaseModel {
-  static $columns = [
-    'accountNumber',
-    'accountType',
-    'agency',
-    'bankName',
-    'bankNumber',
-    'createdAt',
-    'holderDocument',
-    'holderName',
-    'id',
-    'missionaryId',
-    'pixKey',
-    'pixKeyType',
-    'updatedAt',
-  ] as const
+  static $columns = ['accountNumber', 'accountType', 'agency', 'bankName', 'bankNumber', 'createdAt', 'holderDocument', 'holderName', 'id', 'missionaryId', 'pixKey', 'pixKeyType', 'updatedAt'] as const
   $columns = FinancialConfigSchema.$columns
   @column()
   declare accountNumber: string | null
@@ -201,16 +155,7 @@ export class FollowerSchema extends BaseModel {
 }
 
 export class ImpactProjectSchema extends BaseModel {
-  static $columns = [
-    'coverImageAssetId',
-    'createdAt',
-    'description',
-    'id',
-    'missionaryId',
-    'title',
-    'updatedAt',
-    'videoUrl',
-  ] as const
+  static $columns = ['coverImageAssetId', 'createdAt', 'description', 'id', 'missionaryId', 'title', 'updatedAt', 'videoUrl'] as const
   $columns = ImpactProjectSchema.$columns
   @column()
   declare coverImageAssetId: string
@@ -244,18 +189,7 @@ export class LikeSchema extends BaseModel {
 }
 
 export class MediaAssetSchema extends BaseModel {
-  static $columns = [
-    'bucket',
-    'createdAt',
-    'fileKey',
-    'fileSizeBytes',
-    'id',
-    'mimeType',
-    'provider',
-    'purpose',
-    'status',
-    'uploadedByUserId',
-  ] as const
+  static $columns = ['bucket', 'createdAt', 'fileKey', 'fileSizeBytes', 'id', 'mimeType', 'provider', 'purpose', 'status', 'uploadedByUserId'] as const
   $columns = MediaAssetSchema.$columns
   @column()
   declare bucket: string
@@ -280,25 +214,7 @@ export class MediaAssetSchema extends BaseModel {
 }
 
 export class MissionarySchema extends BaseModel {
-  static $columns = [
-    'aboutMe',
-    'createdAt',
-    'donationMessage',
-    'faithCommunityId',
-    'id',
-    'identityDocument',
-    'identityType',
-    'lifeVerse',
-    'missionStorySummary',
-    'missionaryAgencyId',
-    'originLocation',
-    'prayerRequest',
-    'publicEmail',
-    'publicPhone',
-    'publicPhoneIsWhatsapp',
-    'status',
-    'userId',
-  ] as const
+  static $columns = ['aboutMe', 'createdAt', 'donationMessage', 'faithCommunityId', 'id', 'identityDocument', 'identityDocumentHash', 'identityType', 'lifeVerse', 'missionStorySummary', 'missionaryAgencyId', 'originLocation', 'prayerRequest', 'publicEmail', 'publicPhone', 'publicPhoneIsWhatsapp', 'status', 'userId'] as const
   $columns = MissionarySchema.$columns
   @column()
   declare aboutMe: string | null
@@ -312,6 +228,8 @@ export class MissionarySchema extends BaseModel {
   declare id: string
   @column()
   declare identityDocument: string | null
+  @column()
+  declare identityDocumentHash: string | null
   @column()
   declare identityType: string | null
   @column()
@@ -337,22 +255,7 @@ export class MissionarySchema extends BaseModel {
 }
 
 export class MissionaryAgencySchema extends BaseModel {
-  static $columns = [
-    'addressLine1',
-    'addressLine2',
-    'city',
-    'cityNormalized',
-    'country',
-    'createdAt',
-    'id',
-    'name',
-    'nameNormalized',
-    'phoneNumber',
-    'postalCode',
-    'state',
-    'userId',
-    'website',
-  ] as const
+  static $columns = ['addressLine1', 'addressLine2', 'city', 'cityNormalized', 'country', 'createdAt', 'id', 'name', 'nameNormalized', 'phoneNumber', 'postalCode', 'state', 'userId', 'website'] as const
   $columns = MissionaryAgencySchema.$columns
   @column()
   declare addressLine1: string | null
@@ -385,16 +288,7 @@ export class MissionaryAgencySchema extends BaseModel {
 }
 
 export class MissionaryWorkAddressSchema extends BaseModel {
-  static $columns = [
-    'city',
-    'country',
-    'createdAt',
-    'district',
-    'id',
-    'missionaryId',
-    'state',
-    'zip',
-  ] as const
+  static $columns = ['city', 'country', 'createdAt', 'district', 'id', 'missionaryId', 'state', 'zip'] as const
   $columns = MissionaryWorkAddressSchema.$columns
   @column()
   declare city: string
@@ -445,15 +339,7 @@ export class PostImageSchema extends BaseModel {
 }
 
 export class PostSchema extends BaseModel {
-  static $columns = [
-    'content',
-    'createdAt',
-    'highlightLink',
-    'id',
-    'likesCount',
-    'missionaryId',
-    'slug',
-  ] as const
+  static $columns = ['content', 'createdAt', 'highlightLink', 'id', 'likesCount', 'missionaryId', 'slug'] as const
   $columns = PostSchema.$columns
   @column()
   declare content: string
@@ -487,23 +373,7 @@ export class RedirectSchema extends BaseModel {
 }
 
 export class RefreshTokenSchema extends BaseModel {
-  static $columns = [
-    'createdAt',
-    'deviceId',
-    'deviceKind',
-    'deviceName',
-    'deviceType',
-    'expiresAt',
-    'familyId',
-    'id',
-    'ipAddress',
-    'lastUsedAt',
-    'replacedById',
-    'revokedAt',
-    'tokenHash',
-    'updatedAt',
-    'userId',
-  ] as const
+  static $columns = ['createdAt', 'deviceId', 'deviceKind', 'deviceName', 'deviceType', 'expiresAt', 'familyId', 'id', 'ipAddress', 'lastUsedAt', 'replacedById', 'revokedAt', 'tokenHash', 'updatedAt', 'userId'] as const
   $columns = RefreshTokenSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -538,15 +408,7 @@ export class RefreshTokenSchema extends BaseModel {
 }
 
 export class UserActionAuditSchema extends BaseModel {
-  static $columns = [
-    'actionType',
-    'actorId',
-    'createdAt',
-    'id',
-    'ipAddress',
-    'metadata',
-    'targetId',
-  ] as const
+  static $columns = ['actionType', 'actorId', 'createdAt', 'id', 'ipAddress', 'metadata', 'targetId'] as const
   $columns = UserActionAuditSchema.$columns
   @column()
   declare actionType: string
@@ -565,37 +427,7 @@ export class UserActionAuditSchema extends BaseModel {
 }
 
 export class UserSchema extends BaseModel {
-  static $columns = [
-    'activedAt',
-    'biography',
-    'birthDate',
-    'createdAt',
-    'deletedAt',
-    'email',
-    'emailVerifiedAt',
-    'faithCommunityId',
-    'followersCount',
-    'followingCount',
-    'fullName',
-    'gender',
-    'id',
-    'lastLogin',
-    'lockCount',
-    'lockedAt',
-    'loginAttempts',
-    'membershipStatus',
-    'passwordHash',
-    'pendingEmail',
-    'pendingEmailToken',
-    'pendingEmailTokenExpiresAt',
-    'phoneNumber',
-    'profilePictureId',
-    'recoveryPasswordToken',
-    'recoveryPasswordTokenExpiresAt',
-    'role',
-    'updatedAt',
-    'username',
-  ] as const
+  static $columns = ['activedAt', 'biography', 'birthDate', 'createdAt', 'deletedAt', 'email', 'emailHash', 'emailVerifiedAt', 'faithCommunityId', 'followersCount', 'followingCount', 'fullName', 'gender', 'id', 'lastLogin', 'lockCount', 'lockedAt', 'loginAttempts', 'membershipStatus', 'passwordHash', 'pendingEmail', 'pendingEmailToken', 'pendingEmailTokenExpiresAt', 'phoneNumber', 'profilePictureId', 'recoveryPasswordToken', 'recoveryPasswordTokenExpiresAt', 'role', 'updatedAt', 'username'] as const
   $columns = UserSchema.$columns
   @column.dateTime()
   declare activedAt: DateTime | null
@@ -609,6 +441,8 @@ export class UserSchema extends BaseModel {
   declare deletedAt: DateTime | null
   @column()
   declare email: string
+  @column()
+  declare emailHash: string
   @column.dateTime()
   declare emailVerifiedAt: DateTime | null
   @column()

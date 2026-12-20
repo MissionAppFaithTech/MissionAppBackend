@@ -133,7 +133,7 @@ test.group('Conta - criação', (group) => {
       })
 
     response.assertStatus(422)
-    assert.isNull(await User.findBy('email', email))
+    assert.isNull(await User.findByEmail(email))
     assert.isNull(await findEnqueuedJob(email))
   })
 

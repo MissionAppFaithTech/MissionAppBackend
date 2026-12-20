@@ -32,7 +32,7 @@ export class PasswordResetService {
    * await service.requestReset(validated.login)
    */
   async requestReset(login: string): Promise<void> {
-    const user = await User.findBy('email', login)
+    const user = await User.findByEmail(login)
     // NOTE: conta desativada não entra nem com a senha nova; responde igual a
     // e-mail inexistente para não revelar o estado da conta
     if (!user || user.deletedAt) return

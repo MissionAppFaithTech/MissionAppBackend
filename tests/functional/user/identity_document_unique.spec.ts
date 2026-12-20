@@ -1,4 +1,5 @@
 import Missionary from '#models/missionary'
+import { BlindIndex } from '#services/shared/crypto/blind_index'
 import MissionaryAgency from '#models/missionary_agency'
 import User from '#models/user'
 import { createTestUser, randomPassword } from '#tests/functional/auth/helpers'
@@ -76,7 +77,9 @@ test.group('Documento de identidade único', (group) => {
       signupPayload(agency.id, { identityType: 'CPF', identityDocument: formatCpf(cpf) })
     )
     first.assertStatus(200)
-    const saved = await Missionary.query().where('identity_document', cpf).firstOrFail()
+    const saved = await Missionary.query()
+      .where('identity_document_hash', new BlindIndex().identityDocument('CPF', cpf))
+      .firstOrFail()
     assert.equal(saved.identityDocument, cpf)
 
     const duplicate = await signup(
@@ -199,7 +202,15 @@ test.group('Documento de identidade único - concorrência', (group) => {
   const ownerIds: string[] = []
 
   group.each.teardown(async () => {
-    if (emails.length > 0) await User.query().whereIn('email', emails.splice(0)).delete()
+    if (emails.length > 0) {
+      const blindIndex = new BlindIndex()
+      await User.query()
+        .whereIn(
+          'email_hash',
+          emails.splice(0).map((email) => blindIndex.email(email))
+        )
+        .delete()
+    }
     if (agencyIds.length > 0) {
       await MissionaryAgency.query().whereIn('id', agencyIds.splice(0)).delete()
     }
@@ -225,6 +236,12 @@ test.group('Documento de identidade único - concorrência', (group) => {
     for (const response of responses.filter((r) => r.status() === 422)) {
       assert.equal((response.body() as ErrorBody).errors[0].field, 'identityDocument')
     }
-    assert.lengthOf(await Missionary.query().where('identity_document', cpf), 1)
+    assert.lengthOf(
+      await Missionary.query().where(
+        'identity_document_hash',
+        new BlindIndex().identityDocument('CPF', cpf)
+      ),
+      1
+    )
   })
 })

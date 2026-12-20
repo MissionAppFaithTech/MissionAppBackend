@@ -577,11 +577,16 @@ flowchart LR
       <tr>
          <td><a href="./0043-criptografia-dos-dados-bancarios-com-chave-dedicada.md">ADR-0043</a></td>
          <td align="left">Criptografia dos Dados Bancários com Chave Dedicada</td>
-         <td>🟡 Proposto</td>
+         <td>🟢 Aceito</td>
       </tr>
       <tr>
          <td><a href="./0044-contadores-de-engajamento-bufferizados-no-dragonfly.md">ADR-0044</a></td>
          <td align="left">Contadores de Engajamento Bufferizados no Dragonfly com Flush em Lote e Reconciliação</td>
+         <td>🟢 Aceito</td>
+      </tr>
+      <tr>
+         <td><a href="./0045-criptografia-pii-em-repouso-kms-e-envelope-anti-mitm-bff.md">ADR-0045</a></td>
+         <td align="left">Criptografia de PII Confidencial com KMS, Blind Indexes e Envelope Ponta-a-Ponta Anti-MITM/BFF</td>
          <td>🟢 Aceito</td>
       </tr>
    </tbody>

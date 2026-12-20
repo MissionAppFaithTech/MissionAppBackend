@@ -64,12 +64,19 @@ router.get('/', () => {
 
 router
   .group(() => {
-    router.post('accounts', [controllers.user.Account, 'store'])
+    router
+      .get('security/envelope-key', [controllers.security.EnvelopeKeys, 'show'])
+      .as('security.envelope_key.show')
+
+    router
+      .post('accounts', [controllers.user.Account, 'store'])
+      .use(middleware.unsealPiiEnvelope({ purpose: 'account.signup' }))
     // NOTE: público porque o candidato ainda não tem conta; cria a agência e a
     // comunidade de fé novas no mesmo cadastro, daí o rate limit por IP
     router
       .post('accounts/missionaries', [controllers.user.MissionaryAccounts, 'store'])
       .use(middleware.signupRateLimit())
+      .use(middleware.unsealPiiEnvelope({ purpose: 'account.missionary_signup' }))
     router
       .get('accounts/username-availability', [controllers.user.UsernameAvailability, 'show'])
       .use(middleware.usernameAvailabilityRateLimit())
@@ -153,7 +160,10 @@ router
 
     router.get('account/profile', [controllers.user.Profile, 'show']).use(middleware.auth())
     router.patch('account/profile', [controllers.user.Profile, 'update']).use(middleware.auth())
-    router.patch('account/email', [controllers.user.AccountEmail, 'update']).use(middleware.auth())
+    router
+      .patch('account/email', [controllers.user.AccountEmail, 'update'])
+      .use(middleware.auth())
+      .use(middleware.unsealPiiEnvelope({ purpose: 'account.email.update' }))
     // Encerramento de conta pelo titular (RF 15.5): missionário é desativado, apoiador excluído
     router.delete('account', [controllers.user.Account, 'destroy']).use(middleware.auth())
     router
@@ -185,8 +195,12 @@ router
         router.patch('about', [controllers.missionary.About, 'update'])
         router.post('profile', [controllers.missionary.Profile, 'store'])
         router.patch('profile', [controllers.missionary.Profile, 'update'])
-        router.patch('identity', [controllers.missionary.Identity, 'update'])
-        router.patch('work-address', [controllers.missionary.WorkAddress, 'update'])
+        router
+          .patch('identity', [controllers.missionary.Identity, 'update'])
+          .use(middleware.unsealPiiEnvelope({ purpose: 'missionary.identity.update' }))
+        router
+          .patch('work-address', [controllers.missionary.WorkAddress, 'update'])
+          .use(middleware.unsealPiiEnvelope({ purpose: 'missionary.work_address.update' }))
         router.get('donation-settings', [controllers.financialConfig.DonationSettings, 'show'])
         router.patch('donation-settings', [controllers.financialConfig.DonationSettings, 'update'])
       })
@@ -198,8 +212,12 @@ router
       .group(() => {
         router.patch('about', [controllers.missionary.About, 'update'])
         router.patch('profile', [controllers.missionary.Profile, 'update'])
-        router.patch('identity', [controllers.missionary.Identity, 'update'])
-        router.patch('work-address', [controllers.missionary.WorkAddress, 'update'])
+        router
+          .patch('identity', [controllers.missionary.Identity, 'update'])
+          .use(middleware.unsealPiiEnvelope({ purpose: 'missionary.identity.update' }))
+        router
+          .patch('work-address', [controllers.missionary.WorkAddress, 'update'])
+          .use(middleware.unsealPiiEnvelope({ purpose: 'missionary.work_address.update' }))
         router.get('donation-settings', [controllers.financialConfig.DonationSettings, 'show'])
         router.patch('donation-settings', [controllers.financialConfig.DonationSettings, 'update'])
       })

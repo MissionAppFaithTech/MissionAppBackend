@@ -16,3 +16,5 @@ paths:
     $ref: './auth.openapi.yaml#/paths/~1auth~1sessions'
   /auth/sessions/{familyId}:
     $ref: './auth.openapi.yaml#/paths/~1auth~1sessions~1{familyId}'
+  /security/envelope-key:
+    $ref: './auth.openapi.yaml#/paths/~1security~1envelope-key'

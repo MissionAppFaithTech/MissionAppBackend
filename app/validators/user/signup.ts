@@ -1,5 +1,5 @@
 import { Gender } from '#enums/user/gender'
-import { email } from '#validators/shared/fields/email'
+import { uniqueEmail } from '#validators/shared/fields/email'
 import { password } from '#validators/shared/fields/password'
 import { phoneNumber } from '#validators/shared/fields/phone_number'
 import { text } from '#validators/shared/fields/text'
@@ -12,7 +12,7 @@ export const signupFields = () => ({
   username: username().unique({ table: 'users', column: 'username' }),
   phoneNumber: phoneNumber(),
   gender: vine.enum(Object.values(Gender)),
-  email: email().unique({ table: 'users', column: 'email' }),
+  email: uniqueEmail(),
   password: password().confirmed({ as: 'passwordConfirmation' }),
 })
 

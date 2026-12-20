@@ -53,4 +53,5 @@ export const middleware = router.named({
   publicCatalogRateLimit: () => import('#middleware/public_catalog_rate_limit_middleware'),
   publicProfileRateLimit: () => import('#middleware/public_profile_rate_limit_middleware'),
   signupRateLimit: () => import('#middleware/signup_rate_limit_middleware'),
+  unsealPiiEnvelope: () => import('#middleware/unseal_pii_envelope_middleware'),
 })

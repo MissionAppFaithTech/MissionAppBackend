@@ -72,7 +72,7 @@ test.group('Conta - cadastro de missionário', (group) => {
     assert.equal(body.missionary.identityType, 'CPF')
     assert.isNull(body.workAddress)
 
-    const user = await User.findByOrFail('email', payload.email)
+    const user = await User.findByEmailOrFail(payload.email)
     assert.equal(user.birthDate?.toISODate(), '1990-05-17')
     const missionary = await Missionary.findByOrFail('userId', user.id)
     assert.equal(missionary.missionaryAgencyId, agency.id)
@@ -146,7 +146,7 @@ test.group('Conta - cadastro de missionário', (group) => {
 
     response.assertStatus(422)
     assert.equal((response.body() as any).errors[0].field, 'missionaryAgencyId')
-    assert.isNull(await User.findBy('email', payload.email))
+    assert.isNull(await User.findByEmail(payload.email))
     assert.isNull(await FaithCommunity.findBy('name', communityName))
   })
 
