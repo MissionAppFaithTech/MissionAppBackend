@@ -2,7 +2,7 @@
 
 ## Dados
 
-- **Status:** 🟢 Aceito
+- **Status:** 🟢 Aceito (a seção "Rate limit" foi substituída pelo [ADR-0045](./0045-rate-limit-por-usuario-autenticado-e-leitura-publica-com-cache.md))
 - **Data:** 2026-11-03
 - **Proponentes:** [@Amaro-peter](https://github.com/Amaro-peter)
 
