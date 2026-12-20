@@ -1,5 +1,6 @@
 import { MediaAssetPurpose } from '#enums/media_asset/media_asset_purpose'
 import { MediaAssetStatus } from '#enums/media_asset/media_asset_status'
+import { MissionaryStatus } from '#enums/missionary/missionary_status'
 import { UserRole } from '#enums/user/user_role'
 import ImpactProject from '#models/impact_project'
 import { createTestUser } from '#tests/functional/auth/helpers'
@@ -9,6 +10,7 @@ import {
   queuedDiscardIds,
 } from '#tests/functional/media_asset/helpers'
 import type { ApiBody } from '#tests/functional/media_asset/helpers'
+import { createActiveMissionary } from '#tests/functional/follower/helpers'
 import { createMissionaryTestUser } from '#tests/functional/missionary/helpers'
 import router from '@adonisjs/core/services/router'
 import testUtils from '@adonisjs/core/services/test_utils'
@@ -211,7 +213,8 @@ test.group('Impact projects - listagem por cursor (ADR-0033)', (group) => {
     const tokens: string[] = []
     const missionaries: string[] = []
     for (const title of ['Projeto A', 'Projeto B', 'Projeto C']) {
-      const { user, password, missionary } = await createMissionaryTestUser()
+      // Perfis públicos: quem não é o dono só vê projeto de missionário aprovado e ativo.
+      const { user, password, missionary } = await createActiveMissionary()
       const token = await loginAs(client, user, password)
       await client
         .post(url.store())
@@ -336,9 +339,171 @@ test.group('Impact projects - permissões', (group) => {
     }
   })
 
-  test('exige login', async ({ client }) => {
-    const response = await client.get(url.index())
+  test('escrita exige login: criar, editar e remover respondem 401 sem token', async ({
+    client,
+  }) => {
+    const { user, password } = await createActiveMissionary()
+    const token = await loginAs(client, user, password)
+    const created = await client
+      .post(url.store())
+      .bearerToken(token)
+      .json({ title: 'Projeto', description: 'D', coverImageAssetId: await coverIdOf(user) })
+    const id = (created.body() as ApiBody).data.impactProject.id
 
-    response.assertStatus(401)
+    const created401 = await client.post(url.store()).json({ title: 'X', description: 'D' })
+    const updated401 = await client.patch(url.update(id)).json({ title: 'X' })
+    const removed401 = await client.delete(url.destroy(id))
+
+    created401.assertStatus(401)
+    updated401.assertStatus(401)
+    removed401.assertStatus(401)
+  })
+})
+
+test.group('Impact projects - leitura pública (RF 9.3)', (group) => {
+  group.each.setup(async () => {
+    const rollback = await testUtils.db().wrapInGlobalTransaction()
+    return rollback
+  })
+
+  async function createProject(
+    client: Parameters<typeof loginAs>[0],
+    owner: { user: Parameters<typeof coverIdOf>[0]; password: string },
+    title: string
+  ) {
+    const token = await loginAs(client, owner.user, owner.password)
+    const response = await client
+      .post(url.store())
+      .bearerToken(token)
+      .json({ title, description: 'Descrição', coverImageAssetId: await coverIdOf(owner.user) })
+    response.assertStatus(200)
+    return { token, id: (response.body() as ApiBody).data.impactProject.id as string }
+  }
+
+  test('o visitante anônimo lista e detalha o projeto de um perfil público', async ({
+    client,
+    assert,
+  }) => {
+    const owner = await createActiveMissionary()
+    const { id } = await createProject(client, owner, 'Projeto Público')
+
+    const list = await client.get(url.index()).qs({ missionaryId: owner.missionary.id })
+    list.assertStatus(200)
+    assert.deepEqual(
+      (list.body() as ApiBody).data.impactProjects.map((project: any) => project.title),
+      ['Projeto Público']
+    )
+
+    const detail = await client.get(url.show(id))
+    detail.assertStatus(200)
+    assert.equal((detail.body() as ApiBody).data.impactProject.title, 'Projeto Público')
+  })
+
+  test('filtra pelo username do missionário, como na URL do perfil público', async ({
+    client,
+    assert,
+  }) => {
+    const owner = await createActiveMissionary()
+    const other = await createActiveMissionary()
+    await createProject(client, owner, 'Projeto do Dono')
+    await createProject(client, other, 'Projeto de Outro')
+
+    const response = await client
+      .get(url.index())
+      .qs({ username: owner.user.username.toUpperCase() })
+
+    response.assertStatus(200)
+    assert.deepEqual(
+      (response.body() as ApiBody).data.impactProjects.map((project: any) => project.title),
+      ['Projeto do Dono']
+    )
+  })
+
+  test('não mostra a ninguém além do dono o projeto de quem não tem perfil público', async ({
+    client,
+    assert,
+  }) => {
+    // Missionário aprovado, mas com a conta ainda pendente (sem perfil público).
+    const owner = await createMissionaryTestUser()
+    const { token, id } = await createProject(client, owner, 'Projeto Pendente')
+    const other = await createActiveMissionary()
+    const otherToken = await loginAs(client, other.user, other.password)
+    const byOwner = { missionaryId: owner.missionary.id }
+
+    const anonymous = await client.get(url.index()).qs(byOwner)
+    const anonymousDetail = await client.get(url.show(id))
+    assert.lengthOf((anonymous.body() as ApiBody).data.impactProjects, 0)
+    anonymousDetail.assertStatus(404)
+
+    const stranger = await client.get(url.index()).qs(byOwner).bearerToken(otherToken)
+    const strangerDetail = await client.get(url.show(id)).bearerToken(otherToken)
+    assert.lengthOf((stranger.body() as ApiBody).data.impactProjects, 0)
+    strangerDetail.assertStatus(404)
+
+    const mine = await client.get(url.index()).qs(byOwner).bearerToken(token)
+    const mineDetail = await client.get(url.show(id)).bearerToken(token)
+    assert.lengthOf((mine.body() as ApiBody).data.impactProjects, 1)
+    mineDetail.assertStatus(200)
+  })
+
+  test('só mostra o projeto de quem tem perfil público: aprovado, missionário e ativo', async ({
+    client,
+    assert,
+  }) => {
+    const pendingApproval = await createActiveMissionary()
+    const { id: pendingId } = await createProject(client, pendingApproval, 'Perfil em análise')
+    // Conta ativa, mas o perfil de missionário ainda aguarda aprovação.
+    pendingApproval.missionary.status = MissionaryStatus.PENDING_APPROVAL
+    await pendingApproval.missionary.save()
+
+    const notMissionary = await createActiveMissionary()
+    const { id: roleId } = await createProject(client, notMissionary, 'Papel trocado')
+    // Registro de missionário aprovado, mas a conta não tem mais o papel MISSIONARY.
+    notMissionary.user.role = UserRole.SUPPORTER
+    await notMissionary.user.save()
+
+    const other = await createActiveMissionary()
+    const otherToken = await loginAs(client, other.user, other.password)
+    for (const [owner, id] of [
+      [pendingApproval, pendingId],
+      [notMissionary, roleId],
+    ] as const) {
+      const anonymous = await client.get(url.index()).qs({ missionaryId: owner.missionary.id })
+      const anonymousDetail = await client.get(url.show(id))
+      const stranger = await client
+        .get(url.index())
+        .qs({ missionaryId: owner.missionary.id })
+        .bearerToken(otherToken)
+      assert.lengthOf((anonymous.body() as ApiBody).data.impactProjects, 0)
+      anonymousDetail.assertStatus(404)
+      assert.lengthOf((stranger.body() as ApiBody).data.impactProjects, 0)
+    }
+
+    // O dono do perfil em análise continua vendo o próprio projeto.
+    const ownerToken = await loginAs(client, pendingApproval.user, pendingApproval.password)
+    const mine = await client.get(url.show(pendingId)).bearerToken(ownerToken)
+    mine.assertStatus(200)
+  })
+
+  test('o dono ainda pendente cria e edita o próprio projeto', async ({ client, assert }) => {
+    const owner = await createMissionaryTestUser()
+    const { token, id } = await createProject(client, owner, 'Primeira versão')
+
+    const updated = await client.patch(url.update(id)).bearerToken(token).json({ title: 'Nova' })
+
+    updated.assertStatus(200)
+    assert.equal((updated.body() as ApiBody).data.impactProject.title, 'Nova')
+  })
+
+  test('uma consulta anônima com token inválido continua pública', async ({ client }) => {
+    const owner = await createActiveMissionary()
+    await createProject(client, owner, 'Projeto Visível')
+
+    const response = await client
+      .get(url.index())
+      .qs({ missionaryId: owner.missionary.id })
+      .bearerToken('token-invalido')
+
+    response.assertStatus(200)
   })
 })

@@ -842,11 +842,14 @@ paths:
       tags: [impact_project]
       summary: Lista projetos de impacto por cursor (mais recentes primeiro)
       description: >-
-        Paginação por cursor (ADR-0033): envie o `meta.nextCursor` da resposta
+        Pública (RF 9.3): sem token, lista só projetos de missionários com
+        perfil público (aprovado e com conta ativa); com token, o dono também
+        vê o próprio projeto antes da aprovação. Paginação por cursor (ADR-0033): envie o `meta.nextCursor` da resposta
         anterior em `cursor` para buscar a próxima página. Um cursor que não
         pode ser decodificado responde 422 `E_INVALID_CURSOR` sem o array
         `errors`.
       security:
+        - {}
         - bearerAuth: []
       parameters:
         - name: search
@@ -864,6 +867,17 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: username
+          in: query
+          required: false
+          description: >-
+            Filtra pelo username do missionário dono, como na URL do perfil
+            público (sem diferenciar maiúsculas).
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 32
+            pattern: '^[A-Za-z0-9_]+$'
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
@@ -873,10 +887,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ImpactProjectsResponse'
-        '401':
+        '429':
           description: >-
-            Access token ausente, inválido ou revogado. Códigos:
-            `E_UNAUTHORIZED_ACCESS`.
+            Limite de consultas excedido, com o mesmo orçamento do perfil
+            público. Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até a janela do rate limit expirar.
+              schema:
+                type: integer
+                example: 60
           content:
             application/json:
               schema:
@@ -963,7 +983,11 @@ paths:
       operationId: impactProjectShow
       tags: [impact_project]
       summary: Exibe um projeto de impacto
+      description: >-
+        Pública (RF 9.3), com a mesma regra de visibilidade da listagem: um
+        projeto fora de um perfil público responde 404 para quem não é o dono.
       security:
+        - {}
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/ImpactProjectId'
@@ -974,10 +998,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ImpactProjectResponse'
-        '401':
+        '429':
           description: >-
-            Access token ausente, inválido ou revogado. Códigos:
-            `E_UNAUTHORIZED_ACCESS`.
+            Limite de consultas excedido, com o mesmo orçamento do perfil
+            público. Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até a janela do rate limit expirar.
+              schema:
+                type: integer
+                example: 60
           content:
             application/json:
               schema:

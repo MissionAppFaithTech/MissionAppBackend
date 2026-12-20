@@ -7,10 +7,20 @@ import { updateImpactProjectValidator } from '#validators/impact_project/update_
 import { serializeCursorPage } from '#utils/cursor_pagination'
 import type { HttpContext } from '@adonisjs/core/http'
 
+/** O usuário do token, se houver um válido; o visitante anônimo é `null`. */
+async function viewerOf(auth: HttpContext['auth']) {
+  return (await auth.check()) ? auth.getUserOrFail() : null
+}
+
 export default class ImpactProjectsController {
-  async index({ request, serialize }: HttpContext) {
+  /**
+   * Pública (RF 9.3): o visitante anônimo vê o projeto no perfil do
+   * missionário. Com token válido, o leitor é identificado para o dono ver o
+   * próprio projeto antes da aprovação; sem ele, só perfis públicos.
+   */
+  async index({ auth, request, serialize }: HttpContext) {
     const filters = await request.validateUsing(listImpactProjectsValidator)
-    const page = await new ImpactProjectsService().list(filters)
+    const page = await new ImpactProjectsService().list(filters, await viewerOf(auth))
 
     return serializeCursorPage(
       serialize,
@@ -20,12 +30,13 @@ export default class ImpactProjectsController {
     )
   }
 
-  async show({ request, serialize }: HttpContext) {
+  /** Pública, com a mesma regra de visibilidade da listagem. */
+  async show({ auth, request, serialize }: HttpContext) {
     const {
       params: { id },
     } = await request.validateUsing(impactProjectIdValidator)
 
-    const project = await new ImpactProjectsService().show(id)
+    const project = await new ImpactProjectsService().show(id, await viewerOf(auth))
 
     return serialize({
       impactProject: ImpactProjectTransformer.transform(project),

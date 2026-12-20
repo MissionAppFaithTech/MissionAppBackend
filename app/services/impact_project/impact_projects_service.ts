@@ -1,4 +1,6 @@
 import { MediaAssetPurpose } from '#enums/media_asset/media_asset_purpose'
+import { MissionaryStatus } from '#enums/missionary/missionary_status'
+import { MembershipStatus } from '#enums/user/membership_status'
 import { UserRole } from '#enums/user/user_role'
 import MediaAssetsDiscarded from '#events/media_asset/media_assets_discarded'
 import ImpactProjectAlreadyExistsException from '#exceptions/impact_project/impact_project_already_exists_exception'
@@ -19,6 +21,8 @@ import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 type ListImpactProjectsFilters = {
   search?: string
   missionaryId?: string
+  /** Username do missionário dono, como na URL do perfil público. */
+  username?: string
   cursor?: string
   limit?: number
 }
@@ -45,8 +49,12 @@ type UpdateImpactProjectPayload = {
  * imagem de capa. O vídeo é só um link externo (RF 9.2).
  */
 export class ImpactProjectsService {
-  async list(filters: ListImpactProjectsFilters = {}) {
-    const query = this.withMedia(this.visible(ImpactProject.query()))
+  /**
+   * @param filters Busca por título, missionário e cursor.
+   * @param viewer Quem consulta; `null` para o visitante anônimo (leitura pública).
+   */
+  async list(filters: ListImpactProjectsFilters = {}, viewer: User | null = null) {
+    const query = this.withMedia(this.visible(ImpactProject.query(), viewer))
 
     if (filters.search) {
       query.whereILike('title', `%${escapeLike(filters.search)}%`)
@@ -54,6 +62,13 @@ export class ImpactProjectsService {
 
     if (filters.missionaryId) {
       query.where('missionaryId', filters.missionaryId)
+    }
+
+    if (filters.username) {
+      const { username } = filters
+      query.whereHas('missionary', (missionary) =>
+        missionary.whereHas('user', (user) => user.where('username', username))
+      )
     }
 
     return paginateByCursor(query, {
@@ -65,8 +80,12 @@ export class ImpactProjectsService {
     })
   }
 
-  async show(id: string): Promise<ImpactProject> {
-    const project = await this.withMedia(this.visible(ImpactProject.query()))
+  /**
+   * @param id Id do projeto.
+   * @param viewer Quem consulta; `null` para o visitante anônimo (leitura pública).
+   */
+  async show(id: string, viewer: User | null = null): Promise<ImpactProject> {
+    const project = await this.withMedia(this.visible(ImpactProject.query(), viewer))
       .where('id', id)
       .first()
     if (!project) {
@@ -76,11 +95,32 @@ export class ImpactProjectsService {
     return project
   }
 
-  /** Esconde o projeto de missionário com a conta desativada (exclusão lógica). */
-  private visible(query: ModelQueryBuilderContract<typeof ImpactProject>) {
-    return query.whereHas('missionary', (missionary) =>
+  /**
+   * Esconde o projeto de missionário com a conta desativada (exclusão lógica)
+   * e, para quem não é admin nem o próprio missionário, o de quem não tem
+   * perfil público — a mesma regra de `PublicMissionaryProfileService`: perfil
+   * `APPROVED`, papel `MISSIONARY` e conta `ACTIVE`. Assim o dono vê o próprio
+   * projeto antes da aprovação.
+   */
+  private visible(
+    query: ModelQueryBuilderContract<typeof ImpactProject>,
+    viewer: User | null = null
+  ) {
+    return query.whereHas('missionary', (missionary) => {
       missionary.whereHas('user', (user) => user.whereNull('deletedAt'))
-    )
+      if (viewer?.role === UserRole.ADMIN) return
+
+      missionary.where((visibility) => {
+        visibility
+          .where('status', MissionaryStatus.APPROVED)
+          .whereHas('user', (user) =>
+            user
+              .where('role', UserRole.MISSIONARY)
+              .where('membershipStatus', MembershipStatus.ACTIVE)
+          )
+        if (viewer) visibility.orWhere('userId', viewer.id)
+      })
+    })
   }
 
   async create(actor: User, payload: CreateImpactProjectPayload): Promise<ImpactProject> {
@@ -116,7 +156,7 @@ export class ImpactProjectsService {
       )
     })
 
-    return this.show(project.id)
+    return this.show(project.id, actor)
   }
 
   async update(
@@ -162,7 +202,7 @@ export class ImpactProjectsService {
       await MediaAssetsDiscarded.dispatch(discarded)
     }
 
-    return this.show(id)
+    return this.show(id, actor)
   }
 
   async destroy(actor: User, id: string): Promise<void> {
