@@ -1,6 +1,4 @@
 import { MediaAssetPurpose } from '#enums/media_asset/media_asset_purpose'
-import { MissionaryStatus } from '#enums/missionary/missionary_status'
-import { MembershipStatus } from '#enums/user/membership_status'
 import { UserRole } from '#enums/user/user_role'
 import MediaAssetsDiscarded from '#events/media_asset/media_assets_discarded'
 import ImpactProjectAlreadyExistsException from '#exceptions/impact_project/impact_project_already_exists_exception'
@@ -11,6 +9,7 @@ import ImpactProject from '#models/impact_project'
 import Missionary from '#models/missionary'
 import type User from '#models/user'
 import { MediaAttachmentService } from '#services/media_asset/media_attachment_service'
+import { whereMissionaryVisibleTo } from '#services/missionary/missionary_visibility'
 import { ResolveMissionaryService } from '#services/missionary/resolve_missionary_service'
 import { PublicReadCache } from '#services/shared/cache/public_read_cache'
 import { paginateByCursor } from '#utils/cursor_pagination'
@@ -103,32 +102,14 @@ export class ImpactProjectsService {
     return project
   }
 
-  /**
-   * Esconde o projeto de missionário com a conta desativada (exclusão lógica)
-   * e, para quem não é admin nem o próprio missionário, o de quem não tem
-   * perfil público — a mesma regra de `PublicMissionaryProfileService`: perfil
-   * `APPROVED`, papel `MISSIONARY` e conta `ACTIVE`. Assim o dono vê o próprio
-   * projeto antes da aprovação.
-   */
+  /** Regra de `whereMissionaryVisibleTo`: perfil público, ou o dono e o admin. */
   private visible(
     query: ModelQueryBuilderContract<typeof ImpactProject>,
     viewer: User | null = null
   ) {
-    return query.whereHas('missionary', (missionary) => {
-      missionary.whereHas('user', (user) => user.whereNull('deletedAt'))
-      if (viewer?.role === UserRole.ADMIN) return
-
-      missionary.where((visibility) => {
-        visibility
-          .where('status', MissionaryStatus.APPROVED)
-          .whereHas('user', (user) =>
-            user
-              .where('role', UserRole.MISSIONARY)
-              .where('membershipStatus', MembershipStatus.ACTIVE)
-          )
-        if (viewer) visibility.orWhere('userId', viewer.id)
-      })
-    })
+    return query.whereHas('missionary', (missionary) =>
+      whereMissionaryVisibleTo(missionary, viewer)
+    )
   }
 
   async create(actor: User, payload: CreateImpactProjectPayload): Promise<ImpactProject> {
