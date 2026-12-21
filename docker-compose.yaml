@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:18.7-alpine3.23
+    image: postgres:19.0-alpine3.23
     container_name: ${POSTGRES_CONTAINER_NAME:-missionapp-pg}
     environment:
       - POSTGRES_USER=${DB_USER}
