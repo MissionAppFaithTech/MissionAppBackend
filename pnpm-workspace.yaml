@@ -17,7 +17,7 @@ overrides:
   undici: 8.14.1
   # NOTE: corrige SNYK-JS-CROSSSPAWN-23184491/23184493 (critical) e 23184495 (high)
   # no cross-spawn 7.0.6 do cross-env (via argon2). A 7.1 mantém a API da 7.0.
-  'cross-spawn@^7': 7.1.2
+  'cross-spawn@^7': 8.0.0
   # NOTE: corrige SNYK-JS-SEMVER-24427173 (ReDoS) no semver 7.8.5 do sharp e do bullmq.
   'semver@^7': 7.8.6
   # NOTE: corrige SNYK-JS-MINIMATCH-23184402 (minimatch <11.0.8) no @ts-morph/common
