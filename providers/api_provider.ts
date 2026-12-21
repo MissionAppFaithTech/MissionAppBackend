@@ -1,8 +1,10 @@
 import { HttpContext } from '@adonisjs/core/http'
 import type { BaseTransformer, Item, Paginator } from '@adonisjs/core/transformers'
 import { BaseSerializer } from '@adonisjs/core/transformers'
-import type { ExtractTransformerVariants } from '@adonisjs/core/types/transformers'
-import type { SimplePaginatorMetaKeys } from '@adonisjs/lucid/types/querybuilder'
+import type {
+  ExtractTransformerVariants,
+  LucidPaginatorMetaData,
+} from '@adonisjs/core/types/transformers'
 
 /**
  * Classe concreta (não abstrata) de um transformer — restringe `T` nos
@@ -24,7 +26,7 @@ type TransformerClass = { new (resource: any, ...rest: any[]): BaseTransformer<a
  */
 class ApiSerializer extends BaseSerializer<{
   Wrap: 'data'
-  PaginationMetaData: SimplePaginatorMetaKeys
+  PaginationMetaData: LucidPaginatorMetaData
 }> {
   /**
    * Envolve todos os dados serializados sob esta chave no objeto de resposta.
@@ -40,7 +42,7 @@ class ApiSerializer extends BaseSerializer<{
    * @throws Error se os metadados não corresponderem à estrutura de
    * paginação do Lucid
    */
-  definePaginationMetaData(metaData: unknown): SimplePaginatorMetaKeys {
+  definePaginationMetaData(metaData: unknown): LucidPaginatorMetaData {
     if (!this.isLucidPaginatorMetaData(metaData)) {
       throw new Error(
         'Invalid pagination metadata. Expected metadata to contain Lucid pagination keys'
@@ -66,7 +68,7 @@ type Resolver = HttpContext['containerResolver']
  * aceito por `serialize.paginate` — qualquer objeto com `all()`/`getMeta()`
  * serve, sem acoplar ao tipo concreto do Lucid.
  */
-type LucidPaginatorLike<Row> = { all(): Row[]; getMeta(): SimplePaginatorMetaKeys }
+type LucidPaginatorLike<Row> = { all(): Row[]; getMeta(): LucidPaginatorMetaData }
 
 /**
  * Função exposta em `ctx.serialize` (via `HttpContext.instanceProperty`) —
