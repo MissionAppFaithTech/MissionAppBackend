@@ -16,6 +16,7 @@ export const controllers = {
     DonationSettings: () => import('#controllers/financial_config/donation_settings_controller'),
     PublicDonations: () => import('#controllers/financial_config/public_donations_controller'),
   },
+  Health: () => import('#controllers/health_controller'),
   impactProject: {
     ImpactProjects: () => import('#controllers/impact_project/impact_projects_controller'),
   },

@@ -3,13 +3,15 @@ import searchClient from '#services/shared/search/search_client'
 
 export type MissionaryDocument = {
   fullName: string
-  email: string
 }
 
 /**
  * Índice e busca de missionários no Elasticsearch, por nome — consumido pela
  * indexação assíncrona (`app/jobs/user/index_missionary_job.ts`, disparada
  * via evento `UserRegistered`) e, futuramente, por um endpoint de busca.
+ *
+ * Contém apenas campos públicos (`fullName`); PII confidencial como `email`
+ * nunca entra no índice de busca (ADR-0046).
  */
 export class MissionarySearchService {
   async #ensureIndex(): Promise<void> {
@@ -18,7 +20,6 @@ export class MissionarySearchService {
         // `keyword` aninhado permite ordenar/agregar por nome exato além da
         // busca full-text — mesmo campo, dois usos.
         fullName: { type: 'text', fields: { keyword: { type: 'keyword' } } },
-        email: { type: 'keyword' },
       },
     })
   }
@@ -28,10 +29,10 @@ export class MissionarySearchService {
    *
    * @param userId ID do usuário — usado como `_id` do documento; reindexar o
    *               mesmo usuário substitui o documento anterior por completo.
-   * @param document Dados buscáveis do missionário.
+   * @param document Dados públicos buscáveis do missionário.
    * @returns Nada.
    * @example
-   * await service.index(user.id, { fullName: user.fullName, email: user.email })
+   * await service.index(user.id, { fullName: user.fullName })
    */
   async index(userId: string, document: MissionaryDocument): Promise<void> {
     await this.#ensureIndex()

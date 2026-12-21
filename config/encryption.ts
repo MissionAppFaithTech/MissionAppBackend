@@ -8,6 +8,9 @@ function parsePreviousKeys(secret: { release(): string } | undefined): string[] 
     .filter(Boolean)
 }
 
+const financialPrimary = env.get('FINANCIAL_DATA_ENCRYPTION_KEY')
+const piiPrimary = env.get('PII_ENCRYPTION_KEY')
+
 const encryptionConfig = defineConfig({
   /**
    * Driver de encryption padrão usado pela aplicação.
@@ -32,10 +35,13 @@ const encryptionConfig = defineConfig({
     /**
      * Dados bancários do missionário (pix, agência, conta, titular). Chave
      * própria para que rotacionar o APP_KEY não torne esses dados ilegíveis.
+     * Quando KMS externo (`vault_transit` / `aws_kms`) está ativo sem chave
+     * legada local, inicializa com APP_KEY apenas para satisfazer o schema do
+     * pacote (SensitiveDataCipher recusa uso sem FINANCIAL_DATA_ENCRYPTION_KEY).
      */
     financial: drivers.aes256gcm({
       keys: [
-        env.get('FINANCIAL_DATA_ENCRYPTION_KEY'),
+        financialPrimary ?? env.get('APP_KEY'),
         ...parsePreviousKeys(env.get('FINANCIAL_DATA_ENCRYPTION_PREVIOUS_KEYS')),
       ],
       id: 'financial',
@@ -48,7 +54,7 @@ const encryptionConfig = defineConfig({
      */
     pii: drivers.aes256gcm({
       keys: [
-        env.get('PII_ENCRYPTION_KEY'),
+        piiPrimary ?? env.get('APP_KEY'),
         ...parsePreviousKeys(env.get('PII_ENCRYPTION_PREVIOUS_KEYS')),
       ],
       id: 'pii',

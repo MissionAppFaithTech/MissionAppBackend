@@ -28,6 +28,13 @@ export default class SecurityReencrypt extends BaseCommand {
   })
   declare dryRun: boolean
 
+  @flags.boolean({
+    description:
+      'Recalcula blind indexes (email_hash, identity_document_hash) com PII_BLIND_INDEX_KEY ativa',
+    default: false,
+  })
+  declare rehashBlindIndexes: boolean
+
   async run() {
     const validDomains = new Set(['all', 'financial', 'pii'])
     if (!validDomains.has(this.domain)) {
@@ -40,13 +47,15 @@ export default class SecurityReencrypt extends BaseCommand {
       domain: this.domain,
       batchSize: this.batchSize,
       dryRun: this.dryRun,
+      rehashBlindIndexes: this.rehashBlindIndexes,
     })
 
     this.logger.info(
       `Rotação concluída (driver=${summary.driver}, dryRun=${summary.dryRun}): ` +
         `total=${summary.totalReencrypted} (financial_configs=${summary.financialConfigs}, ` +
         `users=${summary.users}, missionaries=${summary.missionaries}, ` +
-        `work_addresses=${summary.workAddresses}), pulados=${summary.skipped}`
+        `work_addresses=${summary.workAddresses}), blindIndexes=${summary.blindIndexesRehashed}, ` +
+        `pulados=${summary.skipped}`
     )
   }
 }

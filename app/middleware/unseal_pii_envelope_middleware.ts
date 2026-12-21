@@ -1,4 +1,5 @@
 import InvalidEncryptedEnvelopeException from '#exceptions/shared/invalid_encrypted_envelope_exception'
+import { isWebBffRequest } from '#services/shared/crypto/confidential_response_sealer'
 import { getSecurityEnvelopeService } from '#services/shared/crypto/security_envelope_service'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
@@ -78,7 +79,7 @@ export default class UnsealPiiEnvelopeMiddleware {
     const rawBody = ctx.request.body()
     const body: Record<string, unknown> = isPlainObject(rawBody) ? rawBody : {}
 
-    const isWebBff = ctx.request.header('x-client-type')?.toLowerCase() === 'web'
+    const isWebBff = isWebBffRequest(ctx)
     if (isWebBff) {
       const leaked = findLeakedPlaintextField(body, options.confidentialFields)
       if (leaked) {

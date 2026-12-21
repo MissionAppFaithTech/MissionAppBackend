@@ -48,6 +48,19 @@ export function resolveClientIp(
 }
 
 /**
+ * True quando a requisição foi autenticada pelo servidor do BFF com
+ * `BFF_SHARED_SECRET` válido em `x-missionapp-bff-secret` (ADR-0032 / ADR-0046).
+ * Usado pela proteção anti-downgrade Zero-Trust para impedir que um BFF
+ * comprometido omita `x-client-type: web` e obtenha PII em texto claro.
+ */
+export function isAuthenticatedBffRequest(
+  request: RequestContext,
+  sharedSecret: string | undefined = env.get('BFF_SHARED_SECRET')
+): boolean {
+  return Boolean(sharedSecret && hasValidBffSecret(request, sharedSecret))
+}
+
+/**
  * True quando o pedido vem do servidor do BFF autenticado **sem** IP de usuário:
  * leituras públicas cacheadas no servidor do Next (`use cache`), compartilhadas
  * entre visitantes (ADR-0036). Esse tráfego tem orçamento de rate limit próprio.

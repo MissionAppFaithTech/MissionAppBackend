@@ -29,7 +29,10 @@ const WithEncryptedUserPii = withEncryptedPii({
   fields: ['email', 'pendingEmail', 'phoneNumber', 'birthDate'] as const,
   computeBlindIndexes: (instance) => {
     const email = instance.email
-    if (typeof email === 'string' && !/^(kms:v1:|k:[0-9a-f]{8}:)/.test(email)) {
+    if (
+      typeof email === 'string' &&
+      (instance.$isLocal || Object.hasOwn(instance.$dirty, 'email'))
+    ) {
       instance.emailHash = new BlindIndex().email(email)
     }
   },
@@ -86,22 +89,23 @@ export default class User extends compose(
    * já que `users.email` fica cifrado em repouso (ADR-0046).
    */
   static async findByEmail(email: string): Promise<User | null> {
-    return this.query().where('email_hash', new BlindIndex().email(email)).first()
+    return this.query().whereIn('email_hash', new BlindIndex().emailCandidates(email)).first()
   }
 
   static async findByEmailOrFail(email: string): Promise<User> {
-    return this.query().where('email_hash', new BlindIndex().email(email)).firstOrFail()
+    return this.query().whereIn('email_hash', new BlindIndex().emailCandidates(email)).firstOrFail()
   }
 
   /**
    * Sobrescreve `findForAuth` do mixin `AuthFinder` para consultar `email_hash`
-   * (blind index) quando a coluna de autenticação inclui `email`.
+   * (blind index com suporte a `PII_BLIND_INDEX_PREVIOUS_KEYS`) quando a coluna
+   * de autenticação inclui `email`.
    */
   static async findForAuth(uids: string[], value: string): Promise<User | null> {
     const query = this.query()
     for (const uid of uids) {
       if (uid === 'email') {
-        query.orWhere('email_hash', new BlindIndex().email(value))
+        query.orWhereIn('email_hash', new BlindIndex().emailCandidates(value))
       } else {
         query.orWhere(uid, value)
       }

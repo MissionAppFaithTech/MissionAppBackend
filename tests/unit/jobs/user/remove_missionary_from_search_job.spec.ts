@@ -13,11 +13,11 @@ test.group('removeMissionaryFromSearch (job)', (group) => {
     // NOTE: palavras reais e distintas — fragmentos hex colidem por fuzzy match
     const fullName = 'Quixotesco Rabugento Pirilampo'
 
-    await service.index(userId, { fullName, email: `${userId}@example.com` })
+    await service.index(userId, { fullName })
     await removeMissionaryFromSearch({ id: userId })
 
     const results = await service.searchByName(fullName)
-    assert.isFalse(results.some((doc) => doc.email === `${userId}@example.com`))
+    assert.isFalse(results.some((doc) => doc.fullName === fullName))
   })
 
   test('não falha quando o missionário já não está no índice', async () => {

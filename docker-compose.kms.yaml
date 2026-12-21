@@ -1,0 +1,37 @@
+# Overlay Docker Compose para subir o OpenBao (Vault Transit KMS self-hosted)
+# junto à stack local ou em uma VPS única (ADR-0046):
+#
+#   docker compose -f docker-compose.yaml -f docker-compose.kms.yaml up -d openbao
+#
+# Após o primeiro boot, inicialize/dessele o OpenBao e execute:
+#   ./infra/openbao/bootstrap-transit.sh
+# Consulte docs/operations/kms-and-vps-vks-runbook.md para o passo a passo completo.
+services:
+  openbao:
+    image: quay.io/openbao/openbao:2.2.2
+    container_name: ${OPENBAO_CONTAINER_NAME:-missionapp-openbao}
+    restart: unless-stopped
+    command: ['server', '-config=/openbao/config/config.hcl']
+    cap_add:
+      - IPC_LOCK
+    environment:
+      - BAO_ADDR=http://127.0.0.1:8200
+    ports:
+      # Exposto apenas em loopback na VPS/máquina local; containers da stack acessam via http://openbao:8200
+      - '127.0.0.1:${OPENBAO_PORT:-8200}:8200'
+    volumes:
+      - ./infra/openbao/config.hcl:/openbao/config/config.hcl:ro
+      - openbao_data:/openbao/file
+    networks:
+      - app-network
+    healthcheck:
+      # 200 = unsealed e ativo; 429 = standby; 472/473 = DR/perf standby; 501/503 = sealed/uninit (ainda não pronto)
+      test: ['CMD-SHELL', 'bao status -format=json 2>/dev/null | grep -q ''"sealed":false''']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  openbao_data:
+    driver: local

@@ -1,5 +1,5 @@
 import { PASSWORD_CHANGED_EMAIL_JOB_NAME } from '#constants/security_notification'
-import { emailQueue } from '#queues/email_queue'
+import { findEncryptedEmailJob } from '#tests/helpers/email_queue_helper'
 import { createTestUser, randomPassword } from '#tests/functional/auth/helpers'
 import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
@@ -14,15 +14,11 @@ const NEW_PASSWORD = randomPassword()
  * segurança. Cobertura do envio: `tests/unit/jobs/auth/send_password_changed_email_job.spec.ts`.
  */
 async function findPasswordChangedJob(email: string) {
-  const jobs = await emailQueue.getJobs(['waiting', 'active', 'completed'])
-  return (
-    jobs.find(
-      (candidate) =>
-        candidate.name === PASSWORD_CHANGED_EMAIL_JOB_NAME &&
-        'email' in candidate.data &&
-        candidate.data.email === email
-    ) ?? null
+  const match = await findEncryptedEmailJob(
+    PASSWORD_CHANGED_EMAIL_JOB_NAME,
+    (payload) => payload.email === email
   )
+  return match ? { data: match.data, remove: () => match.job.remove() } : null
 }
 
 test.group('Auth - troca de senha', (group) => {

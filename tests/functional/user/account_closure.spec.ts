@@ -14,8 +14,8 @@ import User from '#models/user'
 import UserActionAudit from '#models/user_action_audit'
 import { CounterBufferService } from '#services/shared/counter/counter_buffer_service'
 import { CloseAccountService } from '#services/user/close_account_service'
-import { emailQueue } from '#queues/email_queue'
 import { searchIndexingQueue } from '#queues/search_indexing_queue'
+import { findEncryptedEmailJob } from '#tests/helpers/email_queue_helper'
 import { randomPassword } from '#tests/functional/auth/helpers'
 import { createActiveMissionary, createActiveSupporter } from '#tests/functional/follower/helpers'
 import {
@@ -269,14 +269,11 @@ test.group('User - encerramento de conta de missionário (desativação)', (grou
       .json({ login: user.email })
     response.assertStatus(200)
 
-    const jobs = await emailQueue.getJobs(['waiting', 'active', 'completed'])
-    const job = jobs.find(
-      (candidate) =>
-        candidate.name === PASSWORD_RESET_EMAIL_JOB_NAME &&
-        'email' in candidate.data &&
-        candidate.data.email === user.email
+    const match = await findEncryptedEmailJob(
+      PASSWORD_RESET_EMAIL_JOB_NAME,
+      (payload) => payload.email === user.email
     )
-    assert.isUndefined(job)
+    assert.isNull(match)
   })
 
   test('some o perfil público e a área de doação (404)', async ({ client }) => {

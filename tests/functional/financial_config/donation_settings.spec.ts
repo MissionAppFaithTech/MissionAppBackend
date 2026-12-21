@@ -5,7 +5,7 @@ import FinancialConfig from '#models/financial_config'
 import Missionary from '#models/missionary'
 import User from '#models/user'
 import UserActionAudit from '#models/user_action_audit'
-import { emailQueue } from '#queues/email_queue'
+import { findEncryptedEmailJob } from '#tests/helpers/email_queue_helper'
 import { createActiveMissionary, createActiveSupporter } from '#tests/functional/follower/helpers'
 import { loginAs } from '#tests/functional/media_asset/helpers'
 import type { ApiBody } from '#tests/functional/media_asset/helpers'
@@ -36,14 +36,11 @@ const bankTransfer = {
 }
 
 async function findDonationAlertJob(email: string) {
-  const jobs = await emailQueue.getJobs(['waiting', 'active', 'completed'])
-  return (
-    jobs.find(
-      (job) =>
-        job.name === DONATION_SETTINGS_UPDATED_EMAIL_JOB_NAME &&
-        (job.data as { email?: string }).email === email
-    ) ?? null
+  const match = await findEncryptedEmailJob(
+    DONATION_SETTINGS_UPDATED_EMAIL_JOB_NAME,
+    (payload) => payload.email === email
   )
+  return match ? { data: match.data, remove: () => match.job.remove() } : null
 }
 
 test.group('Área de doação', (group) => {

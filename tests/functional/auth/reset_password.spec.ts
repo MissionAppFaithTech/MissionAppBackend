@@ -1,7 +1,6 @@
 import { createTestUser, randomPassword } from '#tests/functional/auth/helpers'
 import { PASSWORD_RESET_EMAIL_JOB_NAME } from '#constants/password_reset'
-import type { PasswordResetRequestedPayload } from '#types/events/auth/password_reset_requested'
-import { emailQueue } from '#queues/email_queue'
+import { findEncryptedEmailJob } from '#tests/helpers/email_queue_helper'
 import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
 import { test } from '@japa/runner'
@@ -23,14 +22,13 @@ function extractResetToken(resetUrl: string): string {
  * de email.
  */
 async function tokenFromEnqueuedJob(email: string): Promise<string> {
-  const jobs = await emailQueue.getJobs(['waiting', 'active', 'completed'])
-  const job = jobs.find(
-    (candidate) =>
-      candidate.name === PASSWORD_RESET_EMAIL_JOB_NAME && candidate.data.email === email
+  const match = await findEncryptedEmailJob(
+    PASSWORD_RESET_EMAIL_JOB_NAME,
+    (payload) => payload.email === email
   )
-  if (!job) throw new Error('nenhum job de redefinição de senha enfileirado para esse email')
-  await job.remove()
-  return extractResetToken((job.data as PasswordResetRequestedPayload).resetUrl)
+  if (!match) throw new Error('nenhum job de redefinição de senha enfileirado para esse email')
+  await match.job.remove()
+  return extractResetToken(match.data.resetUrl)
 }
 
 const NEW_PASSWORD = randomPassword()

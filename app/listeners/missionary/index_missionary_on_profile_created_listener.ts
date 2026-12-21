@@ -4,6 +4,9 @@ import { searchIndexingQueue } from '#queues/search_indexing_queue'
 
 export default class IndexMissionaryOnProfileCreatedListener {
   async handle(event: MissionaryProfileCreated): Promise<void> {
-    await searchIndexingQueue.add(MISSIONARY_INDEXING_JOB_NAME, { ...event })
+    await searchIndexingQueue.add(MISSIONARY_INDEXING_JOB_NAME, {
+      id: event.id,
+      fullName: event.fullName,
+    })
   }
 }

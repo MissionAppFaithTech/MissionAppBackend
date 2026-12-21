@@ -1,6 +1,6 @@
 import { createTestUser } from '#tests/functional/auth/helpers'
 import { PASSWORD_RESET_EMAIL_JOB_NAME } from '#constants/password_reset'
-import { emailQueue } from '#queues/email_queue'
+import { findEncryptedEmailJob } from '#tests/helpers/email_queue_helper'
 import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
 import { test } from '@japa/runner'
@@ -16,13 +16,11 @@ import { test } from '@japa/runner'
  * todos os tipos de email (ver `app/constants/mail.ts`).
  */
 async function findEnqueuedJob(email: string) {
-  const jobs = await emailQueue.getJobs(['waiting', 'active', 'completed'])
-  return (
-    jobs.find(
-      (candidate) =>
-        candidate.name === PASSWORD_RESET_EMAIL_JOB_NAME && candidate.data.email === email
-    ) ?? null
+  const match = await findEncryptedEmailJob(
+    PASSWORD_RESET_EMAIL_JOB_NAME,
+    (payload) => payload.email === email
   )
+  return match ? { data: match.data, remove: () => match.job.remove() } : null
 }
 
 test.group('Auth - esqueci minha senha', (group) => {
