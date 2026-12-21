@@ -43,6 +43,7 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │   │   ├── media_asset
 │   │   ├── missionary
 │   │   ├── post
+│   │   ├── security
 │   │   └── user
 │   ├── enums
 │   │   ├── authentication_audit
@@ -55,6 +56,7 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │   │   └── user_action_audit
 │   ├── events
 │   │   ├── auth
+│   │   ├── financial_config
 │   │   ├── media_asset
 │   │   ├── missionary
 │   │   └── user
@@ -70,10 +72,12 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │   │   ├── auth
 │   │   ├── catalog
 │   │   ├── counter
+│   │   ├── financial_config
 │   │   ├── media_asset
 │   │   └── user
 │   ├── listeners
 │   │   ├── auth
+│   │   ├── financial_config
 │   │   ├── media_asset
 │   │   ├── missionary
 │   │   └── user
@@ -93,6 +97,8 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │   │   ├── shared
 │   │   │   ├── cache
 │   │   │   ├── counter
+│   │   │   ├── crypto
+│   │   │   │   └── kms
 │   │   │   └── search
 │   │   ├── storage
 │   │   └── user
@@ -101,6 +107,7 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │   │   ├── auth
 │   │   ├── events
 │   │   │   ├── auth
+│   │   │   ├── financial_config
 │   │   │   ├── media_asset
 │   │   │   ├── missionary
 │   │   │   └── user
@@ -169,6 +176,7 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │       └── emails
 │           ├── auth
 │           ├── components
+│           ├── financial_config
 │           └── user
 ├── start
 ├── stubs
@@ -187,6 +195,7 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │   │   ├── missionary
 │   │   ├── post
 │   │   ├── rate_limit
+│   │   ├── security
 │   │   └── user
 │   └── unit
 │       ├── commands
@@ -197,6 +206,7 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │       ├── jobs
 │       │   ├── auth
 │       │   ├── catalog
+│       │   ├── financial_config
 │       │   └── user
 │       ├── listeners
 │       │   └── user
@@ -206,13 +216,14 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │       │   ├── search
 │       │   ├── shared
 │       │   │   ├── cache
-│       │   │   └── counter
+│       │   │   ├── counter
+│       │   │   └── crypto
 │       │   └── storage
 │       ├── utils
 │       └── validators
 └── tmp
 
-181 directories
+192 directories
 ```
 <!-- readme-tree end -->
 
