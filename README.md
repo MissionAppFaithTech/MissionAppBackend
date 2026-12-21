@@ -146,8 +146,6 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │   ├── post
 │   │   └── admin
 │   └── user
-├── client
-│   └── registry
 ├── commands
 ├── config
 ├── database
@@ -166,7 +164,10 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │   ├── architecture
 │   │   ├── decisions
 │   │   └── templates
-│   └── deployment
+│   ├── deployment
+│   └── operations
+├── infra
+│   └── openbao
 ├── patches
 ├── providers
 ├── resources
@@ -197,6 +198,7 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │   │   ├── rate_limit
 │   │   ├── security
 │   │   └── user
+│   ├── helpers
 │   └── unit
 │       ├── commands
 │       ├── config
@@ -223,7 +225,7 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │       └── validators
 └── tmp
 
-192 directories
+194 directories
 ```
 <!-- readme-tree end -->
 
