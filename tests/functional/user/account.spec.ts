@@ -1,7 +1,7 @@
 import { WELCOME_EMAIL_JOB_NAME } from '#constants/welcome_email'
 import { MISSIONARY_INDEXING_JOB_NAME } from '#constants/missionary_search'
-import { emailQueue } from '#queues/email_queue'
 import { searchIndexingQueue } from '#queues/search_indexing_queue'
+import { findEncryptedEmailJob } from '#tests/helpers/email_queue_helper'
 import User from '#models/user'
 import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
@@ -21,22 +21,21 @@ import { v7 as uuidv7 } from 'uuid'
  * todos os tipos de email.
  */
 async function findEnqueuedJob(email: string) {
-  const jobs = await emailQueue.getJobs(['waiting', 'active', 'completed'])
-  return (
-    jobs.find(
-      (candidate) => candidate.name === WELCOME_EMAIL_JOB_NAME && candidate.data.email === email
-    ) ?? null
+  const match = await findEncryptedEmailJob(
+    WELCOME_EMAIL_JOB_NAME,
+    (payload) => payload.email === email
   )
+  return match ? { data: match.data, remove: () => match.job.remove() } : null
 }
 
-async function findEnqueuedIndexingJob(email: string) {
+async function findEnqueuedIndexingJob(userId: string) {
   const jobs = await searchIndexingQueue.getJobs(['waiting', 'active', 'completed'])
   return (
     jobs.find(
       (candidate) =>
         candidate.name === MISSIONARY_INDEXING_JOB_NAME &&
-        'email' in candidate.data &&
-        candidate.data.email === email
+        'id' in candidate.data &&
+        candidate.data.id === userId
     ) ?? null
   )
 }
@@ -75,7 +74,8 @@ test.group('Conta - criação', (group) => {
     // `role`) — não existe hoje um fluxo que crie MISSIONARY na criação.
     // Cobertura da indexação em si (quando o role É missionário):
     // `tests/unit/listeners/user/index_missionary_listener.spec.ts`.
-    const indexingJob = await findEnqueuedIndexingJob(email)
+    const createdUser = (response.body() as { data: { user: { id: string } } }).data.user
+    const indexingJob = await findEnqueuedIndexingJob(createdUser.id)
     assert.isNull(indexingJob)
   })
 

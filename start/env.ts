@@ -22,32 +22,56 @@ export default await Env.create(new URL('../', import.meta.url), {
   APP_KEY: Env.schema.secret(),
 
   // NOTE: chave própria dos dados bancários, separada do APP_KEY para que trocar
-  // ou vazar um não comprometa o outro. Durante uma rotação, a chave anterior vai
-  // em _PREVIOUS_KEYS (separadas por vírgula), usada só para descriptografar.
-  FINANCIAL_DATA_ENCRYPTION_KEY: Env.schema.secret(),
+  // ou vazar um não comprometa o outro. Obrigatória com KMS_DRIVER=local; opcional
+  // com KMS externo (vault_transit / aws_kms) após migração de ciphertexts legados.
+  FINANCIAL_DATA_ENCRYPTION_KEY: Env.schema.secret.optional(),
   FINANCIAL_DATA_ENCRYPTION_PREVIOUS_KEYS: Env.schema.secret.optional(),
 
   // NOTE: chaves dedicadas para PII confidencial (email, telefone privado,
-  // documento de identidade, CEP/bairro) e blind index HMAC-SHA256 (ADR-0045).
-  PII_ENCRYPTION_KEY: Env.schema.secret(),
+  // documento de identidade, CEP/bairro) e blind index HMAC-SHA256 (ADR-0046).
+  // PII_ENCRYPTION_KEY é obrigatória com KMS_DRIVER=local; opcional com KMS externo.
+  PII_ENCRYPTION_KEY: Env.schema.secret.optional(),
   PII_ENCRYPTION_PREVIOUS_KEYS: Env.schema.secret.optional(),
   PII_BLIND_INDEX_KEY: Env.schema.secret(),
+  PII_BLIND_INDEX_PREVIOUS_KEYS: Env.schema.secret.optional(),
 
   // NOTE: chave privada RSA-2048+ PKCS#8 em base64 para envelope ponta-a-ponta
-  // (Browser → Backend, anti-MITM e BFF não confiável — ADR-0045). Obrigatória
+  // (Browser → Backend, anti-MITM e BFF não confiável — ADR-0046). Obrigatória
   // em produção; em dev/test gera par efêmero quando ausente.
   SECURITY_ENVELOPE_PRIVATE_KEY: Env.schema.secret.optional(),
   SECURITY_ENVELOPE_PREVIOUS_PRIVATE_KEYS: Env.schema.secret.optional(),
 
-  // NOTE: KMS para envelope encryption (ADR-0043 / ADR-0045). `local` usa as
-  // chaves de ambiente como KEKs; `aws_kms` delega GenerateDataKey/Decrypt ao AWS KMS.
-  KMS_DRIVER: Env.schema.enum.optional(['local', 'aws_kms'] as const),
+  // NOTE: KMS para envelope encryption (ADR-0043 / ADR-0046).
+  // `local`: KEKs derivadas de env vars; `vault_transit`: OpenBao / HashiCorp Vault
+  // Transit (self-hosted VPS/VKS); `aws_kms`: AWS KMS via SigV4.
+  KMS_DRIVER: Env.schema.enum.optional(['local', 'aws_kms', 'vault_transit'] as const),
+  KMS_DEK_CACHE_TTL_MS: Env.schema.number.optional(),
+  KMS_DEK_CACHE_MAX_USES: Env.schema.number.optional(),
+
+  // AWS KMS (KMS_DRIVER=aws_kms)
   AWS_KMS_REGION: Env.schema.string.optional(),
   AWS_KMS_ENDPOINT: Env.schema.string.optional({ format: 'url', tld: false }),
   AWS_KMS_FINANCIAL_KEY_ID: Env.schema.string.optional(),
   AWS_KMS_PII_KEY_ID: Env.schema.string.optional(),
+  AWS_KMS_FINANCIAL_PREVIOUS_KEY_IDS: Env.schema.string.optional(),
+  AWS_KMS_PII_PREVIOUS_KEY_IDS: Env.schema.string.optional(),
   AWS_KMS_ACCESS_KEY_ID: Env.schema.string.optional(),
   AWS_KMS_SECRET_ACCESS_KEY: Env.schema.secret.optional(),
+  AWS_KMS_SESSION_TOKEN: Env.schema.secret.optional(),
+
+  // OpenBao / HashiCorp Vault Transit (KMS_DRIVER=vault_transit)
+  VAULT_ADDR: Env.schema.string.optional({ format: 'url', tld: false }),
+  VAULT_TOKEN: Env.schema.secret.optional(),
+  VAULT_ROLE_ID: Env.schema.string.optional(),
+  VAULT_SECRET_ID: Env.schema.secret.optional(),
+  VAULT_K8S_ROLE: Env.schema.string.optional(),
+  VAULT_K8S_JWT_PATH: Env.schema.string.optional(),
+  VAULT_AUTH_MOUNT: Env.schema.string.optional(),
+  VAULT_TRANSIT_MOUNT: Env.schema.string.optional(),
+  VAULT_TRANSIT_FINANCIAL_KEY: Env.schema.string.optional(),
+  VAULT_TRANSIT_PII_KEY: Env.schema.string.optional(),
+  VAULT_NAMESPACE: Env.schema.string.optional(),
+  VAULT_ALLOW_INSECURE_HTTP: Env.schema.boolean.optional(),
   APP_URL: Env.schema.string({ format: 'url', tld: false }),
 
   // Session

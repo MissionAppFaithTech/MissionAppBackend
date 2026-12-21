@@ -5,6 +5,7 @@ import router from '@adonisjs/core/services/router'
 import { test } from '@japa/runner'
 import { CompactEncrypt, importJWK } from 'jose'
 import type { JWK } from 'jose'
+import { randomUUID } from 'node:crypto'
 
 type TokensBody = { data: { accessToken: string; refreshToken: string } }
 type EnvelopeKeyBody = { data: { envelopeKey: { kid: string; jwk: JWK } } }
@@ -44,13 +45,19 @@ test.group('Auth - refresh concorrente', (group) => {
       new TextEncoder().encode(
         JSON.stringify({
           purpose: 'auth.login',
+          jti: randomUUID(),
           iat: now,
           exp: now + 300,
           data: { login: user.email, password },
         })
       )
     )
-      .setProtectedHeader({ alg: 'RSA-OAEP-256', enc: 'A256GCM', kid })
+      .setProtectedHeader({
+        alg: 'RSA-OAEP-256',
+        enc: 'A256GCM',
+        kid,
+        typ: 'missionapp-pii+jwe',
+      })
       .encrypt(publicKey)
 
     const login = await client
