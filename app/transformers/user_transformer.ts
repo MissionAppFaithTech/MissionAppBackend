@@ -33,7 +33,7 @@ export default class UserTransformer extends BaseTransformer<User> {
       ]),
       followersCount: this.counters?.followersCount ?? this.resource.followersCount ?? 0,
       followingCount: this.counters?.followingCount ?? this.resource.followingCount ?? 0,
-      birthDate: this.resource.birthDate?.toISODate() ?? null,
+      birthDate: this.resource.birthDate ?? null,
       // NOTE: null também enquanto a foto está em processamento ou sem preload de
       // `profilePicture`
       profilePictureUrl: picture ? mediaAssetUrl(picture) : null,

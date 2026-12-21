@@ -53,6 +53,7 @@ const TABLES: readonly TableSpec[] = [
       { dbColumn: 'email', field: 'email' },
       { dbColumn: 'pending_email', field: 'pendingEmail' },
       { dbColumn: 'phone_number', field: 'phoneNumber' },
+      { dbColumn: 'birth_date', field: 'birthDate' },
     ],
   },
   {

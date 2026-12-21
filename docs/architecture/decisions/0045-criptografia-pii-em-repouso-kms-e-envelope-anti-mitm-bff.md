@@ -12,9 +12,10 @@
 
 Além dos dados bancários de doação (ADR-0043, cuja prioridade de segurança é **integridade**), o MissionApp armazena dados pessoais realmente confidenciais — especialmente sensíveis para missionários atuando em países com perseguição religiosa:
 
-- `users.email`, `users.pending_email` e `users.phone_number` (contato privado da conta);
+- `users.email`, `users.pending_email`, `users.phone_number` e `users.birth_date` (contato privado e dados civis da conta);
 - `missionaries.identity_document` (CPF ou passaporte, nunca público);
-- `missionary_work_addresses.zip` e `district` (localização exata de atuação, nunca pública).
+- `missionary_work_addresses.zip` e `district` (localização exata de atuação, nunca pública);
+- `missionary_donation_settings` (chave PIX e dados bancários do titular, nunca trafegados em claro pelo BFF).
 
 Dois riscos precisavam ser mitigados:
 
@@ -32,9 +33,10 @@ Dois riscos precisavam ser mitigados:
 2. **Índices Cegos (Blind Indexes HMAC-SHA256 — `BlindIndex`):**
    - `users.email_hash` (`UNIQUE`) e `missionaries.identity_document_hash` (`UNIQUE` parcial com `identity_type`) usam `PII_BLIND_INDEX_KEY` dedicada e separada de `PII_ENCRYPTION_KEY` (rotacionar a chave de criptografia não invalida buscas de login ou unicidade).
 
-3. **Envelope Ponta-a-Ponta Anti-MITM e Anti-Leitura no BFF (`SecurityEnvelopeService` — JWE `RSA-OAEP-256` + `A256GCM`):**
-   - **Escrita (Browser → BFF opaco → Backend):** `GET /api/v1/security/envelope-key` publica `{ kid, alg, enc, jwk, spkiSha256 }`. O browser valida o fingerprint `spkiSha256` contra pins configurados (`NEXT_PUBLIC_SECURITY_ENVELOPE_KEY_PINS`, bloqueando substituição de chave por MITM/BFF) e sela os campos confidenciais em JWE compacto com `purpose`, `iat` e `exp` (anti-replay). O BFF repassa apenas `encryptedEnvelope` opaco; `UnsealPiiEnvelopeMiddleware` abre o envelope antes da validação do VineJS.
-   - **Leitura (Backend → BFF opaco → Browser):** o browser gera um par RSA-OAEP-256 efêmero em memória (`extractable: false`) e envia a chave pública no header `x-client-encryption-key` (`Cache-Control: no-store, private`). `GET /api/v1/account/profile` redige os campos confidenciais do JSON e devolve `encryptedPii` selado exclusivamente para a chave efêmera do browser.
+3. **Envelope Ponta-a-Ponta Anti-MITM e Zero-Trust BFF Total (`SecurityEnvelopeService` + `ConfidentialResponseSealer` — JWE `RSA-OAEP-256` + `A256GCM`):**
+   - **Escrita (Browser → BFF opaco → Backend, fail-closed para `x-client-type: web`):** `GET /api/v1/security/envelope-key` publica `{ kid, alg, enc, jwk, spkiSha256 }`. O browser valida o fingerprint `spkiSha256` contra pins configurados (`NEXT_PUBLIC_SECURITY_ENVELOPE_KEY_PINS`, bloqueando substituição de chave por MITM/BFF) e sela todos os campos confidenciais em JWE compacto com `purpose`, `iat` e `exp` (anti-replay). O BFF repassa apenas `encryptedEnvelope` opaco (rejeitando campos sensíveis em claro via `z.strictObject`). `UnsealPiiEnvelopeMiddleware` faz deep-merge seguro contra prototype pollution antes do VineJS e rejeita com `422 E_INVALID_ENCRYPTED_ENVELOPE` qualquer campo confidencial fora do envelope vindo de `x-client-type: web` em todas as 12 rotas sensíveis (`POST /accounts`, `POST /accounts/missionaries`, `POST /auth/login`, `POST /auth/forgot-password`, `PATCH /auth/reset-password`, `PATCH /account/email`, `PATCH /account/password`, `DELETE /account`, `PATCH /missionaries/about`, `PATCH /missionaries/identity`, `PATCH /missionaries/work-address`, `PATCH /missionaries/donation-settings`). Clientes diretos (mobile/CLI via TLS sem `x-client-type: web`) continuam compatíveis.
+   - **Leitura e Respostas (Backend → BFF opaco → Browser):** `ConfidentialResponseSealer` redige campos confidenciais (`user.{email,phoneNumber,birthDate}`, `missionary.identityDocument`, `workAddress.{zip,district}`, `donationSettings.{pix.key,bankTransfer.{agency,accountNumber,holderName,holderDocument}}`) em **todas** as respostas para `x-client-type: web` (incluindo SSR, signup, login e mutações). Para exibir PII/segredos financeiros ao próprio dono, o browser gera um par RSA-OAEP-256 efêmero em memória (`extractable: false`) e envia a chave pública em `x-client-encryption-key` (`Cache-Control: no-store, private`); o backend sela apenas para essa chave efêmera (`encryptedPii`).
+   - **Armazenamento e Logs:** o frontend remove `email`, `phone`, `document`, `birthDate`, `password` e `confirmPassword` de `sessionStorage` (`partialize` nos stores de cadastro), e o Pino redige paths sensíveis em múltiplos níveis de aninhamento (`config/logger.ts`).
 
 ## Consequências (Trade-offs)
 

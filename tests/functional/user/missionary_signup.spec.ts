@@ -73,7 +73,7 @@ test.group('Conta - cadastro de missionário', (group) => {
     assert.isNull(body.workAddress)
 
     const user = await User.findByEmailOrFail(payload.email)
-    assert.equal(user.birthDate?.toISODate(), '1990-05-17')
+    assert.equal(user.birthDate, '1990-05-17')
     const missionary = await Missionary.findByOrFail('userId', user.id)
     assert.equal(missionary.missionaryAgencyId, agency.id)
 

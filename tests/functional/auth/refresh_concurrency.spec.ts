@@ -3,8 +3,11 @@ import RefreshToken from '#models/refresh_token'
 import User from '#models/user'
 import router from '@adonisjs/core/services/router'
 import { test } from '@japa/runner'
+import { CompactEncrypt, importJWK } from 'jose'
+import type { JWK } from 'jose'
 
 type TokensBody = { data: { accessToken: string; refreshToken: string } }
+type EnvelopeKeyBody = { data: { envelopeKey: { kid: string; jwk: JWK } } }
 
 const PARALLEL_REFRESHES = 5
 
@@ -32,10 +35,29 @@ test.group('Auth - refresh concorrente', (group) => {
     const { user, password } = await createTestUser()
     createdUserIds.push(user.id)
 
+    const keyRes = await client.get(router.builder().make('v1.security.envelope_key.show')!)
+    keyRes.assertStatus(200)
+    const { kid, jwk } = (keyRes.body() as EnvelopeKeyBody).data.envelopeKey
+    const publicKey = await importJWK(jwk, 'RSA-OAEP-256')
+    const now = Math.floor(Date.now() / 1000)
+    const encryptedEnvelope = await new CompactEncrypt(
+      new TextEncoder().encode(
+        JSON.stringify({
+          purpose: 'auth.login',
+          iat: now,
+          exp: now + 300,
+          data: { login: user.email, password },
+        })
+      )
+    )
+      .setProtectedHeader({ alg: 'RSA-OAEP-256', enc: 'A256GCM', kid })
+      .encrypt(publicKey)
+
     const login = await client
       .post(router.builder().make('v1.auth.access_tokens.store')!)
       .header('x-client-type', 'web')
-      .json({ login: user.email, password })
+      .json({ encryptedEnvelope } as unknown as { login: string; password: string })
+    login.assertStatus(200)
     const rt1 = (login.body() as TokensBody).data.refreshToken
 
     const responses = await Promise.all(

@@ -99,7 +99,7 @@ export class MissionarySignupService {
           gender: payload.gender,
           email: payload.email,
           passwordHash: payload.password,
-          birthDate: payload.birthDate,
+          birthDate: payload.birthDate.toISODate(),
           role: UserRole.MISSIONARY,
         },
         { client: trx }

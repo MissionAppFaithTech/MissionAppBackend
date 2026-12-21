@@ -1,6 +1,7 @@
 import User from '#models/user'
 import { AuthRevocationService } from '#services/auth/auth_revocation_service'
 import { RefreshTokenService } from '#services/auth/refresh_token_service'
+import { sanitizeConfidentialResponse } from '#services/shared/crypto/confidential_response_sealer'
 import { TokenIssuanceService } from '#services/auth/token_issuance_service'
 import UserTransformer from '#transformers/user_transformer'
 import { toDeviceMetadata } from '#utils/client_metadata'
@@ -9,7 +10,8 @@ import { refreshValidator } from '#validators/user/refresh'
 import type { HttpContext } from '@adonisjs/core/http'
 
 export default class AccessTokensController {
-  async store({ request, serialize, auth }: HttpContext) {
+  async store(ctx: HttpContext) {
+    const { request, serialize, auth } = ctx
     const validated = await request.validateUsing(loginValidator)
     // NOTE: headers inválidos respondem 422 antes de conferir a senha, que conta a
     // tentativa (bloqueio da conta) e grava auditoria.
@@ -27,10 +29,12 @@ export default class AccessTokensController {
 
     await user.load('profilePicture')
 
-    return serialize({
+    const serialized = await serialize({
       ...tokens,
       user: UserTransformer.transform(user),
     })
+
+    return sanitizeConfidentialResponse(ctx, serialized)
   }
 
   async destroy({ request, auth }: HttpContext) {

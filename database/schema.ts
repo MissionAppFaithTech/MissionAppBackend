@@ -433,8 +433,8 @@ export class UserSchema extends BaseModel {
   declare activedAt: DateTime | null
   @column()
   declare biography: string | null
-  @column.date()
-  declare birthDate: DateTime | null
+  @column()
+  declare birthDate: string | null
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
   @column.dateTime()

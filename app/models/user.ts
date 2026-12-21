@@ -26,7 +26,7 @@ import UserActionAudit from './user_action_audit.ts'
 
 const WithEncryptedUserPii = withEncryptedPii({
   entity: 'user',
-  fields: ['email', 'pendingEmail', 'phoneNumber'] as const,
+  fields: ['email', 'pendingEmail', 'phoneNumber', 'birthDate'] as const,
   computeBlindIndexes: (instance) => {
     const email = instance.email
     if (typeof email === 'string' && !/^(kms:v1:|k:[0-9a-f]{8}:)/.test(email)) {
