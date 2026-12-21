@@ -1,5 +1,6 @@
 import InvalidEncryptedEnvelopeException from '#exceptions/shared/invalid_encrypted_envelope_exception'
 import { getSecurityEnvelopeService } from '#services/shared/crypto/security_envelope_service'
+import { isAuthenticatedBffRequest } from '#utils/client_ip'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { JWK } from 'jose'
 
@@ -78,7 +79,10 @@ function redactDonationSettings(settings: unknown): unknown {
 }
 
 export function isWebBffRequest(ctx: HttpContext): boolean {
-  return ctx.request.header('x-client-type')?.toLowerCase() === 'web'
+  return (
+    ctx.request.header('x-client-type')?.toLowerCase() === 'web' ||
+    isAuthenticatedBffRequest(ctx.request)
+  )
 }
 
 /**

@@ -1,6 +1,6 @@
 import { EMAIL_CHANGED_EMAIL_JOB_NAME } from '#constants/security_notification'
 import User from '#models/user'
-import { emailQueue } from '#queues/email_queue'
+import { findEncryptedEmailJob } from '#tests/helpers/email_queue_helper'
 import { ChangeEmailService } from '#services/user/change_email_service'
 import { createTestUser, randomPassword } from '#tests/functional/auth/helpers'
 import router from '@adonisjs/core/services/router'
@@ -16,13 +16,10 @@ type UserBody = { data: { user: { email: string } } }
  * `tests/unit/jobs/user/send_email_changed_email_job.spec.ts`.
  */
 async function findEmailChangedJob(previousEmail: string) {
-  const jobs = await emailQueue.getJobs(['waiting', 'active', 'completed'])
-  const job = jobs.find(
-    (candidate) =>
-      candidate.name === EMAIL_CHANGED_EMAIL_JOB_NAME && candidate.data.email === previousEmail
+  return findEncryptedEmailJob(
+    EMAIL_CHANGED_EMAIL_JOB_NAME,
+    (payload) => payload.email === previousEmail
   )
-  if (!job || !('maskedNewEmail' in job.data)) return null
-  return { job, data: job.data }
 }
 
 test.group('User - account email update', (group) => {

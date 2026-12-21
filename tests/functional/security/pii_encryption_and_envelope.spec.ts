@@ -1,9 +1,15 @@
+import { PASSWORD_RESET_EMAIL_JOB_NAME } from '#constants/password_reset'
 import MissionaryAgency from '#models/missionary_agency'
+import User from '#models/user'
+import { emailQueue } from '#queues/email_queue'
 import { BlindIndex } from '#services/shared/crypto/blind_index'
+import { isSealedQueuePayload } from '#services/shared/crypto/queue_payload_cipher'
 import { ReencryptSensitiveDataService } from '#services/shared/crypto/reencrypt_sensitive_data_service'
+import env from '#start/env'
 import { createActiveMissionary } from '#tests/functional/follower/helpers'
 import { loginAs } from '#tests/functional/media_asset/helpers'
 import { uniqueClientIp } from '#tests/functional/missionary/helpers'
+import { BFF_SECRET_HEADER } from '#utils/client_ip'
 import encryption from '@adonisjs/core/services/encryption'
 import router from '@adonisjs/core/services/router'
 import testUtils from '@adonisjs/core/services/test_utils'
@@ -11,7 +17,7 @@ import db from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import { CompactEncrypt, compactDecrypt, exportJWK, generateKeyPair, importJWK } from 'jose'
 import type { JWK } from 'jose'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
 type EnvelopeKeyBody = {
   data: {
@@ -33,14 +39,21 @@ async function sealForBackend(
   const key = await importJWK(pub.jwk, 'RSA-OAEP-256')
   const now = Math.floor(Date.now() / 1000)
   return new CompactEncrypt(
-    new TextEncoder().encode(JSON.stringify({ purpose, iat: now, exp: now + 300, data }))
+    new TextEncoder().encode(
+      JSON.stringify({ purpose, jti: randomUUID(), iat: now, exp: now + 300, data })
+    )
   )
-    .setProtectedHeader({ alg: 'RSA-OAEP-256', enc: 'A256GCM', kid: pub.kid })
+    .setProtectedHeader({
+      alg: 'RSA-OAEP-256',
+      enc: 'A256GCM',
+      kid: pub.kid,
+      typ: 'missionapp-pii+jwe',
+    })
     .encrypt(key)
 }
 
 test.group(
-  'Security - criptografia PII em repouso, blind indexes e envelope anti-MITM/BFF',
+  'Security - criptografia PII em repouso, blind indexes, anti-replay, anti-downgrade e KMS',
   (group) => {
     group.each.setup(async () => {
       const rollback = await testUtils.db().wrapInGlobalTransaction()
@@ -54,7 +67,6 @@ test.group(
       const { user, missionary, password } = await createActiveMissionary()
       const token = await loginAs(client, user, password)
 
-      // Atualiza identidade e endereço de atuação
       const idRes = await client
         .patch(router.builder().make('v1.missionary.identity.update')!)
         .bearerToken(token)
@@ -73,7 +85,6 @@ test.group(
         })
       addrRes.assertStatus(200)
 
-      // Inspeciona linhas brutas no PostgreSQL: zero texto plano
       const rawUser = await db.from('users').where('id', user.id).firstOrFail()
       assert.match(rawUser.email, /^kms:v1:[0-9a-f]{8}:/)
       assert.notInclude(rawUser.email, user.email)
@@ -97,18 +108,61 @@ test.group(
       assert.notInclude(rawAddress.zip, '01310-100')
       assert.match(rawAddress.district, /^kms:v1:[0-9a-f]{8}:/)
       assert.notInclude(rawAddress.district, 'Bela Vista')
-      // Cidade, estado e país permanecem em claro (públicos)
       assert.equal(rawAddress.city, 'São Paulo')
     })
 
-    test('envelope ponta-a-ponta (Browser → BFF opaco → Backend) funciona na escrita e na leitura efêmera', async ({
+    test('ataque de prefix-spoofing (kms:v1:...) é cifrado normalmente sem DoS e falha de save() preserva texto plano em memória', async ({
+      client,
+      assert,
+    }) => {
+      const { user, missionary, password } = await createActiveMissionary()
+      const token = await loginAs(client, user, password)
+      const spoofedDistrict = 'kms:v1:deadbeef:fake-payload'
+
+      const addrRes = await client
+        .patch(router.builder().make('v1.missionary.work_address.update')!)
+        .bearerToken(token)
+        .json({
+          zip: '01310-100',
+          district: spoofedDistrict,
+          city: 'São Paulo',
+          state: 'SP',
+          country: 'Brasil',
+        })
+      addrRes.assertStatus(200)
+
+      // Banco armazena o texto spoofado cifrado (não literal)
+      const rawAddress = await db
+        .from('missionary_work_addresses')
+        .where('missionary_id', missionary.id)
+        .firstOrFail()
+      assert.notEqual(rawAddress.district, spoofedDistrict)
+      assert.match(rawAddress.district, /^kms:v1:[0-9a-f]{8}:/)
+
+      // Leitura subsequente não sofre DoS e devolve o texto exato
+      const profileRes = await client
+        .get(router.builder().make('v1.profile.show')!)
+        .bearerToken(token)
+      profileRes.assertStatus(200)
+      const profileBody = profileRes.body() as { data: { workAddress: { district: string } } }
+      assert.equal(profileBody.data.workAddress.district, spoofedDistrict)
+
+      // Falha em save() (ex.: violação UNIQUE em email_hash) restaura texto plano na instância
+      const { user: other } = await createActiveMissionary()
+      const reloaded = await User.findOrFail(user.id)
+      reloaded.email = other.email
+      await assert.rejects(() => reloaded.save())
+      assert.equal(reloaded.email, other.email)
+      assert.notMatch(reloaded.email, /^kms:v1:/)
+    })
+
+    test('envelope ponta-a-ponta (Browser → BFF opaco → Backend): escrita, anti-replay jti no Dragonfly e leitura efêmera', async ({
       client,
       assert,
     }) => {
       const { user, password } = await createActiveMissionary()
       const token = await loginAs(client, user, password)
 
-      // 1. Obtém chave pública do backend e verifica fingerprint SPKI (anti-MITM)
       const keyRes = await client.get(router.builder().make('v1.security.envelope_key.show')!)
       keyRes.assertStatus(200)
       const envelopeKey = (keyRes.body() as EnvelopeKeyBody).data.envelopeKey
@@ -125,7 +179,7 @@ test.group(
         envelopeKey.spkiSha256
       )
 
-      // 2. Escrita de identidade via envelope JWE opaco (BFF nunca vê o CPF)
+      // 1. Escrita de identidade via envelope JWE opaco (1ª tentativa -> 200)
       const identityEnvelope = await sealForBackend(envelopeKey, 'missionary.identity.update', {
         identityType: 'CPF',
         identityDocument: '11144477735',
@@ -135,6 +189,14 @@ test.group(
         .bearerToken(token)
         .json({ encryptedEnvelope: identityEnvelope })
       identityUpdate.assertStatus(200)
+
+      // 2. Replay HTTP do mesmo envelope JWE -> 422 E_INVALID_ENCRYPTED_ENVELOPE (Dragonfly jti)
+      const replayedUpdate = await client
+        .patch(router.builder().make('v1.missionary.identity.update')!)
+        .bearerToken(token)
+        .json({ encryptedEnvelope: identityEnvelope })
+      replayedUpdate.assertStatus(422)
+      replayedUpdate.assertBodyContains({ code: 'E_INVALID_ENCRYPTED_ENVELOPE' })
 
       // 3. Escrita de endereço de atuação com zip/district selados no envelope
       const addrEnvelope = await sealForBackend(envelopeKey, 'missionary.work_address.update', {
@@ -160,7 +222,7 @@ test.group(
       wrongPurpose.assertStatus(422)
       wrongPurpose.assertBodyContains({ code: 'E_INVALID_ENCRYPTED_ENVELOPE' })
 
-      // 5. Leitura de /account/profile com chave efêmera do browser: BFF só vê encryptedPii
+      // 5. Leitura de /account/profile com chave efêmera do browser
       const ephemeral = await generateKeyPair('RSA-OAEP-256')
       const clientPublicJwk = await exportJWK(ephemeral.publicKey)
       const encodedClientKey = Buffer.from(JSON.stringify(clientPublicJwk), 'utf8').toString(
@@ -182,7 +244,6 @@ test.group(
           encryptedPii: string
         }
       }
-      // Campos confidenciais ocultos para o BFF
       assert.isNull(body.data.user.email)
       assert.isNull(body.data.user.phoneNumber)
       assert.isNull(body.data.missionary.identityDocument)
@@ -191,10 +252,10 @@ test.group(
       assert.equal(body.data.workAddress.city, 'Rio de Janeiro')
       assert.isString(body.data.encryptedPii)
 
-      // Browser abre o JWE em memória com sua chave privada efêmera
       const { plaintext } = await compactDecrypt(body.data.encryptedPii, ephemeral.privateKey)
       const decrypted = JSON.parse(new TextDecoder().decode(plaintext)) as {
         purpose: string
+        jti: string
         data: {
           email: string
           phoneNumber: string
@@ -204,6 +265,7 @@ test.group(
         }
       }
       assert.equal(decrypted.purpose, 'account.profile.read')
+      assert.isString(decrypted.jti)
       assert.equal(decrypted.data.email, user.email)
       assert.equal(decrypted.data.phoneNumber, user.phoneNumber)
       assert.equal(decrypted.data.identityDocument, '11144477735')
@@ -211,10 +273,50 @@ test.group(
       assert.equal(decrypted.data.district, 'Centro')
     })
 
-    test('ReencryptSensitiveDataService migra ciphertexts legados ADR-0043 para KMS envelope de forma idempotente', async ({
+    test('proteção anti-downgrade: BFF autenticado com BFF_SHARED_SECRET não pode omitir x-client-type: web para obter texto plano', async ({
+      client,
+      assert,
+      cleanup,
+    }) => {
+      const previousSecret = env.get('BFF_SHARED_SECRET')
+      const bffSecret = randomBytes(32).toString('hex')
+      env.set('BFF_SHARED_SECRET', bffSecret)
+      cleanup(() => {
+        env.set('BFF_SHARED_SECRET', previousSecret ?? '')
+      })
+
+      const { user, password } = await createActiveMissionary()
+      const token = await loginAs(client, user, password)
+
+      // 1. Escrita em plaintext SEM `x-client-type: web`, mas COM `x-missionapp-bff-secret` -> 422 fail-closed
+      const loginDowngrade = await client
+        .post(router.builder().make('v1.auth.access_tokens.store')!)
+        .header(BFF_SECRET_HEADER, bffSecret)
+        .json({ login: user.email, password })
+      loginDowngrade.assertStatus(422)
+      loginDowngrade.assertBodyContains({ code: 'E_INVALID_ENCRYPTED_ENVELOPE' })
+
+      // 2. Leitura SEM `x-client-type: web`, mas COM `x-missionapp-bff-secret` -> PII continua redigida!
+      const readDowngrade = await client
+        .get(router.builder().make('v1.profile.show')!)
+        .header(BFF_SECRET_HEADER, bffSecret)
+        .bearerToken(token)
+      readDowngrade.assertStatus(200)
+      assert.include(readDowngrade.header('cache-control') ?? '', 'no-store')
+      const body = readDowngrade.body() as {
+        data: {
+          user: { email: string | null; phoneNumber: string | null; birthDate: string | null }
+        }
+      }
+      assert.isNull(body.data.user.email)
+      assert.isNull(body.data.user.phoneNumber)
+      assert.isNull(body.data.user.birthDate)
+    })
+
+    test('ReencryptSensitiveDataService migra ciphertexts legados e recalcula blind indexes de forma segura e idempotente', async ({
       assert,
     }) => {
-      const { missionary } = await createActiveMissionary()
+      const { user, missionary } = await createActiveMissionary()
       const legacyPix = encryption
         .use('financial')
         .encrypt('legado@missao.org', { purpose: `financial_config:${missionary.id}:pixKey` })
@@ -228,24 +330,82 @@ test.group(
         updated_at: new Date(),
       })
 
+      // Simula email_hash desatualizado de uma rotação de PII_BLIND_INDEX_KEY
+      const staleHash = '0'.repeat(64)
+      await db.from('users').where('id', user.id).update({ email_hash: staleHash })
+
       const dry = await new ReencryptSensitiveDataService().execute({
-        domain: 'financial',
+        domain: 'all',
         dryRun: true,
+        rehashBlindIndexes: true,
       })
       assert.isAtLeast(dry.financialConfigs, 1)
+      assert.isAtLeast(dry.blindIndexesRehashed, 1)
 
-      const migrated = await new ReencryptSensitiveDataService().execute({ domain: 'financial' })
+      const migrated = await new ReencryptSensitiveDataService().execute({
+        domain: 'all',
+        rehashBlindIndexes: true,
+      })
       assert.isAtLeast(migrated.financialConfigs, 1)
+      assert.isAtLeast(migrated.blindIndexesRehashed, 1)
 
-      const raw = await db
+      const rawFin = await db
         .from('financial_configs')
         .where('missionary_id', missionary.id)
         .firstOrFail()
-      assert.match(raw.pix_key, /^kms:v1:[0-9a-f]{8}:/)
+      assert.match(rawFin.pix_key, /^kms:v1:[0-9a-f]{8}:/)
 
-      // Segunda execução é idempotente (zero registros re-criptografados)
-      const secondRun = await new ReencryptSensitiveDataService().execute({ domain: 'financial' })
+      const rawUser = await db.from('users').where('id', user.id).firstOrFail()
+      assert.equal(rawUser.email_hash, new BlindIndex().email(user.email))
+
+      // Segunda execução é idempotente
+      const secondRun = await new ReencryptSensitiveDataService().execute({
+        domain: 'all',
+        rehashBlindIndexes: true,
+      })
       assert.equal(secondRun.financialConfigs, 0)
+      assert.equal(secondRun.blindIndexesRehashed, 0)
+    })
+
+    test('fila BullMQ de email nunca armazena email ou token de reset em claro no DragonflyDB', async ({
+      client,
+      assert,
+    }) => {
+      const { user } = await createActiveMissionary()
+
+      const res = await client
+        .post(router.builder().make('v1.auth.forgot_password.store')!)
+        .json({ login: user.email })
+      res.assertStatus(200)
+
+      const jobs = await emailQueue.getJobs(['waiting', 'active', 'completed'])
+      const resetJobs = jobs.filter((job) => job.name === PASSWORD_RESET_EMAIL_JOB_NAME)
+      assert.isAtLeast(resetJobs.length, 1)
+
+      for (const job of resetJobs) {
+        assert.isTrue(isSealedQueuePayload(job.data))
+        const rawJson = JSON.stringify(job.data)
+        assert.notInclude(rawJson, user.email)
+        assert.notInclude(rawJson, 'resetUrl')
+        assert.notInclude(rawJson, 'token=')
+        await job.remove()
+      }
+    })
+
+    test('probes /health/live e /health/ready confirmam Postgres, Dragonfly e KMS ativos', async ({
+      client,
+      assert,
+    }) => {
+      const live = await client.get(router.builder().make('health.live')!)
+      live.assertStatus(200)
+      assert.deepEqual(live.body(), { status: 'ok' })
+
+      const ready = await client.get(router.builder().make('health.ready')!)
+      ready.assertStatus(200)
+      assert.deepEqual(ready.body(), {
+        status: 'ok',
+        checks: { database: 'up', redis: 'up', kms: 'up' },
+      })
     })
 
     test('fail-closed para x-client-type: web rejeita campos sigilosos fora de encryptedEnvelope', async ({
@@ -255,7 +415,6 @@ test.group(
       const { user, password } = await createActiveMissionary()
       const token = await loginAs(client, user, password)
 
-      // Cadastro em plaintext vindo do BFF web -> 422
       const signupRes = await client
         .post(router.builder().make('v1.account.store')!)
         .header('x-client-type', 'web')
@@ -274,7 +433,6 @@ test.group(
         'E_INVALID_ENCRYPTED_ENVELOPE'
       )
 
-      // Login em plaintext vindo do BFF web -> 422
       const loginRes = await client
         .post(router.builder().make('v1.auth.access_tokens.store')!)
         .header('x-client-type', 'web')
@@ -285,7 +443,6 @@ test.group(
         'E_INVALID_ENCRYPTED_ENVELOPE'
       )
 
-      // About com workAddress.zip em plaintext vindo do BFF web -> 422
       const aboutRes = await client
         .patch(router.builder().make('v1.missionary.about.update')!)
         .header('x-client-type', 'web')
@@ -299,7 +456,6 @@ test.group(
         'E_INVALID_ENCRYPTED_ENVELOPE'
       )
 
-      // Doações com currentPassword/pix.key em plaintext vindo do BFF web -> 422
       const donationRes = await client
         .patch(router.builder().make('v1.missionary.donation_settings.update')!)
         .header('x-client-type', 'web')
@@ -321,35 +477,14 @@ test.group(
     }) => {
       const keyRes = await client.get('/api/v1/security/envelope-key')
       keyRes.assertStatus(200)
-      const { kid, jwk } = (keyRes.body() as EnvelopeKeyBody).data.envelopeKey
-      const publicKey = await importJWK(jwk, 'RSA-OAEP-256')
-
-      const seal = async (purpose: string, data: Record<string, unknown>) =>
-        new CompactEncrypt(
-          new TextEncoder().encode(
-            JSON.stringify({
-              purpose,
-              iat: Math.floor(Date.now() / 1000),
-              exp: Math.floor(Date.now() / 1000) + 120,
-              data,
-            })
-          )
-        )
-          .setProtectedHeader({
-            alg: 'RSA-OAEP-256',
-            enc: 'A256GCM',
-            kid,
-            typ: 'missionapp-pii+jwe',
-          })
-          .encrypt(publicKey)
+      const envelopeKey = (keyRes.body() as EnvelopeKeyBody).data.envelopeKey
 
       const agency = await MissionaryAgency.create({ name: `Agência ZT ${Date.now()}`, city: 'SP' })
       const email = `zt_${Date.now()}@missionapp.test`
       const username = `zt_${Date.now().toString(36)}`
       const password = 'Password@123'
 
-      // 1. Cadastro missionário via BFF web: PII + birthDate + senha dentro do JWE
-      const signupEnvelope = await seal('account.missionary_signup', {
+      const signupEnvelope = await sealForBackend(envelopeKey, 'account.missionary_signup', {
         email,
         phoneNumber: '+5511977776666',
         password,
@@ -383,23 +518,25 @@ test.group(
           missionary: { identityDocument: string | null }
         }
       }
-      // BFF web nunca recebe PII em texto claro na resposta
       assert.equal(signupBody.data.user.username, username)
       assert.isNull(signupBody.data.user.email)
       assert.isNull(signupBody.data.user.phoneNumber)
       assert.isNull(signupBody.data.user.birthDate)
       assert.isNull(signupBody.data.missionary.identityDocument)
 
-      // birth_date cifrado em repouso no Postgres (kms:v1:...)
       const rawUser = await db.from('users').where('id', signupBody.data.user.id).firstOrFail()
       assert.match(rawUser.birth_date, /^kms:v1:[0-9a-f]{8}:/)
       assert.notEqual(rawUser.birth_date, '1991-08-22')
 
-      // 2. Login via BFF web com JWE -> resposta também redigida
       const loginRes = await client
         .post(router.builder().make('v1.auth.access_tokens.store')!)
         .header('x-client-type', 'web')
-        .json({ encryptedEnvelope: await seal('auth.login', { login: email, password }) })
+        .json({
+          encryptedEnvelope: await sealForBackend(envelopeKey, 'auth.login', {
+            login: email,
+            password,
+          }),
+        })
       loginRes.assertStatus(200)
       const loginBody = loginRes.body() as unknown as {
         data: { accessToken: string; user: { email: string | null; phoneNumber: string | null } }
@@ -408,14 +545,13 @@ test.group(
       assert.isNull(loginBody.data.user.phoneNumber)
       const token = loginBody.data.accessToken
 
-      // 3. PATCH /missionaries/about com deep merge (city/state/country fora + zip/district no JWE)
       const aboutRes = await client
         .patch(router.builder().make('v1.missionary.about.update')!)
         .header('x-client-type', 'web')
         .bearerToken(token)
         .json({
           workAddress: { city: 'Recife', state: 'PE', country: 'Brasil' },
-          encryptedEnvelope: await seal('missionary.about.update', {
+          encryptedEnvelope: await sealForBackend(envelopeKey, 'missionary.about.update', {
             workAddress: { zip: '50010-000', district: 'Santo Antônio' },
           }),
         })
@@ -427,7 +563,6 @@ test.group(
       assert.isNull(aboutBody.data.workAddress.zip)
       assert.isNull(aboutBody.data.workAddress.district)
 
-      // 4. GET /account/profile SSR (x-client-type: web sem chave efêmera) -> tudo redigido
       const ssrProfile = await client
         .get(router.builder().make('v1.profile.show')!)
         .header('x-client-type', 'web')
@@ -448,7 +583,6 @@ test.group(
       assert.isNull(ssrBody.data.workAddress.district)
       assert.isUndefined(ssrBody.data.encryptedPii)
 
-      // 5. PATCH & GET /missionaries/donation-settings via BFF web com JWE + chave efêmera de leitura
       const ephemeral = await generateKeyPair('RSA-OAEP-256', { modulusLength: 2048 })
       const encodedClientKey = Buffer.from(
         JSON.stringify(await exportJWK(ephemeral.publicKey)),
@@ -462,19 +596,23 @@ test.group(
         .bearerToken(token)
         .json({
           donationMessage: 'Obrigado pela generosidade!',
-          encryptedEnvelope: await seal('missionary.donation_settings.update', {
-            currentPassword: password,
-            pix: { keyType: 'EMAIL', key: 'ofertas@zt.org' },
-            bankTransfer: {
-              bankName: 'Banco do Brasil',
-              bankNumber: '001',
-              agency: '1234-5',
-              accountNumber: '98765-4',
-              accountType: 'CHECKING',
-              holderName: 'Missionário Zero Trust',
-              holderDocument: '52998224725',
-            },
-          }),
+          encryptedEnvelope: await sealForBackend(
+            envelopeKey,
+            'missionary.donation_settings.update',
+            {
+              currentPassword: password,
+              pix: { keyType: 'EMAIL', key: 'ofertas@zt.org' },
+              bankTransfer: {
+                bankName: 'Banco do Brasil',
+                bankNumber: '001',
+                agency: '1234-5',
+                accountNumber: '98765-4',
+                accountType: 'CHECKING',
+                holderName: 'Missionário Zero Trust',
+                holderDocument: '52998224725',
+              },
+            }
+          ),
         })
       saveDonationRes.assertStatus(200)
       const donationBody = saveDonationRes.body() as unknown as {
@@ -494,7 +632,6 @@ test.group(
           encryptedPii: string
         }
       }
-      // Metadados públicos permanecem visíveis; dados privados ficam nulos fora do encryptedPii
       assert.equal(donationBody.data.donationSettings.pix.status, 'ACTIVE')
       assert.isNull(donationBody.data.donationSettings.pix.key)
       assert.isNull(donationBody.data.donationSettings.bankTransfer.holderDocument)

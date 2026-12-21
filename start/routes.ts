@@ -62,10 +62,14 @@ router.get('/', () => {
   return { hello: 'world' }
 })
 
+router.get('/health/live', [controllers.Health, 'live']).as('health.live')
+router.get('/health/ready', [controllers.Health, 'ready']).as('health.ready')
+
 router
   .group(() => {
     router
       .get('security/envelope-key', [controllers.security.EnvelopeKeys, 'show'])
+      .use(middleware.envelopeKeyRateLimit())
       .as('security.envelope_key.show')
 
     router.post('accounts', [controllers.user.Account, 'store']).use(

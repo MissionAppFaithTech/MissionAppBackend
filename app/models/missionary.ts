@@ -30,7 +30,9 @@ const WithEncryptedMissionaryPii = withEncryptedPii({
     if (
       typeof doc === 'string' &&
       typeof type === 'string' &&
-      !/^(kms:v1:|k:[0-9a-f]{8}:)/.test(doc)
+      (instance.$isLocal ||
+        Object.hasOwn(instance.$dirty, 'identityDocument') ||
+        Object.hasOwn(instance.$dirty, 'identityType'))
     ) {
       instance.identityDocumentHash = new BlindIndex().identityDocument(type, doc)
     }

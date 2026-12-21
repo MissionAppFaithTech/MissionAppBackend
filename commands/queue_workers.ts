@@ -1,5 +1,10 @@
 import { bullMQConnection } from '#config/redis'
+import { EMAIL_QUEUE_NAME } from '#constants/mail'
 import { workerRegistry } from '#queues/worker_registry'
+import {
+  isSealedQueuePayload,
+  openQueuePayload,
+} from '#services/shared/crypto/queue_payload_cipher'
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import { Worker } from 'bullmq'
@@ -58,7 +63,16 @@ export default class QueueWorkers extends BaseCommand {
             `nenhum handler registrado para o job "${job.name}" na fila "${queueName}"`
           )
         }
-        await handle(job.data)
+        const payload = isSealedQueuePayload(job.data)
+          ? await openQueuePayload(queueName, job.name, job.data)
+          : queueName === EMAIL_QUEUE_NAME
+            ? (() => {
+                throw new Error(
+                  `job "${job.name}" na fila "${queueName}" rejeitado: payload não cifrado`
+                )
+              })()
+            : job.data
+        await handle(payload)
       },
       { connection: bullMQConnection }
     )

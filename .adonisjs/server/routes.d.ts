@@ -4,6 +4,8 @@ type ParamValue = string | number | bigint | boolean
 
 export type ScannedRoutes = {
   ALL: {
+    'health.live': { paramsTuple?: []; params?: {} }
+    'health.ready': { paramsTuple?: []; params?: {} }
     'v1.security.envelope_key.show': { paramsTuple?: []; params?: {} }
     'v1.account.store': { paramsTuple?: []; params?: {} }
     'v1.missionary_accounts.store': { paramsTuple?: []; params?: {} }
@@ -71,6 +73,8 @@ export type ScannedRoutes = {
     'v1.missionary.admin.donation_settings.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
   GET: {
+    'health.live': { paramsTuple?: []; params?: {} }
+    'health.ready': { paramsTuple?: []; params?: {} }
     'v1.security.envelope_key.show': { paramsTuple?: []; params?: {} }
     'v1.username_availability.show': { paramsTuple?: []; params?: {} }
     'v1.media_assets.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -95,6 +99,8 @@ export type ScannedRoutes = {
     'v1.missionary.admin.donation_settings.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
   HEAD: {
+    'health.live': { paramsTuple?: []; params?: {} }
+    'health.ready': { paramsTuple?: []; params?: {} }
     'v1.security.envelope_key.show': { paramsTuple?: []; params?: {} }
     'v1.username_availability.show': { paramsTuple?: []; params?: {} }
     'v1.media_assets.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

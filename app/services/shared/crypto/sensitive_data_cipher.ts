@@ -16,9 +16,17 @@ export function keyFingerprint(secret: string): string {
 }
 
 function activeKeyFor(domain: CipherDomain): string {
-  return domain === 'financial'
-    ? env.get('FINANCIAL_DATA_ENCRYPTION_KEY').release()
-    : env.get('PII_ENCRYPTION_KEY').release()
+  const secret =
+    domain === 'financial'
+      ? env.get('FINANCIAL_DATA_ENCRYPTION_KEY')?.release()
+      : env.get('PII_ENCRYPTION_KEY')?.release()
+  if (!secret) {
+    const varName = domain === 'financial' ? 'FINANCIAL_DATA_ENCRYPTION_KEY' : 'PII_ENCRYPTION_KEY'
+    throw new Error(
+      `${varName} não configurada: necessária apenas para decifrar tokens legados k:<kid>:`
+    )
+  }
+  return secret
 }
 
 /**

@@ -87,11 +87,11 @@ test.group('Conta - cadastro de missionário', (group) => {
     const jobs = await searchIndexingQueue.getJobs(['waiting', 'active', 'completed'])
     const indexing = jobs.filter(
       (job) =>
-        job.name === MISSIONARY_INDEXING_JOB_NAME &&
-        'email' in job.data &&
-        job.data.email === payload.email
+        job.name === MISSIONARY_INDEXING_JOB_NAME && 'id' in job.data && job.data.id === user.id
     )
     assert.lengthOf(indexing, 1)
+    assert.notInclude(JSON.stringify(indexing[0].data), payload.email)
+    await indexing[0].remove()
   })
 
   test('cadastra agência e comunidade novas em nome do missionário', async ({ client, assert }) => {

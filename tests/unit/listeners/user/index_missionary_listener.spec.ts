@@ -6,37 +6,43 @@ import { UserRole } from '#enums/user/user_role'
 import { v7 as uuidv7 } from 'uuid'
 import { test } from '@japa/runner'
 
-async function findEnqueuedJob(email: string) {
+async function findEnqueuedJobById(userId: string) {
   const jobs = await searchIndexingQueue.getJobs(['waiting', 'active', 'completed'])
   return (
     jobs.find(
       (candidate) =>
         candidate.name === MISSIONARY_INDEXING_JOB_NAME &&
-        'email' in candidate.data &&
-        candidate.data.email === email
+        'id' in candidate.data &&
+        candidate.data.id === userId
     ) ?? null
   )
 }
 
 test.group('IndexMissionaryListener', () => {
-  test('enfileira a indexação quando o usuário é missionário', async ({ assert }) => {
-    const email = `${uuidv7()}@example.com`
-    const event = new UserRegistered(uuidv7(), 'Missionário', email, UserRole.MISSIONARY)
+  test('enfileira a indexação apenas com id e fullName (sem email privado) quando é missionário', async ({
+    assert,
+  }) => {
+    const userId = uuidv7()
+    const email = `${userId}@example.com`
+    const event = new UserRegistered(userId, 'Missionário', email, UserRole.MISSIONARY)
 
     await new IndexMissionaryListener().handle(event)
 
-    const job = await findEnqueuedJob(email)
+    const job = await findEnqueuedJobById(userId)
     assert.isNotNull(job)
+    assert.deepEqual(job?.data, { id: userId, fullName: 'Missionário' })
+    assert.notInclude(JSON.stringify(job?.data), email)
     await job?.remove()
   })
 
   test('não enfileira nada quando o usuário não é missionário', async ({ assert }) => {
-    const email = `${uuidv7()}@example.com`
-    const event = new UserRegistered(uuidv7(), 'Apoiador', email, UserRole.SUPPORTER)
+    const userId = uuidv7()
+    const email = `${userId}@example.com`
+    const event = new UserRegistered(userId, 'Apoiador', email, UserRole.SUPPORTER)
 
     await new IndexMissionaryListener().handle(event)
 
-    const job = await findEnqueuedJob(email)
+    const job = await findEnqueuedJobById(userId)
     assert.isNull(job)
   })
 })

@@ -97,6 +97,25 @@ export class CacheClient {
   }
 
   /**
+   * Grava um valor com expiração apenas se a chave ainda não existir (`SET NX EX`).
+   * Usado para consumo atômico de `jti` anti-replay em ambientes multi-réplica.
+   *
+   * @returns `true` se a chave foi reservada pela primeira vez; `false` se já existia.
+   */
+  async setIfAbsent(key: string, value: string, ttlSeconds: number): Promise<boolean> {
+    const result = await this.#redis.set(key, value, 'EX', ttlSeconds, 'NX')
+    return result === 'OK'
+  }
+
+  /**
+   * Verifica conectividade com o DragonflyDB (`PING`) para readiness probes.
+   */
+  async ping(): Promise<boolean> {
+    const result = await this.#redis.ping()
+    return result === 'PONG'
+  }
+
+  /**
    * Incrementa (ou inicializa em 1, se ausente) um contador.
    *
    * @param key Chave do contador.

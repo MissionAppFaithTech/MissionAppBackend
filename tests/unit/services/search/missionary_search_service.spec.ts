@@ -2,17 +2,24 @@ import { MissionarySearchService } from '#services/search/missionary_search_serv
 import { v7 as uuidv7 } from 'uuid'
 import { test } from '@japa/runner'
 
-test.group('MissionarySearchService', () => {
-  test('index() + searchByName() round-trip contra o Elasticsearch real', async ({ assert }) => {
+test.group('MissionarySearchService', (group) => {
+  // NOTE: indexação usa `refresh: 'wait_for'` no Elasticsearch, que pode exceder 2s sob carga
+  group.each.timeout(10_000)
+
+  test('index() + searchByName() round-trip contra o Elasticsearch real sem expor email privado', async ({
+    assert,
+  }) => {
     const service = new MissionarySearchService()
     const userId = uuidv7()
     const fullName = `Missionário Teste ${userId}`
 
-    await service.index(userId, { fullName, email: `${userId}@example.com` })
+    await service.index(userId, { fullName })
 
     const results = await service.searchByName(fullName)
+    const found = results.find((doc) => doc.fullName === fullName)
 
-    assert.isTrue(results.some((doc) => doc.fullName === fullName))
+    assert.isDefined(found)
+    assert.notProperty(found as Record<string, unknown>, 'email')
   })
 
   test('searchByName() não retorna documento de outro nome', async ({ assert }) => {
@@ -24,7 +31,7 @@ test.group('MissionarySearchService', () => {
     // limpo entre execuções). Palavras reais e distintas evitam o falso positivo.
     const fullName = 'Zzyzx Corcunda Estripulia'
 
-    await service.index(userId, { fullName, email: `${userId}@example.com` })
+    await service.index(userId, { fullName })
 
     const results = await service.searchByName('Frajola Bacamarte Xeretismo')
 
