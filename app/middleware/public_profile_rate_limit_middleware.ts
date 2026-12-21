@@ -3,7 +3,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 
 /**
- * Leituras públicas do perfil de missionário e do que é aberto a partir dele
+ * Leituras públicas dos perfis de apoiadores e missionários e de seus recursos
  * (área de doação, projeto de impacto, postagens): limite e cache HTTP de
  * `handlePublicRead` (ADR-0036, ADR-0045), num orçamento único.
  */

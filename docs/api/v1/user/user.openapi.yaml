@@ -363,6 +363,64 @@ paths:
               schema:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
 
+  /public/supporters/{username}:
+    get:
+      operationId: publicSupporterProfileShow
+      tags: [user]
+      summary: Perfil público de apoiador
+      description: >-
+        Leitura anônima de apoiador ativo e não excluído (RF 1.4 e 11.1).
+        Somente o nome da comunidade vinculada é público. A lista de seguidos e
+        seu total ficam fora da resposta. Compartilha o limite dos perfis públicos
+        (ADR-0045). Só o sucesso anônimo permite cache compartilhado.
+      security: []
+      parameters:
+        - name: username
+          in: path
+          required: true
+          description: Username do apoiador (maiúsculas são aceitas e normalizadas).
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 32
+            pattern: '^[A-Za-z0-9_]+$'
+      responses:
+        '200':
+          description: Perfil público encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicSupporterProfileResponse'
+        '404':
+          description: >-
+            Perfil inexistente ou indisponível. Códigos: `E_SUPPORTER_PROFILE_NOT_FOUND`.
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '422':
+          description: >-
+            Username com formato inválido (`E_VALIDATION_ERROR`). Códigos:
+            `E_VALIDATION_ERROR`.
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Limite de consultas excedido (`E_TOO_MANY_REQUESTS`). Códigos:
+            `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até a janela do rate limit expirar.
+              schema:
+                type: integer
+                example: 60
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+
   /users/{id}/follow:
     get:
       operationId: userFollowShow
@@ -520,8 +578,9 @@ paths:
       summary: Lista os seguidores de um usuário por cursor
       description: >-
         Quem seguiu mais recentemente primeiro (ADR-0033). Restrito ao próprio
-        titular ou a um `ADMIN` (RF 10.6). Contas removidas ou inativas ficam
-        fora da lista. O total vem de `followersCount` no perfil, não da lista.
+        titular ou a um `ADMIN` (RF 10.6). Exibe apoiadores ativos e missionários
+        ativos aprovados, sem contas removidas. O total `followersCount` do perfil
+        inclui vínculos preservados com perfis temporariamente ocultos.
       security:
         - bearerAuth: []
       parameters:
@@ -571,8 +630,9 @@ paths:
       summary: Lista quem um usuário segue por cursor
       description: >-
         Seguido mais recentemente primeiro (ADR-0033). Restrito ao próprio
-        titular ou a um `ADMIN` (RF 11.6). Contas removidas ou inativas ficam
-        fora da lista.
+        titular ou a um `ADMIN` (RF 11.6). Exibe apenas missionários ativos,
+        aprovados e não removidos. O total `followingCount` do perfil inclui
+        vínculos preservados com perfis temporariamente ocultos.
       security:
         - bearerAuth: []
       parameters:
@@ -931,6 +991,42 @@ components:
             follow:
               $ref: '#/components/schemas/FollowState'
 
+    PublicSupporterProfileResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [supporter]
+          properties:
+            supporter:
+              type: object
+              additionalProperties: false
+              required: [id, username, fullName, role, biography, profilePictureUrl, faithCommunity]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                username:
+                  type: string
+                fullName:
+                  type: string
+                role:
+                  type: string
+                  enum: [SUPPORTER]
+                biography:
+                  type: [string, 'null']
+                profilePictureUrl:
+                  type: [string, 'null']
+                  format: uri
+                faithCommunity:
+                  type: [object, 'null']
+                  additionalProperties: false
+                  required: [name]
+                  properties:
+                    name:
+                      type: string
+
     FollowListItem:
       type: object
       required: [id, username, fullName, profilePictureUrl, role, followedAt]
@@ -947,7 +1043,7 @@ components:
           format: uri
         role:
           type: string
-          enum: [ADMIN, MISSIONARY, SUPPORTER]
+          enum: [MISSIONARY, SUPPORTER]
         followedAt:
           type: string
           format: date-time

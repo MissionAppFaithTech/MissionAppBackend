@@ -418,10 +418,23 @@ export interface Registry {
       body: {}
       paramsTuple: [ParamValue]
       params: { username: ParamValue }
-      query: ExtractQueryForGet<InferInput<(typeof import('#validators/missionary/public_missionary_profile').publicMissionaryProfileValidator)>>
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/shared/public_profile').publicProfileValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/missionary/public_profiles_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/missionary/public_profiles_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/missionary/public_profiles_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'v1.public.supporters.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/public/supporters/:username'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { username: ParamValue }
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/shared/public_profile').publicProfileValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/user/public_supporters_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/user/public_supporters_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/user/public_supporters_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'v1.public.missionaries.donation': {
@@ -431,7 +444,7 @@ export interface Registry {
       body: {}
       paramsTuple: [ParamValue]
       params: { username: ParamValue }
-      query: ExtractQueryForGet<InferInput<(typeof import('#validators/missionary/public_missionary_profile').publicMissionaryProfileValidator)>>
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/shared/public_profile').publicProfileValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/financial_config/public_donations_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/financial_config/public_donations_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/financial_config/public_donations_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }

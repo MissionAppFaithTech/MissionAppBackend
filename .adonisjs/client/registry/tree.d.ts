@@ -68,6 +68,9 @@ export interface ApiDefinition {
         show: typeof routes['v1.public.missionaries.show']
         donation: typeof routes['v1.public.missionaries.donation']
       }
+      supporters: {
+        show: typeof routes['v1.public.supporters.show']
+      }
     }
     auth: {
       accessTokens: {

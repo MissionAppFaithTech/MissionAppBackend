@@ -410,7 +410,7 @@ components:
       required: false
       description: >-
         Cursor opaco da próxima página (`meta.nextCursor` da resposta anterior).
-        Ausente = primeira página. Cursor malformado responde 422 `E_INVALID_CURSOR`
+        Ausente = primeira página. Cursor malformado ou composto apenas por espaços responde 422 `E_INVALID_CURSOR`
         (ADR-0033).
       schema:
         type: string

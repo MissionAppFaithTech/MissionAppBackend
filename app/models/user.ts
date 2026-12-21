@@ -3,6 +3,7 @@ import { ACCOUNT_DEACTIVATED_MESSAGE, AUTH_UIDS } from '#constants/user'
 import { UserSchema } from '#database/schema'
 import { AuthenticationStatus } from '#enums/authentication_audit/authentication_status'
 import { Gender } from '#enums/user/gender'
+import { MissionaryStatus } from '#enums/missionary/missionary_status'
 import { MembershipStatus } from '#enums/user/membership_status'
 import { UserRole } from '#enums/user/user_role'
 import LoginAttempted from '#events/auth/login_attempted'
@@ -10,7 +11,8 @@ import AccountDeactivatedException from '#exceptions/auth/account_deactivated_ex
 import { LoginAttemptService } from '#services/auth/login_attempt_service'
 import { BlindIndex } from '#services/shared/crypto/blind_index'
 import { compose } from '@adonisjs/core/helpers'
-import { belongsTo, hasMany } from '@adonisjs/lucid/orm'
+import { belongsTo, hasMany, scope } from '@adonisjs/lucid/orm'
+import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 import type { BelongsTo, HasMany } from '@adonisjs/lucid/types/relations'
 import { Filterable } from '@dirupt/adonis-lucid-filter'
 import type { DateTime } from 'luxon'
@@ -71,6 +73,27 @@ export default class User extends compose(
   declare membershipStatus: MembershipStatus
   declare lockedAt: DateTime | null
   declare lockCount: number
+
+  static active = scope((query) => {
+    query.where('membershipStatus', MembershipStatus.ACTIVE).whereNull('deletedAt')
+  })
+
+  static publicCard = scope((query: ModelQueryBuilderContract<typeof User>) => {
+    query
+      .select('users.id', 'username', 'fullName', 'role', 'profilePictureId')
+      .preload('profilePicture', (picture) =>
+        picture.select('id', 'status', 'provider', 'bucket', 'fileKey')
+      )
+  })
+
+  static approvedMissionary = scope((query) => {
+    query.where('role', UserRole.MISSIONARY).whereExists((missionary) => {
+      missionary
+        .from('missionaries')
+        .whereColumn('missionaries.user_id', 'users.id')
+        .where('missionaries.status', MissionaryStatus.APPROVED)
+    })
+  })
 
   @belongsTo(() => MediaAsset, { foreignKey: 'profilePictureId' })
   declare profilePicture: BelongsTo<typeof MediaAsset>

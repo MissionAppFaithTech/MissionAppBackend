@@ -1,17 +1,23 @@
-import { CURSOR_PAGE_DEFAULT_LIMIT, CURSOR_PAGE_MAX_LIMIT } from '#constants/pagination'
+import {
+  CURSOR_MAX_LENGTH,
+  CURSOR_PAGE_DEFAULT_LIMIT,
+  CURSOR_PAGE_MAX_LIMIT,
+} from '#constants/pagination'
 import InvalidCursorException from '#exceptions/shared/invalid_cursor_exception'
+import { DateTime } from 'luxon'
+import { validate as isUuid, version as uuidVersion } from 'uuid'
 
 /**
  * Posição de um item na ordenação `(coluna, id) DESC` (ADR-0033): `v` é o valor
  * da coluna de ordenação e `id` desempata itens com o mesmo valor (UUID v7).
  */
-export type Cursor = { v: string; id: string }
+type Cursor = { v: string; id: string }
 
 /** Uma página de itens e o cursor da próxima (ou `null` na última). */
-export type CursorPage<T> = { items: T[]; nextCursor: string | null; hasMore: boolean }
+type CursorPage<T> = { items: T[]; nextCursor: string | null; hasMore: boolean }
 
 /** Bloco `meta` das respostas paginadas por cursor. */
-export type CursorPageMeta = { nextCursor: string | null; hasMore: boolean }
+type CursorPageMeta = { nextCursor: string | null; hasMore: boolean }
 
 /**
  * Query builder mínimo usado pela paginação — qualquer `ModelQueryBuilder` do
@@ -24,17 +30,18 @@ type CursorQuery<Row> = {
   exec(): Promise<Row[]>
 }
 
-type PaginateOptions<Row> = {
-  /** Coluna de ordenação (pode vir qualificada, ex.: `posts.created_at`). */
+type PageFilters = { cursor?: string | null; limit?: number }
+type CreatedRow = { createdAt: DateTime; id: string }
+type CursorOrder<Row> = {
   column: string
-  /** Coluna de desempate; padrão `id`. */
-  idColumn?: string
-  /** Valor de ordenação de uma linha, gravado no cursor. */
-  valueOf: (row: Row) => string
-  /** Id da linha, gravado no cursor. */
-  idOf: (row: Row) => string
-  cursor?: string | null
-  limit?: number
+  idColumn: string
+  position: (row: Row) => Cursor
+}
+
+const creationOrder: CursorOrder<CreatedRow> = {
+  column: 'created_at',
+  idColumn: 'id',
+  position: (row) => ({ v: row.createdAt.toISO()!, id: row.id }),
 }
 
 /**
@@ -49,27 +56,46 @@ export function encodeCursor(cursor: Cursor): string {
   return Buffer.from(JSON.stringify({ v: cursor.v, id: cursor.id })).toString('base64url')
 }
 
+function isTimestamp(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  const format =
+    /^[1-9]\d{3}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/
+  return format.test(value) && DateTime.fromISO(value).isValid
+}
+
+function isPrimaryId(value: unknown): value is string {
+  return typeof value === 'string' && isUuid(value) && uuidVersion(value) === 7
+}
+
+function parsePosition(raw: string): Partial<Record<keyof Cursor, unknown>> {
+  if (raw.length > CURSOR_MAX_LENGTH) throw new InvalidCursorException()
+  // NOTE: Buffer ignora caracteres inválidos e aceita também o alfabeto base64 comum.
+  const bytes = Buffer.from(raw, 'base64url')
+  if (bytes.toString('base64url') !== raw) throw new InvalidCursorException()
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes))
+  } catch {
+    throw new InvalidCursorException()
+  }
+
+  if (!parsed || typeof parsed !== 'object') throw new InvalidCursorException()
+  return parsed
+}
+
 /**
  * Decodifica um cursor recebido do cliente.
  *
  * @param raw Cursor opaco recebido em `?cursor=`.
  * @returns A posição `{ v, id }`.
- * @throws {InvalidCursorException} Cursor que não é base64url de `{ v, id }` com strings.
+ * @throws {InvalidCursorException} Posição sem data ISO válida ou UUID v7.
  * @example
  * const { v, id } = decodeCursor(request.qs().cursor)
  */
 export function decodeCursor(raw: string): Cursor {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'))
-  } catch {
-    throw new InvalidCursorException()
-  }
-
-  const { v, id } = (parsed ?? {}) as Record<string, unknown>
-  if (typeof v !== 'string' || !v || typeof id !== 'string' || !id) {
-    throw new InvalidCursorException()
-  }
+  const { v, id } = parsePosition(raw)
+  if (!isTimestamp(v) || !isPrimaryId(id)) throw new InvalidCursorException()
   return { v, id }
 }
 
@@ -86,39 +112,33 @@ export function resolveLimit(limit?: number): number {
  * `limit + 1` linhas para saber se há próxima página sem `COUNT(*)`.
  *
  * @param query Query já filtrada (ex.: posts de um missionário), sem `orderBy`/`limit`.
- * @param options Coluna de ordenação, extratores do cursor, cursor recebido e limite.
- * @returns Itens da página, `nextCursor` (ou `null`) e `hasMore`.
+ * @param filters Cursor recebido e limite da página.
+ * @param order Colunas e posição do último item quando a ordenação pertence a outra tabela.
+ * @returns Itens da página, próxima posição e indicação de continuação.
  * @throws {InvalidCursorException} Cursor malformado.
  * @example
- * const page = await paginateByCursor(Post.query().where('missionaryId', id), {
- *   column: 'created_at',
- *   valueOf: (post) => post.createdAt.toISO()!,
- *   idOf: (post) => post.id,
- *   cursor: qs.cursor,
- *   limit: qs.limit,
- * })
+ * const page = await paginateByCursor(Post.query().where('missionaryId', id), { cursor, limit })
  */
-export async function paginateByCursor<Row>(
+export async function paginateByCursor<Row extends CreatedRow>(
   query: CursorQuery<Row>,
-  options: PaginateOptions<Row>
+  filters: PageFilters,
+  order: CursorOrder<Row> = creationOrder
 ): Promise<CursorPage<Row>> {
-  const idColumn = options.idColumn ?? 'id'
-  const limit = resolveLimit(options.limit)
+  const limit = resolveLimit(filters.limit)
 
-  if (options.cursor) {
-    const { v, id } = decodeCursor(options.cursor)
-    query.whereRaw('(??, ??) < (?, ?)', [options.column, idColumn, v, id])
+  if (typeof filters.cursor === 'string') {
+    const { v, id } = decodeCursor(filters.cursor)
+    query.whereRaw('(??, ??) < (?, ?)', [order.column, order.idColumn, v, id])
   }
-  query.orderBy(options.column, 'desc')
-  query.orderBy(idColumn, 'desc')
+  query.orderBy(order.column, 'desc')
+  query.orderBy(order.idColumn, 'desc')
   query.limit(limit + 1)
 
   const rows = await query.exec()
   const hasMore = rows.length > limit
   const items = hasMore ? rows.slice(0, limit) : rows
   const last = items.at(-1)
-  const nextCursor =
-    hasMore && last ? encodeCursor({ v: options.valueOf(last), id: options.idOf(last) }) : null
+  const nextCursor = hasMore && last ? encodeCursor(order.position(last)) : null
 
   return { items, nextCursor, hasMore }
 }

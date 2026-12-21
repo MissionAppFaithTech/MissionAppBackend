@@ -27,16 +27,79 @@ test.group('encodeCursor/decodeCursor', () => {
 
   test('cursor que não é base64url de JSON é rejeitado com E_INVALID_CURSOR', ({ assert }) => {
     for (const raw of [base64url('não é json'), base64url('null'), base64url('42'), '%%%']) {
-      assert.throws(() => decodeCursor(raw), InvalidCursorException as never)
+      assert.throws(() => decodeCursor(raw), InvalidCursorException)
     }
   })
 
   test('cursor sem v/id ou com tipos errados é rejeitado', ({ assert }) => {
     for (const payload of [{}, { v: 'x' }, { id: 'y' }, { v: '', id: 'y' }, { v: 1, id: 2 }]) {
-      assert.throws(
-        () => decodeCursor(base64url(JSON.stringify(payload))),
-        InvalidCursorException as never
-      )
+      assert.throws(() => decodeCursor(base64url(JSON.stringify(payload))), InvalidCursorException)
+    }
+  })
+
+  test('rejeita posição inválida mesmo com JSON decodificável', ({ assert }) => {
+    const id = '01a19f9f-4bcd-7252-a3f6-80aed127f2d2'
+    const v = '2026-11-03T12:00:00.123Z'
+    const valid = base64url(JSON.stringify({ v, id }))
+    for (const raw of [
+      valid + '!',
+      base64url(JSON.stringify({ v, id: 'invalido' })),
+      base64url(JSON.stringify({ v: '2026-02-30T12:00:00Z', id })),
+      base64url(JSON.stringify({ v: '2026', id })),
+      base64url(JSON.stringify({ v: 'invalido', id })),
+    ]) {
+      assert.throws(() => decodeCursor(raw), InvalidCursorException)
+    }
+  })
+
+  test('rejeita JSON com bytes UTF-8 inválidos mesmo quando a posição é válida', ({ assert }) => {
+    const raw = Buffer.concat([
+      Buffer.from(
+        '{"v":"2026-11-03T12:00:00Z","id":"01a19f9f-4bcd-7252-a3f6-80aed127f2d2","extra":"'
+      ),
+      Buffer.from([0xff]),
+      Buffer.from('"}'),
+    ])
+    assert.throws(() => decodeCursor(raw.toString('base64url')), InvalidCursorException)
+  })
+
+  test('o decodificador aplica o teto de 512 caracteres também fora do HTTP', ({ assert }) => {
+    const position = { v: '2026-11-03T12:00:00Z', id: '01a19f9f-4bcd-7252-a3f6-80aed127f2d2' }
+    const json = JSON.stringify(position)
+    const atLimit = base64url(json.padEnd(384))
+    assert.lengthOf(atLimit, 512)
+    assert.deepEqual(decodeCursor(atLimit), position)
+    assert.throws(() => decodeCursor(base64url(json.padEnd(385))), InvalidCursorException)
+  })
+
+  test('aceita horário com deslocamento e ano bissexto sem arredondar milissegundos', ({
+    assert,
+  }) => {
+    const raw = base64url(
+      '{"id":"01a19f9f-4bcd-7252-a3f6-80aed127f2d2","v":"2024-02-29T23:59:59.999-03:00"}'
+    )
+    assert.deepEqual(decodeCursor(raw), {
+      id: '01a19f9f-4bcd-7252-a3f6-80aed127f2d2',
+      v: '2024-02-29T23:59:59.999-03:00',
+    })
+  })
+
+  test('rejeita UUID válido de outra versão como desempate', ({ assert }) => {
+    const raw = base64url(
+      '{"v":"2026-11-03T12:00:00Z","id":"4faf54a8-bcdc-43a7-bfb7-b8ef01eb8566"}'
+    )
+    assert.throws(() => decodeCursor(raw), InvalidCursorException)
+  })
+
+  test('rejeita data sem fuso e horários impossíveis', ({ assert }) => {
+    for (const v of [
+      '2026-11-03T12:00:00',
+      '2026-11-03T10:69:00Z',
+      '2026-11-03T12:00:00+01:75',
+      '2025-02-29T00:00:00Z',
+    ]) {
+      const raw = base64url(JSON.stringify({ v, id: '01a19f9f-4bcd-7252-a3f6-80aed127f2d2' }))
+      assert.throws(() => decodeCursor(raw), InvalidCursorException)
     }
   })
 

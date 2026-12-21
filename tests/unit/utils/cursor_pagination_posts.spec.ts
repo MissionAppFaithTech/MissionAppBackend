@@ -34,9 +34,6 @@ test.group('paginateByCursor com posts', (group) => {
 
   function page(missionaryId: string, cursor?: string | null, limit?: number) {
     return paginateByCursor(Post.query().where('missionaryId', missionaryId), {
-      column: 'created_at',
-      valueOf: (post) => post.createdAt.toISO()!,
-      idOf: (post) => post.id,
       cursor,
       limit,
     })

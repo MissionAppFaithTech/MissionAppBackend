@@ -99,7 +99,7 @@ es-logs:
 _wait-db:
     @echo "Aguardando PostgreSQL ficar saudável..."
     @timeout=60; elapsed=0; \
-    until [ "$(docker inspect -f '{{{{.State.Health.Status}}}}' {{POSTGRES_CONTAINER}})" = "healthy" ]; do \
+    until [ "$(docker inspect -f '{{{{.State.Health.Status}}' {{POSTGRES_CONTAINER}})" = "healthy" ]; do \
         if [ "$elapsed" -ge "$timeout" ]; then \
             echo "Erro: PostgreSQL não ficou saudável após ${timeout}s." >&2; exit 1; \
         fi; \
@@ -112,7 +112,7 @@ _wait-db:
 _wait-dragonfly:
     @echo "Aguardando DragonflyDB ficar saudável..."
     @timeout=60; elapsed=0; \
-    until [ "$(docker inspect -f '{{{{.State.Health.Status}}}}' {{DRAGONFLY_CONTAINER}})" = "healthy" ]; do \
+    until [ "$(docker inspect -f '{{{{.State.Health.Status}}' {{DRAGONFLY_CONTAINER}})" = "healthy" ]; do \
         if [ "$elapsed" -ge "$timeout" ]; then \
             echo "Erro: DragonflyDB não ficou saudável após ${timeout}s." >&2; exit 1; \
         fi; \
@@ -125,7 +125,7 @@ _wait-dragonfly:
 _wait-minio:
     @echo "Aguardando MinIO ficar saudável..."
     @timeout=60; elapsed=0; \
-    until [ "$(docker inspect -f '{{{{.State.Health.Status}}}}' {{MINIO_CONTAINER}})" = "healthy" ]; do \
+    until [ "$(docker inspect -f '{{{{.State.Health.Status}}' {{MINIO_CONTAINER}})" = "healthy" ]; do \
         if [ "$elapsed" -ge "$timeout" ]; then \
             echo "Erro: MinIO não ficou saudável após ${timeout}s." >&2; exit 1; \
         fi; \
@@ -138,7 +138,7 @@ _wait-minio:
 _wait-elasticsearch:
     @echo "Aguardando Elasticsearch ficar saudável..."
     @timeout=120; elapsed=0; \
-    until [ "$(docker inspect -f '{{{{.State.Health.Status}}}}' {{ES_CONTAINER}})" = "healthy" ]; do \
+    until [ "$(docker inspect -f '{{{{.State.Health.Status}}' {{ES_CONTAINER}})" = "healthy" ]; do \
         if [ "$elapsed" -ge "$timeout" ]; then \
             echo "Erro: Elasticsearch não ficou saudável após ${timeout}s." >&2; exit 1; \
         fi; \
@@ -257,6 +257,22 @@ seed:
 # precedência ao process.env sobre o .env.test — sem reexportar o .env.test,
 # os testes rodariam com os valores de desenvolvimento (ex.: REDIS_DB=0).
 LOAD_TEST_ENV := "set -a && . ./.env.test && set +a"
+
+# Prepara os serviços locais de integração sem regenerar o schema versionado
+[group('testes')]
+test-prepare: up _wait-infra
+    {{LOAD_TEST_ENV}} && node ace migration:run --no-schema-generate
+    {{LOAD_TEST_ENV}} && node ace storage:setup
+
+# Regressões de paginação, vínculos, perfil público do apoiador e contrato OpenAPI
+[group('testes')]
+test-listings:
+    {{LOAD_TEST_ENV}} && node ace test \
+        --files=tests/unit/utils/cursor_pagination.spec.ts \
+        --files=tests/unit/utils/cursor_pagination_posts.spec.ts \
+        --files=tests/unit/docs/openapi_error_codes.spec.ts \
+        --files=tests/functional/user/follow_lists.spec.ts \
+        --files=tests/functional/user/public_supporter_profile.spec.ts
 
 # Todos os suites de teste
 [group('testes')]

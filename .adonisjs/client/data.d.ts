@@ -18,6 +18,7 @@ import type PostImageTransformer from '#transformers/post_image_transformer'
 import type PostTransformer from '#transformers/post_transformer'
 import type PublicDonationTransformer from '#transformers/public_donation_transformer'
 import type PublicMissionaryProfileTransformer from '#transformers/public_missionary_profile_transformer'
+import type PublicSupporterProfileTransformer from '#transformers/public_supporter_profile_transformer'
 import type SessionTransformer from '#transformers/session_transformer'
 import type UserTransformer from '#transformers/user_transformer'
 
@@ -73,6 +74,10 @@ export namespace Data {
   export type PublicMissionaryProfile = InferData<PublicMissionaryProfileTransformer>
   export namespace PublicMissionaryProfile {
     export type Variants = InferVariants<PublicMissionaryProfileTransformer>
+  }
+  export type PublicSupporterProfile = InferData<PublicSupporterProfileTransformer>
+  export namespace PublicSupporterProfile {
+    export type Variants = InferVariants<PublicSupporterProfileTransformer>
   }
   export type Session = InferData<SessionTransformer>
   export namespace Session {

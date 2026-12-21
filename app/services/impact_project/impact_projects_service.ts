@@ -78,13 +78,7 @@ export class ImpactProjectsService {
       )
     }
 
-    return paginateByCursor(query, {
-      column: 'created_at',
-      valueOf: (project) => project.createdAt.toISO()!,
-      idOf: (project) => project.id,
-      cursor: filters.cursor,
-      limit: filters.limit,
-    })
+    return paginateByCursor(query, filters)
   }
 
   /**

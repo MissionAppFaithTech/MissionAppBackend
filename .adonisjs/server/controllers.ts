@@ -50,6 +50,7 @@ export const controllers = {
     Following: () => import('#controllers/user/following_controller'),
     MissionaryAccounts: () => import('#controllers/user/missionary_accounts_controller'),
     Profile: () => import('#controllers/user/profile_controller'),
+    PublicSupporters: () => import('#controllers/user/public_supporters_controller'),
     UserFollows: () => import('#controllers/user/user_follows_controller'),
     UsernameAvailability: () => import('#controllers/user/username_availability_controller'),
   },
