@@ -19,7 +19,9 @@ export default class CacheProvider {
    */
   register() {
     this.app.container.singleton(CacheClient, () => {
-      this.#client = new CacheClient(new Redis(redisConnection))
+      // NOTE: o warmup do codegen registra os bindings, mas um socket aberto impede o Ace de sair.
+      const lazyConnect = this.app.getMode() !== 'run'
+      this.#client = new CacheClient(new Redis({ ...redisConnection, lazyConnect }))
       return this.#client
     })
   }

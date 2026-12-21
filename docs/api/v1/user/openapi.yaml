@@ -18,6 +18,8 @@ paths:
     $ref: './user.openapi.yaml#/paths/~1account~1password'
   /media-assets:
     $ref: './user.openapi.yaml#/paths/~1media-assets'
+  /public/supporters/{username}:
+    $ref: './user.openapi.yaml#/paths/~1public~1supporters~1{username}'
   /users/{id}/follow:
     $ref: './user.openapi.yaml#/paths/~1users~1{id}~1follow'
   /users/{id}/followers:

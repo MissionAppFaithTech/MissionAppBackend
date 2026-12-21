@@ -282,15 +282,18 @@ Essas tags valem para uma linha ou bloco não-óbvio dentro do corpo de uma fun�
 ## Testes
 
 ```bash
-pnpm test
+just test-prepare
+just test
 ```
+
+Para verificar apenas paginação, listas de seguidores e seguidos, perfil público do apoiador e contrato OpenAPI, use `just test-listings` após preparar o ambiente.
 
 O projeto usa **Japa** (framework de testes nativo do AdonisJS). Organize os testes em:
 
 - `tests/unit/` — testes de unidade para Services, Validators e utilitários isolados
 - `tests/functional/` — testes de integração que exercitam a API HTTP end-to-end
 
-Os testes usam a infraestrutura real: PostgreSQL, DragonflyDB, MinIO e Elasticsearch precisam estar no ar (`docker compose up -d`), com as migrations aplicadas e os buckets criados (`node ace storage:setup`). O `.env.test` sobrescreve o `.env`: traz valores fictícios para as variáveis `R2_*` (o R2 nunca é acessado nos testes) e usa `REDIS_DB=1`, um banco lógico do Dragonfly separado do de desenvolvimento (`REDIS_DB=0`). Assim um `node ace queue:workers` aberto durante o desenvolvimento não consome os jobs que os testes inspecionam. Os testes que sobem subprocessos (`node ace ...`) sempre os encerram com `SIGKILL` ao final, mesmo quando falham. O `tests/bootstrap.ts` cria o índice e aquece o Elasticsearch antes da suíte, para que um container recém-iniciado não estoure o timeout de 2s dos testes unitários.
+`just test-prepare` sobe PostgreSQL, DragonflyDB, MinIO e Elasticsearch, aguarda os serviços ficarem saudáveis, aplica as migrações no banco configurado e prepara os buckets. Use um banco local de desenvolvimento ou teste. O `.env.test` sobrescreve o `.env`: traz valores fictícios para as variáveis `R2_*` (o R2 nunca é acessado nos testes) e usa `REDIS_DB=1`, um banco lógico do Dragonfly separado do de desenvolvimento (`REDIS_DB=0`). Assim um `node ace queue:workers` aberto durante o desenvolvimento não consome os jobs que os testes inspecionam. Os testes que sobem subprocessos (`node ace ...`) sempre os encerram com `SIGKILL` ao final, mesmo quando falham. O `tests/bootstrap.ts` cria o índice e aquece o Elasticsearch antes da suíte, para que um container recém-iniciado não estoure o timeout de 2s dos testes unitários.
 
 Antes de abrir um PR, confirme que todos os testes passam localmente. O CI executará a suite completa e bloqueará o merge em caso de falha.
 

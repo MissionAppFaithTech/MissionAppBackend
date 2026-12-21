@@ -44,13 +44,7 @@ export class FeedService {
       })
     }
 
-    return paginateByCursor(query, {
-      column: 'created_at',
-      valueOf: (post) => post.createdAt.toISO()!,
-      idOf: (post) => post.id,
-      cursor: filters.cursor,
-      limit: filters.limit,
-    })
+    return paginateByCursor(query, filters)
   }
 
   private async ownMissionaryId(actor: User): Promise<string | null> {

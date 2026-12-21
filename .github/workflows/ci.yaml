@@ -53,6 +53,12 @@ jobs:
           for name in APP_KEY FINANCIAL_DATA_ENCRYPTION_KEY PII_ENCRYPTION_KEY PII_BLIND_INDEX_KEY JWT_SECRET REDIS_PASSWORD RESEND_API_KEY; do
             echo "$name=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           done
+      - name: Confere o registro de rotas sem Dragonfly e o contrato servido pelo build
+        timeout-minutes: 2
+        run: |
+          node ace codegen
+          git diff --exit-code -- .adonisjs
+          cmp docs/api/v1/openapi.bundle.yaml build/docs/api/v1/openapi.bundle.yaml
       # NOTE: --no-schema-generate mantém database/schema.ts; o rollback o
       # regeraria vazio e a reaplicação não carregaria os models.
       - name: Aplica todas as migrations num banco vazio

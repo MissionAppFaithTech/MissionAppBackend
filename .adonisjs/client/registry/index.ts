@@ -3,6 +3,8 @@ import type { AdonisEndpoint } from '@tuyau/core/types'
 import type { Registry } from './schema.d.ts'
 import type { ApiDefinition } from './tree.d.ts'
 
+export type { Route, Path } from './schema.d.ts'
+
 const placeholder: any = {}
 
 const routes = {
@@ -185,6 +187,12 @@ const routes = {
     pattern: '/api/v1/public/missionaries/:username',
     tokens: [[0,"api"],[0,"v1"],[0,"public"],[0,"missionaries"],[1,"username"]],
     types: placeholder as Registry['v1.public.missionaries.show']['types'],
+  },
+  'v1.public.supporters.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/public/supporters/:username',
+    tokens: [[0,"api"],[0,"v1"],[0,"public"],[0,"supporters"],[1,"username"]],
+    types: placeholder as Registry['v1.public.supporters.show']['types'],
   },
   'v1.public.missionaries.donation': {
     methods: ["GET","HEAD"],

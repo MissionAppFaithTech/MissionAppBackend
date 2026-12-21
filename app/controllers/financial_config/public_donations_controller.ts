@@ -1,6 +1,6 @@
 import { DonationSettingsService } from '#services/financial_config/donation_settings_service'
 import PublicDonationTransformer from '#transformers/public_donation_transformer'
-import { publicMissionaryProfileValidator } from '#validators/missionary/public_missionary_profile'
+import { publicProfileValidator } from '#validators/shared/public_profile'
 import type { HttpContext } from '@adonisjs/core/http'
 
 export default class PublicDonationsController {
@@ -9,7 +9,7 @@ export default class PublicDonationsController {
 
     const {
       params: { username },
-    } = await request.validateUsing(publicMissionaryProfileValidator)
+    } = await request.validateUsing(publicProfileValidator)
 
     const settings = await new DonationSettingsService().readPublicByUsername(username)
 

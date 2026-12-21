@@ -1,0 +1,16 @@
+meta {
+  name: Show Public Supporter Profile
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{base_url}}/api/v1/public/supporters/{{username}}
+  body: none
+  auth: none
+}
+
+docs {
+  Perfil público do apoiador ativo. Use o username do cartão de seguidor.
+  A comunidade de fé contém apenas o nome, ou é nula quando não há vínculo.
+}

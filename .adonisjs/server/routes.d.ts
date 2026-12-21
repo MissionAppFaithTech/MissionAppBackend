@@ -34,6 +34,7 @@ export type ScannedRoutes = {
     'v1.faith_communities.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.faith_communities.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.public.missionaries.show': { paramsTuple: [ParamValue]; params: {'username': ParamValue} }
+    'v1.public.supporters.show': { paramsTuple: [ParamValue]; params: {'username': ParamValue} }
     'v1.public.missionaries.donation': { paramsTuple: [ParamValue]; params: {'username': ParamValue} }
     'v1.auth.access_tokens.store': { paramsTuple?: []; params?: {} }
     'v1.auth.access_tokens.destroy': { paramsTuple?: []; params?: {} }
@@ -83,6 +84,7 @@ export type ScannedRoutes = {
     'v1.faith_communities.index': { paramsTuple?: []; params?: {} }
     'v1.faith_communities.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.public.missionaries.show': { paramsTuple: [ParamValue]; params: {'username': ParamValue} }
+    'v1.public.supporters.show': { paramsTuple: [ParamValue]; params: {'username': ParamValue} }
     'v1.public.missionaries.donation': { paramsTuple: [ParamValue]; params: {'username': ParamValue} }
     'v1.auth.sessions.index': { paramsTuple?: []; params?: {} }
     'v1.profile.show': { paramsTuple?: []; params?: {} }
@@ -106,6 +108,7 @@ export type ScannedRoutes = {
     'v1.faith_communities.index': { paramsTuple?: []; params?: {} }
     'v1.faith_communities.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.public.missionaries.show': { paramsTuple: [ParamValue]; params: {'username': ParamValue} }
+    'v1.public.supporters.show': { paramsTuple: [ParamValue]; params: {'username': ParamValue} }
     'v1.public.missionaries.donation': { paramsTuple: [ParamValue]; params: {'username': ParamValue} }
     'v1.auth.sessions.index': { paramsTuple?: []; params?: {} }
     'v1.profile.show': { paramsTuple?: []; params?: {} }

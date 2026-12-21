@@ -152,6 +152,11 @@ router
       .use(middleware.publicProfileRateLimit())
       .as('public.missionaries.show')
 
+    router
+      .get('public/supporters/:username', [controllers.user.PublicSupporters, 'show'])
+      .use(middleware.publicProfileRateLimit())
+      .as('public.supporters.show')
+
     // NOTE: área de doação pública (RF 1.4, RF 12.2) — mesmo orçamento de rate
     // limit do perfil, de onde ela é aberta; o documento do titular sai mascarado
     router
