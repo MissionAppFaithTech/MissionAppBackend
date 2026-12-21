@@ -43,6 +43,14 @@ O transformer `PublicMissionaryProfileTransformer` monta exatamente esse conjunt
 
 Só aparece quem tem papel `MISSIONARY`, perfil `APPROVED`, conta `ACTIVE` e `deletedAt` nulo. Qualquer outro caso (pendente de aprovação, e-mail não confirmado, inativo, excluído, outro papel, inexistente) responde **o mesmo 404** (`E_MISSIONARY_PROFILE_NOT_FOUND`), para não revelar se o username existe.
 
+### Extensão ao perfil do apoiador (RF 1.4, 10.6 e 11.1)
+
+`GET /api/v1/public/supporters/:username` permite abrir o perfil a partir do cartão de seguidor. Só contas `SUPPORTER` ativas e não excluídas são visíveis. Ausência ou indisponibilidade do perfil resulta em `404 E_SUPPORTER_PROFILE_NOT_FOUND`.
+
+O perfil expõe identificador, nome de usuário, nome completo, papel, minibiografia e URL da foto pronta. A vinculação a uma comunidade de fé torna **o nome da comunidade público**, inclusive para vínculos existentes. O campo `faithCommunity` é nulo sem vínculo. Identificador e contatos da comunidade, credenciais, contadores e listas ficam fora dessa resposta.
+
+As duas rotas de perfil compartilham o orçamento de leitura pública e a política de cache do [ADR-0045](./0045-rate-limit-por-usuario-autenticado-e-leitura-publica-com-cache.md), que substitui os limites originais abaixo.
+
 ### Rate limit
 
 | Origem do pedido                                                                 | Chave                                                       | Limite                       |

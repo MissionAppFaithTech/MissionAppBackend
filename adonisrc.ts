@@ -115,6 +115,10 @@ export default defineConfig({
   */
   metaFiles: [
     {
+      pattern: 'docs/api/v1/**/*.yaml',
+      reloadServer: false,
+    },
+    {
       pattern: 'resources/views/**/*.edge',
       reloadServer: false,
     },

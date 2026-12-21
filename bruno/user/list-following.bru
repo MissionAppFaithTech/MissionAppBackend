@@ -12,6 +12,7 @@ get {
 
 params:query {
   limit: 20
+  ~cursor: {{next_cursor}}
 }
 
 auth:bearer {
@@ -19,6 +20,7 @@ auth:bearer {
 }
 
 docs {
-  Perfis que o usuário segue, por cursor. Restrito ao próprio titular ou a um
-  `ADMIN` (RF 11.6).
+  Lista privada do titular ou ADMIN, com até 20 perfis visíveis por página.
+  Para continuar, habilite cursor com o valor de meta.nextCursor enquanto
+  meta.hasMore for verdadeiro. O total no perfil pode incluir vínculos ocultos.
 }

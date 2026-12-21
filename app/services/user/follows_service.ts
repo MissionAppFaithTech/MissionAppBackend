@@ -1,5 +1,3 @@
-import { MissionaryStatus } from '#enums/missionary/missionary_status'
-import { MembershipStatus } from '#enums/user/membership_status'
 import { UserRole } from '#enums/user/user_role'
 import CannotFollowSelfException from '#exceptions/user/cannot_follow_self_exception'
 import FollowForbiddenException from '#exceptions/user/follow_forbidden_exception'
@@ -10,15 +8,14 @@ import {
   CounterBufferService,
   withPendingDelta,
 } from '#services/shared/counter/counter_buffer_service'
-import type { FollowSide, FollowState, ListFollowsFilters } from '#types/services/user/follow'
-import { paginateByCursor } from '#utils/cursor_pagination'
+import type { FollowState } from '#types/services/user/follow'
 import db from '@adonisjs/lucid/services/db'
 import { v7 as uuidv7 } from 'uuid'
 
 const CAN_FOLLOW = new Set<string>([UserRole.MISSIONARY, UserRole.SUPPORTER])
 
 /**
- * Rede de conexões (RF 4.4.1, RF 5.2, RF 10.6, RF 11.6): apoiadores e
+ * Rede de conexões (RF 4.4.1, RF 5.2): apoiadores e
  * missionários seguem missionários públicos; ninguém segue apoiadores, ADMIN
  * não segue perfis e ninguém segue a si mesmo.
  *
@@ -154,77 +151,16 @@ export class FollowsService {
   }
 
   /**
-   * Lista seguidores de `userId`, mais recentes primeiro (RF 10.6).
-   * Restrito ao próprio dono do perfil ou a um `ADMIN`.
-   */
-  async listFollowers(actor: User, userId: string, filters: ListFollowsFilters = {}) {
-    return this.listSide(actor, userId, 'follower', filters)
-  }
-
-  /**
-   * Lista missionários seguidos por `userId`, mais recentes primeiro (RF 11.6).
-   * Restrito ao próprio dono do perfil ou a um `ADMIN`.
-   */
-  async listFollowing(actor: User, userId: string, filters: ListFollowsFilters = {}) {
-    return this.listSide(actor, userId, 'following', filters)
-  }
-
-  private async listSide(
-    actor: User,
-    userId: string,
-    side: FollowSide,
-    filters: ListFollowsFilters
-  ) {
-    if (actor.id !== userId && actor.role !== UserRole.ADMIN) {
-      throw new FollowForbiddenException('Apenas o titular do perfil pode consultar esta lista')
-    }
-
-    const owner = await User.query().where('id', userId).whereNull('deletedAt').first()
-    if (!owner) {
-      throw new UserNotFoundException()
-    }
-
-    const filterColumn = side === 'follower' ? 'followingId' : 'followerId'
-    const query = Follower.query()
-      .where(filterColumn, owner.id)
-      .whereHas(side, (user) => {
-        user.where('membershipStatus', MembershipStatus.ACTIVE).whereNull('deletedAt')
-        if (side === 'following') {
-          user.where('role', UserRole.MISSIONARY).whereExists((missionary) => {
-            missionary
-              .from('missionaries')
-              .whereColumn('missionaries.user_id', 'users.id')
-              .where('missionaries.status', MissionaryStatus.APPROVED)
-          })
-        }
-      })
-      .preload(side, (user) => user.preload('profilePicture'))
-
-    return paginateByCursor(query, {
-      column: 'followers.created_at',
-      idColumn: 'followers.id',
-      valueOf: (row) => row.createdAt.toISO()!,
-      idOf: (row) => row.id,
-      cursor: filters.cursor,
-      limit: filters.limit,
-    })
-  }
-
-  /**
    * Mesmo critério do perfil público (ADR-0036): missionário aprovado, conta
    * ativa e não removida.
    */
   private async findFollowable(targetId: string): Promise<User> {
     const target = await User.query()
       .where('id', targetId)
-      .where('role', UserRole.MISSIONARY)
-      .where('membershipStatus', MembershipStatus.ACTIVE)
-      .whereNull('deletedAt')
-      .whereExists((missionary) => {
-        missionary
-          .from('missionaries')
-          .whereColumn('missionaries.user_id', 'users.id')
-          .where('missionaries.status', MissionaryStatus.APPROVED)
+      .select('id')
+      .apply((scopes) => {
+        scopes.active()
+        scopes.approvedMissionary()
       })
       .first()
 

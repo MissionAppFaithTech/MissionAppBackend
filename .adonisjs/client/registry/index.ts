@@ -200,6 +200,12 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"public"],[0,"missionaries"],[1,"username"]],
     types: placeholder as Registry['v1.public.missionaries.show']['types'],
   },
+  'v1.public.supporters.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/public/supporters/:username',
+    tokens: [[0,"api"],[0,"v1"],[0,"public"],[0,"supporters"],[1,"username"]],
+    types: placeholder as Registry['v1.public.supporters.show']['types'],
+  },
   'v1.public.missionaries.donation': {
     methods: ["GET","HEAD"],
     pattern: '/api/v1/public/missionaries/:username/donation',
