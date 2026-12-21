@@ -76,7 +76,7 @@ const TABLES: readonly TableSpec[] = [
 ]
 
 /**
- * Rotação idempotente de chaves em lote (ADR-0043 / ADR-0045).
+ * Rotação idempotente de chaves em lote (ADR-0043 / ADR-0046).
  * Percorre tabelas por keyset (`id > lastId`), re-criptografa apenas colunas
  * cujo `kid` difere da chave ativa do KMS (ou formatos legados) e pula as demais.
  */

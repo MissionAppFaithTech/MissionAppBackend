@@ -82,7 +82,7 @@ export function isWebBffRequest(ctx: HttpContext): boolean {
 }
 
 /**
- * Seam único de sanitização e selagem de respostas (ADR-0045 — Zero-Trust BFF).
+ * Seam único de sanitização e selagem de respostas (ADR-0046 — Zero-Trust BFF).
  *
  * - Para tráfego oriundo do BFF web (`x-client-type: web`) ou quando o browser
  *   envia `x-client-encryption-key`, redige toda PII confidencial (`email`,

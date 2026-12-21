@@ -83,7 +83,7 @@ export default class User extends compose(
 
   /**
    * Busca usuário pelo e-mail usando o índice cego HMAC-SHA256 (`email_hash`),
-   * já que `users.email` fica cifrado em repouso (ADR-0045).
+   * já que `users.email` fica cifrado em repouso (ADR-0046).
    */
   static async findByEmail(email: string): Promise<User | null> {
     return this.query().where('email_hash', new BlindIndex().email(email)).first()

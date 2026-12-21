@@ -19,5 +19,5 @@ const uniqueEmailHashRule = vine.createRule(async (value, _options, field) => {
 export const email = () =>
   vine.string().trim().email().normalizeEmail({ gmail_remove_dots: false }).maxLength(254)
 
-/** E-mail único verificado pelo índice cego `users.email_hash` (ADR-0045). */
+/** E-mail único verificado pelo índice cego `users.email_hash` (ADR-0046). */
 export const uniqueEmail = () => email().use(uniqueEmailHashRule())

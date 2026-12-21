@@ -14,7 +14,7 @@ export type CryptoConfigSnapshot = {
 
 /**
  * Validação fail-closed das chaves criptográficas no boot da aplicação
- * (ADR-0043 / ADR-0045). Garante entropia mínima, isolamento estrito entre
+ * (ADR-0043 / ADR-0046). Garante entropia mínima, isolamento estrito entre
  * domínios (`APP_KEY`, `FINANCIAL`, `PII`, `BLIND_INDEX`) e presença da chave
  * RSA de envelope ponta-a-ponta em produção.
  *

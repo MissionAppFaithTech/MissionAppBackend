@@ -67,7 +67,7 @@ function findLeakedPlaintextField(
 /**
  * Abre `encryptedEnvelope` (JWE `RSA-OAEP-256` + `A256GCM`) enviado pelo
  * browser através do BFF e mescla recursivamente os campos decifrados no corpo
- * da requisição antes da validação do VineJS (ADR-0045).
+ * da requisição antes da validação do VineJS (ADR-0046).
  *
  * Para tráfego oriundo do BFF web (`x-client-type: web`), opera em modo
  * fail-closed: rejeita com 422 `E_INVALID_ENCRYPTED_ENVELOPE` qualquer campo

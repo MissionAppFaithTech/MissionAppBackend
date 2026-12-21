@@ -9,7 +9,7 @@ const KID_PREFIX_PATTERN = /^k:([0-9a-f]{8}):(.+)$/s
 /**
  * Fingerprint determinístico curto (8 hex = 32 bits) da chave ativa, usado
  * apenas para identificar se um ciphertext precisa de re-criptografia durante
- * uma rotação (ADR-0043 / ADR-0045). Não expõe material de chave.
+ * uma rotação (ADR-0043 / ADR-0046). Não expõe material de chave.
  */
 export function keyFingerprint(secret: string): string {
   return createHash('sha256').update(`missionapp:kid:v1:${secret}`).digest('hex').slice(0, 8)

@@ -43,7 +43,7 @@ const encryptionConfig = defineConfig({
 
     /**
      * Dados pessoais confidenciais (email, telefone privado, documento de
-     * identidade, CEP e bairro de atuação — ADR-0045). Isolado do APP_KEY e
+     * identidade, CEP e bairro de atuação — ADR-0046). Isolado do APP_KEY e
      * da chave financeira.
      */
     pii: drivers.aes256gcm({

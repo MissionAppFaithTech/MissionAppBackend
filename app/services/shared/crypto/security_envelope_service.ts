@@ -63,7 +63,7 @@ function generateEphemeralKeyEntry(): KeyEntry {
 /**
  * Envelope criptográfico ponta-a-ponta (JWE `RSA-OAEP-256` + `A256GCM`) para
  * proteger PII confidencial entre o Browser e o Backend contra MITM e leitura
- * em texto plano no BFF (ADR-0045).
+ * em texto plano no BFF (ADR-0046).
  *
  * - Escrita (Browser → BFF → Backend): o browser cifra com a chave pública
  *   publicada aqui (validada por fingerprint SPKI pinado) e o BFF repassa

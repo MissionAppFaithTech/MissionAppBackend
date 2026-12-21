@@ -499,9 +499,7 @@ paths:
       summary: Lista agências missionárias
       description: >-
         Consulta pública (sem autenticação) usada pelo cadastro de missionário
-        para escolher agências missionárias antes de a conta existir. Limitada a 20
-        requisições por janela de 60 segundos por IP; pedidos do servidor do BFF sem IP de
-        usuário (busca cacheada no Next, ADR-0041) têm cota própria de 600/min.
+        para escolher agências missionárias antes de a conta existir. Sem login, limitada a 1500 requisições por minuto por IP (teto contra abuso: muitos visitantes dividem o IP em redes compartilhadas); pedidos do servidor do BFF sem IP de usuário (busca cacheada no Next, ADR-0041) têm cota própria de 1500/min. Com token, conta no teto de 700/min do usuário. A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60`; a logada, `private, no-store` (ADR-0045).
       security: []
       parameters:
         - name: search
@@ -567,7 +565,7 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Limite de consultas por IP excedido. Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido (1500/min por IP sem login; 700/min por usuário com token). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até a janela do rate limit expirar.
@@ -622,8 +620,7 @@ paths:
       summary: Exibe uma agência missionária
       description: >-
         Consulta pública (sem autenticação) usada pelo cadastro de missionário
-        para escolher agências missionárias antes de a conta existir. Limitada a 20
-        requisições por janela de 60 segundos por IP.
+        para escolher agências missionárias antes de a conta existir. Sem login, limitada a 1500 requisições por minuto por IP; com token, conta no teto de 700/min do usuário. A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60` (ADR-0045).
       security: []
       parameters:
         - $ref: '#/components/parameters/MissionaryAgencyId'
@@ -651,7 +648,7 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Limite de consultas por IP excedido. Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido (1500/min por IP sem login; 700/min por usuário com token). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até a janela do rate limit expirar.
@@ -779,9 +776,7 @@ paths:
       summary: Lista comunidades de fé
       description: >-
         Consulta pública (sem autenticação) usada pelo cadastro de missionário
-        para escolher comunidades de fé antes de a conta existir. Limitada a 20
-        requisições por janela de 60 segundos por IP; pedidos do servidor do BFF sem IP de
-        usuário (busca cacheada no Next, ADR-0041) têm cota própria de 600/min.
+        para escolher comunidades de fé antes de a conta existir. Sem login, limitada a 1500 requisições por minuto por IP (teto contra abuso: muitos visitantes dividem o IP em redes compartilhadas); pedidos do servidor do BFF sem IP de usuário (busca cacheada no Next, ADR-0041) têm cota própria de 1500/min. Com token, conta no teto de 700/min do usuário. A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60`; a logada, `private, no-store` (ADR-0045).
       security: []
       parameters:
         - name: search
@@ -847,7 +842,7 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Limite de consultas por IP excedido. Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido (1500/min por IP sem login; 700/min por usuário com token). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até a janela do rate limit expirar.
@@ -902,8 +897,7 @@ paths:
       summary: Exibe uma comunidade de fé
       description: >-
         Consulta pública (sem autenticação) usada pelo cadastro de missionário
-        para escolher comunidades de fé antes de a conta existir. Limitada a 20
-        requisições por janela de 60 segundos por IP.
+        para escolher comunidades de fé antes de a conta existir. Sem login, limitada a 1500 requisições por minuto por IP; com token, conta no teto de 700/min do usuário. A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60` (ADR-0045).
       security: []
       parameters:
         - $ref: '#/components/parameters/FaithCommunityId'
@@ -931,7 +925,7 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Limite de consultas por IP excedido. Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido (1500/min por IP sem login; 700/min por usuário com token). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até a janela do rate limit expirar.
@@ -1054,9 +1048,7 @@ paths:
         públicos aprovados (ADR-0036): identificação, agência, comunidade de fé,
         aba Sobre, local de atuação (cidade/estado/país), contadores e contato
         público. Só missionários com perfil aprovado e conta ativa são visíveis;
-        os demais respondem o mesmo 404. Rate limit de 60 consultas por minuto
-        por IP; o servidor do BFF sem IP de usuário (renderização pública com
-        cache) tem orçamento próprio de 600 por minuto.
+        os demais respondem o mesmo 404. Rate limit de 1500 consultas por minuto por IP (teto contra abuso: muitos visitantes dividem o IP em redes compartilhadas); o servidor do BFF sem IP de usuário (renderização pública com cache) tem orçamento próprio de 1500 por minuto; com token, conta no teto de 700/min do usuário. A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60`; a logada, `private, no-store` (ADR-0045).
       security: []
       parameters:
         - name: username

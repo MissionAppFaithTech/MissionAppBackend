@@ -12,7 +12,7 @@ export type DecryptedDataKeyResult = {
 }
 
 /**
- * Seam de KMS para Envelope Encryption (ADR-0043 / ADR-0045).
+ * Seam de KMS para Envelope Encryption (ADR-0043 / ADR-0046).
  *
  * Dois adapters reais satisfazem esta interface:
  * - `LocalEnvKmsAdapter` (`KMS_DRIVER=local`): KEKs derivadas de variáveis de ambiente.

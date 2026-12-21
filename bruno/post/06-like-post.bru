@@ -16,4 +16,6 @@ auth:bearer {
 
 docs {
   Curte a postagem (idempotente). `likesCount` já soma o delta pendente (ADR-0044).
+  Segue a visibilidade da leitura: postagem de perfil nao publico responde 404 para quem
+  nao e o dono nem ADMIN.
 }

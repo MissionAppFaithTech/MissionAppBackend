@@ -2,6 +2,7 @@ import { MediaAssetPurpose } from '#enums/media_asset/media_asset_purpose'
 import { MediaAssetStatus } from '#enums/media_asset/media_asset_status'
 import MediaAsset from '#models/media_asset'
 import { createTestUser } from '#tests/functional/auth/helpers'
+import { assertNoStorageInternals } from '#tests/functional/media_asset/helpers'
 import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
 import { test } from '@japa/runner'
@@ -44,9 +45,12 @@ test.group('Media uploads', (group) => {
 
     assert.equal(mediaAsset.status, MediaAssetStatus.PENDING_UPLOAD)
     assert.isNull(mediaAsset.url)
-    assert.match(mediaAsset.fileKey, new RegExp(`^posts/images/${user.id}/.+\\.jpg$`))
+    // NOTE: a chave fica só no banco e na URL assinada; a resposta não expõe o storage
+    assertNoStorageInternals(assert, mediaAsset)
+    const reserved = await MediaAsset.findOrFail(mediaAsset.id)
+    assert.match(reserved.fileKey, new RegExp(`^posts/images/${user.id}/.+\\.jpg$`))
     assert.equal(upload.method, 'PUT')
-    assert.include(upload.url, mediaAsset.fileKey)
+    assert.include(upload.url, reserved.fileKey)
 
     // NOTE: regressão de segurança — sem estes headers assinados o cliente
     // poderia enviar qualquer tipo/tamanho de arquivo para o bucket público
@@ -117,6 +121,7 @@ test.group('Media uploads', (group) => {
       .post(completionUrl)
       .header('Authorization', `Bearer ${accessToken}`)
     completion.assertStatus(202)
+    assertNoStorageInternals(assert, (completion.body() as ApiBody).data.mediaAsset)
 
     const asset = await MediaAsset.findOrFail(mediaAssetId)
     assert.equal(asset.status, MediaAssetStatus.PROCESSING)
@@ -137,7 +142,7 @@ test.group('Media uploads', (group) => {
     afterReady.assertBodyContains({ code: 'E_MEDIA_ASSET_INVALID_STATUS' })
   })
 
-  test('detalha o asset apenas para o autor', async ({ client }) => {
+  test('detalha o asset apenas para o autor', async ({ client, assert }) => {
     const { user, password } = await createTestUser()
     const accessToken = await loginAndGetAccessToken(user.email, password, client)
 
@@ -153,6 +158,7 @@ test.group('Media uploads', (group) => {
 
     const own = await client.get(showUrl).header('Authorization', `Bearer ${accessToken}`)
     own.assertStatus(200)
+    assertNoStorageInternals(assert, (own.body() as ApiBody).data.mediaAsset)
 
     const { user: other, password: otherPassword } = await createTestUser()
     const otherToken = await loginAndGetAccessToken(other.email, otherPassword, client)

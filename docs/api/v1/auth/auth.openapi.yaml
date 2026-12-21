@@ -367,7 +367,7 @@ paths:
     get:
       operationId: securityEnvelopeKeyShow
       tags: [auth]
-      summary: Chave pública RSA-OAEP-256 para envelope ponta-a-ponta de PII (ADR-0045)
+      summary: Chave pública RSA-OAEP-256 para envelope ponta-a-ponta de PII (ADR-0046)
       description: >-
         Retorna a chave pública ativa e seu fingerprint `spkiSha256` para
         pinning anti-MITM no browser antes de selar campos confidenciais

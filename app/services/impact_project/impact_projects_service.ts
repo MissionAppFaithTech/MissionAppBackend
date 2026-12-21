@@ -1,6 +1,4 @@
 import { MediaAssetPurpose } from '#enums/media_asset/media_asset_purpose'
-import { MissionaryStatus } from '#enums/missionary/missionary_status'
-import { MembershipStatus } from '#enums/user/membership_status'
 import { UserRole } from '#enums/user/user_role'
 import MediaAssetsDiscarded from '#events/media_asset/media_assets_discarded'
 import ImpactProjectAlreadyExistsException from '#exceptions/impact_project/impact_project_already_exists_exception'
@@ -11,7 +9,9 @@ import ImpactProject from '#models/impact_project'
 import Missionary from '#models/missionary'
 import type User from '#models/user'
 import { MediaAttachmentService } from '#services/media_asset/media_attachment_service'
+import { whereMissionaryVisibleTo } from '#services/missionary/missionary_visibility'
 import { ResolveMissionaryService } from '#services/missionary/resolve_missionary_service'
+import { PublicReadCache } from '#services/shared/cache/public_read_cache'
 import { paginateByCursor } from '#utils/cursor_pagination'
 import { escapeLike } from '#utils/escape_like'
 import db from '@adonisjs/lucid/services/db'
@@ -42,6 +42,13 @@ type UpdateImpactProjectPayload = {
   coverImageAssetId?: string
   videoUrl?: string | null
 }
+
+/**
+ * Respostas anônimas da listagem e do detalhe (ADR-0045): a escrita do dono ou
+ * do admin invalida na hora; mudanças de visibilidade do missionário
+ * (aprovação, desativação) aparecem em até 30 s.
+ */
+export const impactProjectsPublicCache = new PublicReadCache('impact_projects')
 
 /**
  * Centraliza o CRUD de projetos de impacto — um por missionário — com
@@ -95,32 +102,14 @@ export class ImpactProjectsService {
     return project
   }
 
-  /**
-   * Esconde o projeto de missionário com a conta desativada (exclusão lógica)
-   * e, para quem não é admin nem o próprio missionário, o de quem não tem
-   * perfil público — a mesma regra de `PublicMissionaryProfileService`: perfil
-   * `APPROVED`, papel `MISSIONARY` e conta `ACTIVE`. Assim o dono vê o próprio
-   * projeto antes da aprovação.
-   */
+  /** Regra de `whereMissionaryVisibleTo`: perfil público, ou o dono e o admin. */
   private visible(
     query: ModelQueryBuilderContract<typeof ImpactProject>,
     viewer: User | null = null
   ) {
-    return query.whereHas('missionary', (missionary) => {
-      missionary.whereHas('user', (user) => user.whereNull('deletedAt'))
-      if (viewer?.role === UserRole.ADMIN) return
-
-      missionary.where((visibility) => {
-        visibility
-          .where('status', MissionaryStatus.APPROVED)
-          .whereHas('user', (user) =>
-            user
-              .where('role', UserRole.MISSIONARY)
-              .where('membershipStatus', MembershipStatus.ACTIVE)
-          )
-        if (viewer) visibility.orWhere('userId', viewer.id)
-      })
-    })
+    return query.whereHas('missionary', (missionary) =>
+      whereMissionaryVisibleTo(missionary, viewer)
+    )
   }
 
   async create(actor: User, payload: CreateImpactProjectPayload): Promise<ImpactProject> {
@@ -156,6 +145,8 @@ export class ImpactProjectsService {
       )
     })
 
+    await impactProjectsPublicCache.invalidate()
+
     return this.show(project.id, actor)
   }
 
@@ -165,17 +156,7 @@ export class ImpactProjectsService {
     payload: UpdateImpactProjectPayload
   ): Promise<ImpactProject> {
     const discarded = await db.transaction(async (trx) => {
-      const project = await ImpactProject.query({ client: trx })
-        .where('id', id)
-        .preload('missionary')
-        .forUpdate()
-        .first()
-
-      if (!project) {
-        throw new ImpactProjectNotFoundException('Projeto de impacto não encontrado')
-      }
-
-      this.assertCanManage(actor, project.missionary.userId)
+      const project = await this.findForWrite(actor, id, trx)
 
       const coverChanged =
         payload.coverImageAssetId !== undefined &&
@@ -198,6 +179,8 @@ export class ImpactProjectsService {
       return coverChanged ? [previousCover] : []
     })
 
+    await impactProjectsPublicCache.invalidate()
+
     if (discarded.length > 0) {
       await MediaAssetsDiscarded.dispatch(discarded)
     }
@@ -207,24 +190,36 @@ export class ImpactProjectsService {
 
   async destroy(actor: User, id: string): Promise<void> {
     const discarded = await db.transaction(async (trx) => {
-      const project = await ImpactProject.query({ client: trx })
-        .where('id', id)
-        .preload('missionary')
-        .forUpdate()
-        .first()
-
-      if (!project) {
-        throw new ImpactProjectNotFoundException('Projeto de impacto não encontrado')
-      }
-
-      this.assertCanManage(actor, project.missionary.userId)
+      const project = await this.findForWrite(actor, id, trx)
 
       await project.delete()
 
       return [project.coverImageAssetId]
     })
 
+    await impactProjectsPublicCache.invalidate()
     await MediaAssetsDiscarded.dispatch(discarded)
+  }
+
+  /**
+   * Trava o projeto para escrita e confere se `actor` pode alterá-lo.
+   *
+   * @throws {ImpactProjectNotFoundException} Projeto inexistente.
+   */
+  private async findForWrite(actor: User, id: string, trx: TransactionClientContract) {
+    const project = await ImpactProject.query({ client: trx })
+      .where('id', id)
+      .preload('missionary')
+      .forUpdate()
+      .first()
+
+    if (!project) {
+      throw new ImpactProjectNotFoundException('Projeto de impacto não encontrado')
+    }
+
+    this.assertCanManage(actor, project.missionary.userId)
+
+    return project
   }
 
   private withMedia(query: ModelQueryBuilderContract<typeof ImpactProject>) {

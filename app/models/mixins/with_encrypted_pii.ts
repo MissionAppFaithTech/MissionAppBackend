@@ -27,7 +27,7 @@ function isEncryptedValue(value: unknown): value is string {
 
 /**
  * Mixin Lucid profundo para criptografia transparente de campos PII em repouso
- * com KMS Envelope Encryption + AAD por linha/coluna (ADR-0045).
+ * com KMS Envelope Encryption + AAD por linha/coluna (ADR-0046).
  *
  * - `@beforeSave`: garante `id` UUID v7, calcula blind indexes configurados,
  *   cifra campos sujos/em claro e guarda o texto plano em WeakMap temporário.

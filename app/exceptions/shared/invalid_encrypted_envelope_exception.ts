@@ -2,7 +2,7 @@ import { Exception } from '@adonisjs/core/exceptions'
 
 /**
  * Envelope JWE ponta-a-ponta malformado, expirado, com `purpose` incompatível
- * ou selado com chave desconhecida (ADR-0045).
+ * ou selado com chave desconhecida (ADR-0046).
  */
 export default class InvalidEncryptedEnvelopeException extends Exception {
   static status = 422

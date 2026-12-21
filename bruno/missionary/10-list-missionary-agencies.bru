@@ -21,8 +21,8 @@ docs {
   Lista as agencias missionarias disponiveis para vinculacao de perfil.
 
   Consulta pública (sem autenticação), usada no cadastro de missionário
-  antes de a conta existir. Limitada a 20 requisições por 60 segundos
-  por IP (429 + Retry-After ao exceder; corpo no envelope de erro do
+  antes de a conta existir. Sem login, limitada a 1500 requisições por minuto
+  por IP; com token, conta no teto de 700/min do usuário (ADR-0045) (429 + Retry-After ao exceder; corpo no envelope de erro do
   ADR-0034 com `code: E_TOO_MANY_REQUESTS` e `meta.retryAfterSeconds`).
 
   Busca sem diferenciar maiúsculas nem acentos (ADR-0041): `search` com

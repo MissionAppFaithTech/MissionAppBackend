@@ -1,4 +1,4 @@
-# [ADR-0045]: Criptografia de PII Confidencial com KMS, Blind Indexes e Envelope Ponta-a-Ponta Anti-MITM/BFF
+# [ADR-0046]: Criptografia de PII Confidencial com KMS, Blind Indexes e Envelope Ponta-a-Ponta Anti-MITM/BFF
 
 ## Dados
 

@@ -3,8 +3,10 @@ import { MediaAssetStatus } from '#enums/media_asset/media_asset_status'
 import { MissionaryStatus } from '#enums/missionary/missionary_status'
 import { UserRole } from '#enums/user/user_role'
 import ImpactProject from '#models/impact_project'
+import cache from '#services/shared/cache/cache'
 import { createTestUser } from '#tests/functional/auth/helpers'
 import {
+  assertNoStorageInternals,
   createTestMediaAsset,
   loginAs,
   queuedDiscardIds,
@@ -12,6 +14,7 @@ import {
 import type { ApiBody } from '#tests/functional/media_asset/helpers'
 import { createActiveMissionary } from '#tests/functional/follower/helpers'
 import { createMissionaryTestUser } from '#tests/functional/missionary/helpers'
+import { PublicReadCache } from '#services/shared/cache/public_read_cache'
 import router from '@adonisjs/core/services/router'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { test } from '@japa/runner'
@@ -37,6 +40,7 @@ async function coverIdOf(user: Parameters<typeof createTestMediaAsset>[0]) {
 
 test.group('Impact projects - CRUD', (group) => {
   group.each.setup(async () => {
+    await new PublicReadCache('impact_projects').invalidate()
     const rollback = await testUtils.db().wrapInGlobalTransaction()
     return rollback
   })
@@ -58,6 +62,7 @@ test.group('Impact projects - CRUD', (group) => {
     assert.equal(stored.missionaryId, missionary.id)
     assert.equal(stored.coverImage.id, cover.id)
     assert.isString(stored.coverImage.url)
+    assertNoStorageInternals(assert, stored.coverImage)
     // NOTE: o link colado vira o endereço de embed (RF 9.2)
     assert.equal(stored.videoUrl, YOUTUBE_EMBED)
     assert.notProperty(stored, 'videoAssetId')
@@ -202,6 +207,7 @@ test.group('Impact projects - CRUD', (group) => {
 
 test.group('Impact projects - listagem por cursor (ADR-0033)', (group) => {
   group.each.setup(async () => {
+    await new PublicReadCache('impact_projects').invalidate()
     const rollback = await testUtils.db().wrapInGlobalTransaction()
     return rollback
   })
@@ -257,6 +263,7 @@ test.group('Impact projects - listagem por cursor (ADR-0033)', (group) => {
 
 test.group('Impact projects - permissões', (group) => {
   group.each.setup(async () => {
+    await new PublicReadCache('impact_projects').invalidate()
     const rollback = await testUtils.db().wrapInGlobalTransaction()
     return rollback
   })
@@ -362,6 +369,7 @@ test.group('Impact projects - permissões', (group) => {
 
 test.group('Impact projects - leitura pública (RF 9.3)', (group) => {
   group.each.setup(async () => {
+    await new PublicReadCache('impact_projects').invalidate()
     const rollback = await testUtils.db().wrapInGlobalTransaction()
     return rollback
   })
@@ -397,6 +405,7 @@ test.group('Impact projects - leitura pública (RF 9.3)', (group) => {
     const detail = await client.get(url.show(id))
     detail.assertStatus(200)
     assert.equal((detail.body() as ApiBody).data.impactProject.title, 'Projeto Público')
+    assertNoStorageInternals(assert, (detail.body() as ApiBody).data.impactProject.coverImage)
   })
 
   test('filtra pelo username do missionário, como na URL do perfil público', async ({
@@ -505,5 +514,96 @@ test.group('Impact projects - leitura pública (RF 9.3)', (group) => {
       .bearerToken('token-invalido')
 
     response.assertStatus(200)
+  })
+})
+
+test.group('Impact projects - cache da leitura anônima (ADR-0045)', (group) => {
+  group.each.setup(async () => {
+    await new PublicReadCache('impact_projects').invalidate()
+    const rollback = await testUtils.db().wrapInGlobalTransaction()
+    return rollback
+  })
+
+  async function ownerWithProject(client: Parameters<typeof loginAs>[0], title: string) {
+    const owner = await createActiveMissionary()
+    const token = await loginAs(client, owner.user, owner.password)
+    const response = await client
+      .post(url.store())
+      .bearerToken(token)
+      .json({ title, description: 'Descrição', coverImageAssetId: await coverIdOf(owner.user) })
+    response.assertStatus(200)
+    return { owner, token, id: (response.body() as ApiBody).data.impactProject.id as string }
+  }
+
+  const titlesOf = (response: { body(): unknown }) =>
+    (response.body() as ApiBody).data.impactProjects.map((project: any) => project.title)
+
+  test('a leitura anônima vem do cache; a logada vai sempre ao banco', async ({
+    client,
+    assert,
+  }) => {
+    const { owner, token, id } = await ownerWithProject(client, 'Original')
+    const byOwner = { missionaryId: owner.missionary.id }
+
+    const first = await client.get(url.show(id))
+    first.assertStatus(200)
+    await client.get(url.index()).qs(byOwner)
+
+    // Mudança fora dos fluxos do dono (sem invalidação): o anônimo vê a cópia em cache
+    await ImpactProject.query().where('id', id).update({ title: 'Mudado no banco' })
+
+    const cachedShow = await client.get(url.show(id))
+    const cachedList = await client.get(url.index()).qs(byOwner)
+    assert.equal((cachedShow.body() as ApiBody).data.impactProject.title, 'Original')
+    assert.deepEqual(titlesOf(cachedList), ['Original'])
+
+    const logged = await client.get(url.show(id)).bearerToken(token)
+    assert.equal((logged.body() as ApiBody).data.impactProject.title, 'Mudado no banco')
+  })
+
+  test('criar, editar e remover pelo dono invalidam o cache anônimo na hora', async ({
+    client,
+    assert,
+  }) => {
+    const owner = await createActiveMissionary()
+    const token = await loginAs(client, owner.user, owner.password)
+    const byOwner = { missionaryId: owner.missionary.id }
+
+    const empty = await client.get(url.index()).qs(byOwner)
+    assert.deepEqual(titlesOf(empty), [])
+
+    const created = await client
+      .post(url.store())
+      .bearerToken(token)
+      .json({ title: 'Novo', description: 'D', coverImageAssetId: await coverIdOf(owner.user) })
+    const id = (created.body() as ApiBody).data.impactProject.id as string
+    assert.deepEqual(titlesOf(await client.get(url.index()).qs(byOwner)), ['Novo'])
+    await client.get(url.show(id))
+
+    await client.patch(url.update(id)).bearerToken(token).json({ title: 'Editado' })
+    const shown = await client.get(url.show(id))
+    assert.equal((shown.body() as ApiBody).data.impactProject.title, 'Editado')
+    assert.deepEqual(titlesOf(await client.get(url.index()).qs(byOwner)), ['Editado'])
+
+    await client.delete(url.destroy(id)).bearerToken(token)
+    const removed = await client.get(url.show(id))
+    removed.assertStatus(404)
+    assert.deepEqual(titlesOf(await client.get(url.index()).qs(byOwner)), [])
+  })
+
+  test('sem o Dragonfly a leitura anônima segue direto do banco', async ({ client, assert }) => {
+    const { id } = await ownerWithProject(client, 'Sem cache')
+    const originalGet = cache.get.bind(cache)
+    cache.get = async () => {
+      throw new Error('dragonfly down')
+    }
+
+    try {
+      const response = await client.get(url.show(id))
+      response.assertStatus(200)
+      assert.equal((response.body() as ApiBody).data.impactProject.title, 'Sem cache')
+    } finally {
+      cache.get = originalGet
+    }
   })
 })

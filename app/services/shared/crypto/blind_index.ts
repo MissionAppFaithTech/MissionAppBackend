@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto'
 
 /**
  * Índice cego (blind index) determinístico via HMAC-SHA256 com chave própria
- * (`PII_BLIND_INDEX_KEY`), independente de `PII_ENCRYPTION_KEY` (ADR-0045).
+ * (`PII_BLIND_INDEX_KEY`), independente de `PII_ENCRYPTION_KEY` (ADR-0046).
  *
  * Permite buscas exatas (`WHERE email_hash = ?`) e constraints `UNIQUE` no
  * PostgreSQL enquanto as colunas reais (`email`, `identity_document`) ficam
