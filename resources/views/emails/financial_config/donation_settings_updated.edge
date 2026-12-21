@@ -1,0 +1,47 @@
+@component('emails/components/base', { brandName })
+  @slot('preheader')
+    Seus dados de doação no
+    {{ brandName }}
+    foram atualizados.
+  @end
+
+  <h1
+    class="text-heading"
+    style="margin: 0 0 16px; font-size: 20px; line-height: 1.3; color: #18181b; font-weight: 700;"
+  >
+    Seus dados de doação foram alterados
+  </h1>
+
+  <p class="text-body" style="margin: 0 0 16px; font-size: 15px; line-height: 1.6; color: #3f3f46;">
+    Olá,
+    {{ fullName }}.
+  </p>
+
+  <p class="text-body" style="margin: 0 0 16px; font-size: 15px; line-height: 1.6; color: #3f3f46;">
+    Registramos uma atualização em
+    <strong class="text-heading" style="color: #18181b;">{{ sectionsLabel }}</strong>
+    na sua Área de Doações
+    {{
+      changedByAdmin
+        ? 'realizada por um administrador da plataforma.'
+        : 'na sua conta.'
+    }}
+  </p>
+
+  <p class="text-body" style="margin: 0 0 32px; font-size: 15px; line-height: 1.6; color: #3f3f46;">
+    Se você reconhece essa alteração, nenhuma ação é necessária. Caso contrário, troque sua senha imediatamente e entre em contato com o nosso suporte para proteger as doações direcionadas ao seu ministério.
+  </p>
+
+  <table role="presentation" cellpadding="0" cellspacing="0">
+    <tr>
+      <td style="border-radius: 8px; background-color: #4f46e5;">
+        <a
+          href="mailto:{{ supportEmail }}"
+          style="display: inline-block; padding: 12px 28px; font-size: 15px; font-weight: 600; color: #ffffff; text-decoration: none;"
+        >
+          Falar com o suporte
+        </a>
+      </td>
+    </tr>
+  </table>
+@end

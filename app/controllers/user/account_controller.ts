@@ -9,10 +9,12 @@ import { toDeviceMetadata } from '#utils/client_metadata'
 import { closeAccountValidator } from '#validators/user/close_account'
 import { signupValidator } from '#validators/user/signup'
 import type { HttpContext } from '@adonisjs/core/http'
+import { sanitizeConfidentialResponse } from '#services/shared/crypto/confidential_response_sealer'
 import UserTransformer from '#transformers/user_transformer'
 
 export default class AccountController {
-  async store({ request, serialize, auth }: HttpContext) {
+  async store(ctx: HttpContext) {
+    const { request, serialize, auth } = ctx
     const validated = await request.validateUsing(signupValidator)
     // NOTE: headers inválidos respondem 422 antes de criar a conta; depois disso
     // a nova tentativa falharia com "e-mail já em uso".
@@ -42,10 +44,12 @@ export default class AccountController {
 
     await UserRegistered.dispatch(user.id, user.fullName, user.email, user.role)
 
-    return serialize({
+    const serialized = await serialize({
       user: UserTransformer.transform(user),
       ...tokens,
     })
+
+    return sanitizeConfidentialResponse(ctx, serialized)
   }
 
   async destroy({ auth, request, serialize }: HttpContext) {

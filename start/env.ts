@@ -25,7 +25,29 @@ export default await Env.create(new URL('../', import.meta.url), {
   // ou vazar um não comprometa o outro. Durante uma rotação, a chave anterior vai
   // em _PREVIOUS_KEYS (separadas por vírgula), usada só para descriptografar.
   FINANCIAL_DATA_ENCRYPTION_KEY: Env.schema.secret(),
-  FINANCIAL_DATA_ENCRYPTION_PREVIOUS_KEYS: Env.schema.string.optional(),
+  FINANCIAL_DATA_ENCRYPTION_PREVIOUS_KEYS: Env.schema.secret.optional(),
+
+  // NOTE: chaves dedicadas para PII confidencial (email, telefone privado,
+  // documento de identidade, CEP/bairro) e blind index HMAC-SHA256 (ADR-0045).
+  PII_ENCRYPTION_KEY: Env.schema.secret(),
+  PII_ENCRYPTION_PREVIOUS_KEYS: Env.schema.secret.optional(),
+  PII_BLIND_INDEX_KEY: Env.schema.secret(),
+
+  // NOTE: chave privada RSA-2048+ PKCS#8 em base64 para envelope ponta-a-ponta
+  // (Browser → Backend, anti-MITM e BFF não confiável — ADR-0045). Obrigatória
+  // em produção; em dev/test gera par efêmero quando ausente.
+  SECURITY_ENVELOPE_PRIVATE_KEY: Env.schema.secret.optional(),
+  SECURITY_ENVELOPE_PREVIOUS_PRIVATE_KEYS: Env.schema.secret.optional(),
+
+  // NOTE: KMS para envelope encryption (ADR-0043 / ADR-0045). `local` usa as
+  // chaves de ambiente como KEKs; `aws_kms` delega GenerateDataKey/Decrypt ao AWS KMS.
+  KMS_DRIVER: Env.schema.enum.optional(['local', 'aws_kms'] as const),
+  AWS_KMS_REGION: Env.schema.string.optional(),
+  AWS_KMS_ENDPOINT: Env.schema.string.optional({ format: 'url', tld: false }),
+  AWS_KMS_FINANCIAL_KEY_ID: Env.schema.string.optional(),
+  AWS_KMS_PII_KEY_ID: Env.schema.string.optional(),
+  AWS_KMS_ACCESS_KEY_ID: Env.schema.string.optional(),
+  AWS_KMS_SECRET_ACCESS_KEY: Env.schema.secret.optional(),
   APP_URL: Env.schema.string({ format: 'url', tld: false }),
 
   // Session

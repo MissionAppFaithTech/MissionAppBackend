@@ -2,8 +2,9 @@
 
 ## Dados
 
-- **Status:** 🟡 Proposto
+- **Status:** 🟢 Aceito
 - **Data:** 2026-11-23
+- **Revisão:** 2026-12-20 — KMS Envelope Encryption (`KeyManagementProvider` com `LocalEnvKmsAdapter` e `AwsKmsAdapter`), rotação idempotente via `security:reencrypt`, controles de integridade (`currentPassword`, `UserActionAudit`, e-mail de alerta) e `Cache-Control: no-store`.
 - **Proponentes:** [@devhenriquemendonca](https://github.com/devhenriquemendonca)
 
 ---
@@ -24,7 +25,8 @@ A questão central é: **com que chave e de que forma os dados bancários devem 
 
 - `config/encryption.ts` ganha o encryptor `financial` (`drivers.aes256gcm`). A chave atual vem de `FINANCIAL_DATA_ENCRYPTION_KEY` (obrigatória). Durante uma rotação, as antigas ficam em `FINANCIAL_DATA_ENCRYPTION_PREVIOUS_KEYS` (opcional, separadas por vírgula) e servem só para descriptografar.
 - `pix_key`, `agency`, `account_number`, `holder_name` e `holder_document` viram `text` e guardam só texto cifrado. Código e nome do banco e tipo de conta continuam em claro, porque são públicos e não identificam ninguém.
-- `FinancialDataCipher` (`app/services/financial_config/`) é o único ponto de leitura e escrita dessas colunas. Ele cifra com o `purpose` `financial_config:<missionaryId>:<coluna>`: um texto cifrado copiado para outra linha ou outra coluna não descriptografa.
+- `FinancialDataCipher` (`app/services/financial_config/`) delega para `KmsEnvelopeCipher` (`app/services/shared/crypto/kms/`): gera uma DEK AES-256 por gravação envolvida pela KEK do KMS (`KMS_DRIVER=local` ou `aws_kms`), grava no formato `kms:v1:<kid>:...` com AAD `financial_config:<missionaryId>:<coluna>` e mantém leitura retrocompatível com ciphertexts legados. A rotação de chaves é executada sem downtime por `node ace security:reencrypt`.
+- Alterações em chave Pix ou transferência bancária exigem `currentPassword` do titular, gravam trilha em `user_action_audits` (`DONATION_SETTINGS_UPDATED`, sem texto plano), disparam alerta de segurança por e-mail via BullMQ e todas as respostas financeiras saem com `Cache-Control: no-store, private`.
 - Um valor que não descriptografa (chave errada, rotação incompleta, adulteração) lança um erro interno e responde 500 genérico (ADR-0034), com o detalhe só no log. Ele nunca é tratado como "método pendente".
 - A leitura pública (`GET /public/missionaries/{username}/donation`) mostra o CPF do titular mascarado (`***.456.789-**`). O CNPJ sai completo, por ser dado público de cadastro. A chave Pix sai completa, porque é o que o apoiador copia para pagar.
 

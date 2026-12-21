@@ -1,5 +1,6 @@
 import EmailChanged from '#events/user/email_changed'
 import User from '#models/user'
+import { BlindIndex } from '#services/shared/crypto/blind_index'
 import { emailMask } from '#utils/email_mask'
 import { fieldValidationError } from '#utils/field_validation_error'
 import { uniqueViolationFieldError } from '#utils/unique_violation_field_error'
@@ -38,7 +39,7 @@ export class ChangeEmailService {
     }
 
     const userWithSameEmail = await User.query()
-      .where('email', payload.email)
+      .where('email_hash', new BlindIndex().email(payload.email))
       .whereNot('id', actor.id)
       .first()
 

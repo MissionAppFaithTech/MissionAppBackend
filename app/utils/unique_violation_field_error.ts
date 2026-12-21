@@ -7,12 +7,17 @@ type FieldTarget = { field: string; message: string }
 
 /** Constraints únicas que viram erro de um campo do formulário (422). */
 const UNIQUE_CONSTRAINT_FIELDS: Record<string, (identityType: IdentityType) => FieldTarget> = {
-  // NOTE: índice único do documento do missionário (tipo + documento normalizado)
+  // NOTE: índice único do documento do missionário (tipo + blind index do documento)
   uq_missionaries_identity: (identityType) => ({
     field: 'identityDocument',
     message: IDENTITY_DOCUMENT_TAKEN[identityType],
   }),
+  uq_missionaries_identity_hash: (identityType) => ({
+    field: 'identityDocument',
+    message: IDENTITY_DOCUMENT_TAKEN[identityType],
+  }),
   uq_users_email: () => ({ field: 'email', message: 'Este e-mail já está em uso.' }),
+  uq_users_email_hash: () => ({ field: 'email', message: 'Este e-mail já está em uso.' }),
   uq_users_username: () => ({ field: 'username', message: 'Nome de usuário já está em uso' }),
 }
 

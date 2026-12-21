@@ -1,46 +1,39 @@
-import encryption from '@adonisjs/core/services/encryption'
+import { getKmsEnvelopeCipher } from '#services/shared/crypto/kms/kms_factory'
 
 /** Colunas de `financial_configs` gravadas cifradas. */
 export type EncryptedFinancialField =
   'pixKey' | 'agency' | 'accountNumber' | 'holderName' | 'holderDocument'
 
 /**
- * Cifra e decifra os dados bancários de um missionário com AES-256-GCM e a
- * chave dedicada `financial` (NF 1.1).
+ * Cifra e decifra os dados bancários de um missionário usando KMS Envelope
+ * Encryption (AES-256-GCM + DEK por registro + AAD amarrada ao missionário e
+ * coluna — NF 1.1, ADR-0043).
  *
- * Cada valor é amarrado ao missionário e à coluna pelo `purpose` do GCM: um
- * texto cifrado copiado para outra linha ou outra coluna (por quem tem acesso
- * só ao banco) não descriptografa, em vez de virar a conta de outra pessoa.
+ * Mantém leitura retrocompatível com ciphertexts legados sem prefixo e
+ * tokens `k:<kid>:...` para migração sem downtime via `security:reencrypt`.
  */
 export class FinancialDataCipher {
+  readonly #cipher = getKmsEnvelopeCipher()
+
   constructor(private readonly missionaryId: string) {}
 
-  encrypt(field: EncryptedFinancialField, value: string | null): string | null {
+  async encrypt(field: EncryptedFinancialField, value: string | null): Promise<string | null> {
     if (value === null) return null
-    return encryption.use('financial').encrypt(value, { purpose: this.purposeOf(field) })
+    return this.#cipher.seal('financial', 'financial_config', this.missionaryId, field, value)
   }
 
   /**
    * Falha alto em vez de devolver `null`: tratar o valor como "não configurado"
-   * esconderia o problema e mandaria o apoiador para um método vazio. É erro
-   * interno (chave errada, chave antiga fora de `_PREVIOUS_KEYS` ou valor
-   * adulterado), então sai como 500 genérico e o detalhe fica só no log.
+   * esconderia o problema e mandaria o apoiador para um método vazio.
    *
    * @throws {Error} Valor gravado que não descriptografa.
    */
-  decrypt(field: EncryptedFinancialField, value: string | null): string | null {
+  async decrypt(field: EncryptedFinancialField, value: string | null): Promise<string | null> {
     if (value === null) return null
-
-    const plain = encryption.use('financial').decrypt<string>(value, this.purposeOf(field))
-    if (typeof plain !== 'string') {
-      throw new Error(
-        `Dado bancário ilegível em financial_configs (missionário ${this.missionaryId}, campo ${field})`
-      )
-    }
-    return plain
+    return this.#cipher.open('financial', 'financial_config', this.missionaryId, field, value)
   }
 
-  private purposeOf(field: EncryptedFinancialField): string {
-    return `financial_config:${this.missionaryId}:${field}`
+  needsReencryption(value: string | null): boolean {
+    return this.#cipher.needsReencryption('financial', value)
   }
 }

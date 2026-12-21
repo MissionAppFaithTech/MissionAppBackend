@@ -14,7 +14,7 @@ overrides:
   nodemailer: 10.6.8
   # NOTE: corrige os advisories do Snyk em undici <7.30.4 (via @elastic/transport),
   # entre eles SNYK-JS-UNDICI-23775807/23775810/23775839 (critical).
-  undici: 7.30.5
+  undici: 8.14.1
   # NOTE: corrige SNYK-JS-CROSSSPAWN-23184491/23184493 (critical) e 23184495 (high)
   # no cross-spawn 7.0.6 do cross-env (via argon2). A 7.1 mantém a API da 7.0.
   'cross-spawn@^7': 7.1.2

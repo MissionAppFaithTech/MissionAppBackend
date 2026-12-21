@@ -69,7 +69,12 @@ function anonymousRule(ctx: HttpContext, scope: string, message: string): RateLi
   }
 }
 
-/** Só o sucesso anônimo é cacheável; um 404 ou 422 não deve ficar em cache. */
+/**
+ * Só o sucesso anônimo é cacheável; um 404 ou 422 não deve ficar em cache.
+ * Respeita um `Cache-Control` já definido explicitamente pelo controller
+ * (ex.: dados públicos de doação usam `no-store, private` por integridade de
+ * pagamento — ADR-0046).
+ */
 async function respondPublicly(ctx: HttpContext, next: NextFn) {
   try {
     await next()
@@ -79,5 +84,12 @@ async function respondPublicly(ctx: HttpContext, next: NextFn) {
   }
 
   const status = ctx.response.getStatus()
-  ctx.response.header('Cache-Control', status < 300 ? PUBLIC_CACHE_CONTROL : NO_STORE)
+  if (status >= 300) {
+    ctx.response.header('Cache-Control', NO_STORE)
+    return
+  }
+
+  if (!ctx.response.getHeader('cache-control')) {
+    ctx.response.header('Cache-Control', PUBLIC_CACHE_CONTROL)
+  }
 }

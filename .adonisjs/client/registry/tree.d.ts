@@ -3,8 +3,14 @@ import type { routes } from './index.ts'
 
 export interface ApiDefinition {
   v1: {
+    security: {
+      envelopeKey: {
+        show: typeof routes['v1.security.envelope_key.show']
+      }
+    }
     account: {
       store: typeof routes['v1.account.store']
+      destroy: typeof routes['v1.account.destroy']
     }
     missionaryAccounts: {
       store: typeof routes['v1.missionary_accounts.store']
@@ -36,6 +42,9 @@ export interface ApiDefinition {
       update: typeof routes['v1.posts.update']
       destroy: typeof routes['v1.posts.destroy']
     }
+    feeds: {
+      index: typeof routes['v1.feeds.index']
+    }
     missionaryAgencies: {
       index: typeof routes['v1.missionary_agencies.index']
       store: typeof routes['v1.missionary_agencies.store']
@@ -53,6 +62,7 @@ export interface ApiDefinition {
     public: {
       missionaries: {
         show: typeof routes['v1.public.missionaries.show']
+        donation: typeof routes['v1.public.missionaries.donation']
       }
     }
     auth: {
@@ -81,8 +91,26 @@ export interface ApiDefinition {
       show: typeof routes['v1.profile.show']
       update: typeof routes['v1.profile.update']
     }
+    accountEmail: {
+      update: typeof routes['v1.account_email.update']
+    }
     accountPassword: {
       update: typeof routes['v1.account_password.update']
+    }
+    userFollows: {
+      show: typeof routes['v1.user_follows.show']
+      store: typeof routes['v1.user_follows.store']
+      destroy: typeof routes['v1.user_follows.destroy']
+    }
+    followers: {
+      index: typeof routes['v1.followers.index']
+    }
+    following: {
+      index: typeof routes['v1.following.index']
+    }
+    postLikes: {
+      store: typeof routes['v1.post_likes.store']
+      destroy: typeof routes['v1.post_likes.destroy']
     }
     missionary: {
       about: {
@@ -98,6 +126,10 @@ export interface ApiDefinition {
       workAddress: {
         update: typeof routes['v1.missionary.work_address.update']
       }
+      donationSettings: {
+        show: typeof routes['v1.missionary.donation_settings.show']
+        update: typeof routes['v1.missionary.donation_settings.update']
+      }
       admin: {
         about: {
           update: typeof routes['v1.missionary.admin.about.update']
@@ -110,6 +142,10 @@ export interface ApiDefinition {
         }
         workAddress: {
           update: typeof routes['v1.missionary.admin.work_address.update']
+        }
+        donationSettings: {
+          show: typeof routes['v1.missionary.admin.donation_settings.show']
+          update: typeof routes['v1.missionary.admin.donation_settings.update']
         }
       }
     }

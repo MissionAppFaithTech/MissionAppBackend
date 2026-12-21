@@ -6,6 +6,12 @@ import type { ApiDefinition } from './tree.d.ts'
 const placeholder: any = {}
 
 const routes = {
+  'v1.security.envelope_key.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/security/envelope-key',
+    tokens: [[0,"api"],[0,"v1"],[0,"security"],[0,"envelope-key"]],
+    types: placeholder as Registry['v1.security.envelope_key.show']['types'],
+  },
   'v1.account.store': {
     methods: ["POST"],
     pattern: '/api/v1/accounts',
@@ -108,6 +114,12 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"posts"],[1,"id"]],
     types: placeholder as Registry['v1.posts.destroy']['types'],
   },
+  'v1.feeds.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/feed',
+    tokens: [[0,"api"],[0,"v1"],[0,"feed"]],
+    types: placeholder as Registry['v1.feeds.index']['types'],
+  },
   'v1.missionary_agencies.index': {
     methods: ["GET","HEAD"],
     pattern: '/api/v1/missionary-agencies',
@@ -174,6 +186,12 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"public"],[0,"missionaries"],[1,"username"]],
     types: placeholder as Registry['v1.public.missionaries.show']['types'],
   },
+  'v1.public.missionaries.donation': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/public/missionaries/:username/donation',
+    tokens: [[0,"api"],[0,"v1"],[0,"public"],[0,"missionaries"],[1,"username"],[0,"donation"]],
+    types: placeholder as Registry['v1.public.missionaries.donation']['types'],
+  },
   'v1.auth.access_tokens.store': {
     methods: ["POST"],
     pattern: '/api/v1/auth/login',
@@ -234,11 +252,65 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"account"],[0,"profile"]],
     types: placeholder as Registry['v1.profile.update']['types'],
   },
+  'v1.account_email.update': {
+    methods: ["PATCH"],
+    pattern: '/api/v1/account/email',
+    tokens: [[0,"api"],[0,"v1"],[0,"account"],[0,"email"]],
+    types: placeholder as Registry['v1.account_email.update']['types'],
+  },
+  'v1.account.destroy': {
+    methods: ["DELETE"],
+    pattern: '/api/v1/account',
+    tokens: [[0,"api"],[0,"v1"],[0,"account"]],
+    types: placeholder as Registry['v1.account.destroy']['types'],
+  },
   'v1.account_password.update': {
     methods: ["PATCH"],
     pattern: '/api/v1/account/password',
     tokens: [[0,"api"],[0,"v1"],[0,"account"],[0,"password"]],
     types: placeholder as Registry['v1.account_password.update']['types'],
+  },
+  'v1.user_follows.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/users/:id/follow',
+    tokens: [[0,"api"],[0,"v1"],[0,"users"],[1,"id"],[0,"follow"]],
+    types: placeholder as Registry['v1.user_follows.show']['types'],
+  },
+  'v1.followers.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/users/:id/followers',
+    tokens: [[0,"api"],[0,"v1"],[0,"users"],[1,"id"],[0,"followers"]],
+    types: placeholder as Registry['v1.followers.index']['types'],
+  },
+  'v1.following.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/users/:id/following',
+    tokens: [[0,"api"],[0,"v1"],[0,"users"],[1,"id"],[0,"following"]],
+    types: placeholder as Registry['v1.following.index']['types'],
+  },
+  'v1.user_follows.store': {
+    methods: ["POST"],
+    pattern: '/api/v1/users/:id/follow',
+    tokens: [[0,"api"],[0,"v1"],[0,"users"],[1,"id"],[0,"follow"]],
+    types: placeholder as Registry['v1.user_follows.store']['types'],
+  },
+  'v1.user_follows.destroy': {
+    methods: ["DELETE"],
+    pattern: '/api/v1/users/:id/follow',
+    tokens: [[0,"api"],[0,"v1"],[0,"users"],[1,"id"],[0,"follow"]],
+    types: placeholder as Registry['v1.user_follows.destroy']['types'],
+  },
+  'v1.post_likes.store': {
+    methods: ["POST"],
+    pattern: '/api/v1/posts/:id/like',
+    tokens: [[0,"api"],[0,"v1"],[0,"posts"],[1,"id"],[0,"like"]],
+    types: placeholder as Registry['v1.post_likes.store']['types'],
+  },
+  'v1.post_likes.destroy': {
+    methods: ["DELETE"],
+    pattern: '/api/v1/posts/:id/like',
+    tokens: [[0,"api"],[0,"v1"],[0,"posts"],[1,"id"],[0,"like"]],
+    types: placeholder as Registry['v1.post_likes.destroy']['types'],
   },
   'v1.missionary.about.update': {
     methods: ["PATCH"],
@@ -270,6 +342,18 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"missionaries"],[0,"work-address"]],
     types: placeholder as Registry['v1.missionary.work_address.update']['types'],
   },
+  'v1.missionary.donation_settings.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/missionaries/donation-settings',
+    tokens: [[0,"api"],[0,"v1"],[0,"missionaries"],[0,"donation-settings"]],
+    types: placeholder as Registry['v1.missionary.donation_settings.show']['types'],
+  },
+  'v1.missionary.donation_settings.update': {
+    methods: ["PATCH"],
+    pattern: '/api/v1/missionaries/donation-settings',
+    tokens: [[0,"api"],[0,"v1"],[0,"missionaries"],[0,"donation-settings"]],
+    types: placeholder as Registry['v1.missionary.donation_settings.update']['types'],
+  },
   'v1.missionary.admin.about.update': {
     methods: ["PATCH"],
     pattern: '/api/v1/missionaries/:id/about',
@@ -293,6 +377,18 @@ const routes = {
     pattern: '/api/v1/missionaries/:id/work-address',
     tokens: [[0,"api"],[0,"v1"],[0,"missionaries"],[1,"id"],[0,"work-address"]],
     types: placeholder as Registry['v1.missionary.admin.work_address.update']['types'],
+  },
+  'v1.missionary.admin.donation_settings.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/missionaries/:id/donation-settings',
+    tokens: [[0,"api"],[0,"v1"],[0,"missionaries"],[1,"id"],[0,"donation-settings"]],
+    types: placeholder as Registry['v1.missionary.admin.donation_settings.show']['types'],
+  },
+  'v1.missionary.admin.donation_settings.update': {
+    methods: ["PATCH"],
+    pattern: '/api/v1/missionaries/:id/donation-settings',
+    tokens: [[0,"api"],[0,"v1"],[0,"missionaries"],[1,"id"],[0,"donation-settings"]],
+    types: placeholder as Registry['v1.missionary.admin.donation_settings.update']['types'],
   },
 } as const satisfies Record<string, AdonisEndpoint>
 

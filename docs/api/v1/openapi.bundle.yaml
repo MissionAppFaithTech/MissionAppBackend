@@ -462,6 +462,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /security/envelope-key:
+    get:
+      operationId: securityEnvelopeKeyShow
+      tags: [auth]
+      summary: Chave pública RSA-OAEP-256 para envelope ponta-a-ponta de PII (ADR-0046)
+      description: >-
+        Retorna a chave pública ativa e seu fingerprint `spkiSha256` para
+        pinning anti-MITM no browser antes de selar campos confidenciais
+        (`email`, `phoneNumber`, `identityDocument`, `zip`, `district`) em JWE
+        através do BFF.
+      security: []
+      responses:
+        '200':
+          description: Descritor da chave pública ativa.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      envelopeKey:
+                        type: object
+                        required: [kid, alg, enc, jwk, spkiSha256]
+                        properties:
+                          kid:
+                            type: string
+                          alg:
+                            type: string
+                            enum: [RSA-OAEP-256]
+                          enc:
+                            type: string
+                            enum: [A256GCM]
+                          jwk:
+                            type: object
+                          spkiSha256:
+                            type: string
   /account/profile:
     get:
       operationId: accountProfileShow
@@ -3106,7 +3144,7 @@ paths:
       tags:
         - financial_config
       summary: Área de doação pública de um missionário
-      description: 'Consulta anônima, só leitura (RF 1.4, RF 12.2): mensagem aos apoiadores e apenas os métodos ativos (o pendente vem `null`). O CPF do titular sai mascarado (`***.456.789-**`); CNPJ, que é dado público de cadastro, sai completo. A chave Pix sai completa, porque é o que o apoiador copia para pagar. Só missionários com perfil aprovado e conta ativa são visíveis; os demais respondem o mesmo 404. Compartilha o rate limit e o cache HTTP do perfil público (1500 por minuto por IP; 1500 para o servidor do BFF; com token, o teto de 700/min do usuário; ADR-0045).'
+      description: 'Consulta anônima, só leitura (RF 1.4, RF 12.2): mensagem aos apoiadores e apenas os métodos ativos (o pendente vem `null`). O CPF do titular sai mascarado (`***.456.789-**`); CNPJ, que é dado público de cadastro, sai completo. A chave Pix sai completa, porque é o que o apoiador copia para pagar. Só missionários com perfil aprovado e conta ativa são visíveis; os demais respondem o mesmo 404. Compartilha o rate limit do perfil público (1500 por minuto por IP; 1500 para o servidor do BFF; com token, o teto de 700/min do usuário; ADR-0045), mas mantém `Cache-Control: no-store, private` para não servir chave Pix ou dados bancários desatualizados em cache (ADR-0046).'
       security: []
       parameters:
         - name: username
@@ -4832,15 +4870,21 @@ components:
           maxLength: 255
         holderDocument:
           type: string
-          description: CPF (11 dígitos) ou CNPJ (14); a pontuação é removida.
+          description: CPF (11 dígitos) ou CNPJ (14) válido pelo módulo 11; a pontuação é removida.
     UpdateDonationSettingsRequest:
       type: object
       properties:
+        currentPassword:
+          type: string
+          description: >-
+            Obrigatória para o missionário titular sempre que `pix` ou
+            `bankTransfer` for informado (inclusão, edição ou limpeza). Dispensada
+            para edições exclusivas de `donationMessage` e para `ADMIN`.
         donationMessage:
           type:
             - string
             - 'null'
-          maxLength: 5000
+          maxLength: 500
           description: Apelo ou agradecimento exibido no topo da área (RF 12.1.1).
         pix:
           oneOf:
