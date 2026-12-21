@@ -9,6 +9,9 @@ export const listeners = {
     SendPasswordChangedEmailListener: () => import('#listeners/auth/send_password_changed_email_listener'),
     SendPasswordResetEmailListener: () => import('#listeners/auth/send_password_reset_email_listener'),
   },
+  financialConfig: {
+    SendDonationSettingsUpdatedEmailListener: () => import('#listeners/financial_config/send_donation_settings_updated_email_listener'),
+  },
   mediaAsset: {
     DeleteDiscardedMediaAssetsListener: () => import('#listeners/media_asset/delete_discarded_media_assets_listener'),
     ProcessMediaAssetListener: () => import('#listeners/media_asset/process_media_asset_listener'),

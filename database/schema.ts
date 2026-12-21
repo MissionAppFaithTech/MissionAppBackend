@@ -287,6 +287,7 @@ export class MissionarySchema extends BaseModel {
     'faithCommunityId',
     'id',
     'identityDocument',
+    'identityDocumentHash',
     'identityType',
     'lifeVerse',
     'missionStorySummary',
@@ -312,6 +313,8 @@ export class MissionarySchema extends BaseModel {
   declare id: string
   @column()
   declare identityDocument: string | null
+  @column()
+  declare identityDocumentHash: string | null
   @column()
   declare identityType: string | null
   @column()
@@ -572,6 +575,7 @@ export class UserSchema extends BaseModel {
     'createdAt',
     'deletedAt',
     'email',
+    'emailHash',
     'emailVerifiedAt',
     'faithCommunityId',
     'followersCount',
@@ -601,14 +605,16 @@ export class UserSchema extends BaseModel {
   declare activedAt: DateTime | null
   @column()
   declare biography: string | null
-  @column.date()
-  declare birthDate: DateTime | null
+  @column()
+  declare birthDate: string | null
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
   @column.dateTime()
   declare deletedAt: DateTime | null
   @column()
   declare email: string
+  @column()
+  declare emailHash: string
   @column.dateTime()
   declare emailVerifiedAt: DateTime | null
   @column()

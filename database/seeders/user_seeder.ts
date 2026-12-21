@@ -21,18 +21,18 @@ const SEED_PASSWORD = env.get('SEED_USER_PASSWORD') ?? 'password123'
  * que `node ace db:seed` seja chamado contra produção por engano, este
  * seeder não roda (guard nativo do Lucid, não uma checagem manual aqui).
  *
- * `updateOrCreateMany` (predicate: `email`) em vez de `createMany` —
- * idempotente: rodar o seeder de novo atualiza os registros existentes em
- * vez de duplicar ou falhar por violação de unique constraint. Passa pelo
- * ciclo de vida normal do model (`.save()` internamente), então o hook
- * `hashPassword` do `AuthFinder` hashea `passwordHash` normalmente — não
- * precisa fazer isso manualmente aqui.
+ * `updateOrCreateMany` (predicate: `username`) em vez de `createMany` —
+ * idempotente inclusive com `users.email` cifrado em repouso (ADR-0045):
+ * rodar o seeder de novo atualiza os registros existentes em vez de duplicar
+ * ou falhar por violação de unique constraint. Passa pelo ciclo de vida normal
+ * do model (`.save()` internamente), então os hooks de criptografia e
+ * `hashPassword` do `AuthFinder` executam normalmente.
  */
 export default class UserSeeder extends BaseSeeder {
   static environment = ['development', 'testing']
 
   async run() {
-    await User.updateOrCreateMany('email', [
+    await User.updateOrCreateMany('username', [
       {
         fullName: 'Admin Seed',
         username: 'admin_seed',

@@ -1,4 +1,5 @@
 import AccountClosed from '#events/user/account_closed'
+import DonationSettingsUpdated from '#events/financial_config/donation_settings_updated'
 import EmailChanged from '#events/user/email_changed'
 import LoginAttempted from '#events/auth/login_attempted'
 import MediaAssetUploaded from '#events/media_asset/media_asset_uploaded'
@@ -42,4 +43,8 @@ emitter.listen(EmailChanged, [() => import('#listeners/user/send_email_changed_e
 
 emitter.listen(AccountClosed, [
   () => import('#listeners/user/remove_missionary_from_search_listener'),
+])
+
+emitter.listen(DonationSettingsUpdated, [
+  () => import('#listeners/financial_config/send_donation_settings_updated_email_listener'),
 ])

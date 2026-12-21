@@ -7,6 +7,19 @@ import type { InferInput, SimpleError } from '@vinejs/vine/types'
 export type ParamValue = string | number | bigint | boolean
 
 export interface Registry {
+  'v1.security.envelope_key.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/security/envelope-key'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/security/envelope_keys_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/security/envelope_keys_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/security/envelope_keys_controller').default['show']>>>
+    }
+  }
   'v1.account.store': {
     methods: ["POST"]
     pattern: '/api/v1/accounts'
@@ -228,6 +241,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/post/posts_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'v1.feeds.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/feed'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/post/list_feed').listFeedValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/post/feeds_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/post/feeds_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/post/feeds_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'v1.missionary_agencies.index': {
     methods: ["GET","HEAD"]
     pattern: '/api/v1/missionary-agencies'
@@ -371,6 +397,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/missionary/public_profiles_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'v1.public.missionaries.donation': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/public/missionaries/:username/donation'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { username: ParamValue }
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/missionary/public_missionary_profile').publicMissionaryProfileValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/financial_config/public_donations_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/financial_config/public_donations_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/financial_config/public_donations_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'v1.auth.access_tokens.store': {
     methods: ["POST"]
     pattern: '/api/v1/auth/login'
@@ -501,6 +540,32 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/user/profile_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'v1.account_email.update': {
+    methods: ["PATCH"]
+    pattern: '/api/v1/account/email'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/user/change_email').changeEmailValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/user/change_email').changeEmailValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/user/account_email_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/user/account_email_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/user/account_email_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'v1.account.destroy': {
+    methods: ["DELETE"]
+    pattern: '/api/v1/account'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/user/close_account').closeAccountValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/user/close_account').closeAccountValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/user/account_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/user/account_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/user/account_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'v1.account_password.update': {
     methods: ["PATCH"]
     pattern: '/api/v1/account/password'
@@ -512,6 +577,97 @@ export interface Registry {
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/user/account_password_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/user/account_password_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/user/account_password_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'v1.user_follows.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/users/:id/follow'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/user/user_id').userIdValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/user/user_follows_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/user/user_follows_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/user/user_follows_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'v1.followers.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/users/:id/followers'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/user/list_follows').listFollowsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/user/followers_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/user/followers_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/user/followers_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'v1.following.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/users/:id/following'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/user/list_follows').listFollowsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/user/following_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/user/following_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/user/following_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'v1.user_follows.store': {
+    methods: ["POST"]
+    pattern: '/api/v1/users/:id/follow'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/user/user_id').userIdValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/user/user_id').userIdValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/user/user_follows_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/user/user_follows_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/user/user_follows_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'v1.user_follows.destroy': {
+    methods: ["DELETE"]
+    pattern: '/api/v1/users/:id/follow'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/user/user_id').userIdValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/user/user_id').userIdValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/user/user_follows_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/user/user_follows_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/user/user_follows_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'v1.post_likes.store': {
+    methods: ["POST"]
+    pattern: '/api/v1/posts/:id/like'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/post/post_id').postIdValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/post/post_id').postIdValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/post/post_likes_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/post/post_likes_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/post/post_likes_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'v1.post_likes.destroy': {
+    methods: ["DELETE"]
+    pattern: '/api/v1/posts/:id/like'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/post/post_id').postIdValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/post/post_id').postIdValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/post/post_likes_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/post/post_likes_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/post/post_likes_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'v1.missionary.about.update': {
@@ -579,6 +735,32 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/missionary/work_address_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'v1.missionary.donation_settings.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/missionaries/donation-settings'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/missionary/missionary_id').missionaryIdValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/financial_config/donation_settings_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/financial_config/donation_settings_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/financial_config/donation_settings_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'v1.missionary.donation_settings.update': {
+    methods: ["PATCH"]
+    pattern: '/api/v1/missionaries/donation-settings'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/financial_config/update_donation_settings').updateDonationSettingsValidator)>|InferInput<(typeof import('#validators/missionary/missionary_id').missionaryIdValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/financial_config/update_donation_settings').updateDonationSettingsValidator)>|InferInput<(typeof import('#validators/missionary/missionary_id').missionaryIdValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/financial_config/donation_settings_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/financial_config/donation_settings_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/financial_config/donation_settings_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'v1.missionary.admin.about.update': {
     methods: ["PATCH"]
     pattern: '/api/v1/missionaries/:id/about'
@@ -629,6 +811,32 @@ export interface Registry {
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/missionary/work_address_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/missionary/work_address_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/missionary/work_address_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'v1.missionary.admin.donation_settings.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/missionaries/:id/donation-settings'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/missionary/missionary_id').missionaryIdValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/financial_config/donation_settings_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/financial_config/donation_settings_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/financial_config/donation_settings_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'v1.missionary.admin.donation_settings.update': {
+    methods: ["PATCH"]
+    pattern: '/api/v1/missionaries/:id/donation-settings'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/financial_config/update_donation_settings').updateDonationSettingsValidator)>|InferInput<(typeof import('#validators/missionary/missionary_id').missionaryIdValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/financial_config/update_donation_settings').updateDonationSettingsValidator)>|InferInput<(typeof import('#validators/missionary/missionary_id').missionaryIdValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/financial_config/donation_settings_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/financial_config/donation_settings_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/financial_config/donation_settings_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
 }

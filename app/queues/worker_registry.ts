@@ -6,11 +6,13 @@ import {
   MISSIONARY_SEARCH_REMOVAL_JOB_NAME,
 } from '#constants/missionary_search'
 import {
+  DONATION_SETTINGS_UPDATED_EMAIL_JOB_NAME,
   EMAIL_CHANGED_EMAIL_JOB_NAME,
   PASSWORD_CHANGED_EMAIL_JOB_NAME,
 } from '#constants/security_notification'
 import { SEARCH_INDEXING_QUEUE_NAME } from '#constants/search'
 import { WELCOME_EMAIL_JOB_NAME } from '#constants/welcome_email'
+import { sendDonationSettingsUpdatedEmail } from '#jobs/financial_config/send_donation_settings_updated_email_job'
 import { sendPasswordChangedEmail } from '#jobs/auth/send_password_changed_email_job'
 import { sendPasswordResetEmail } from '#jobs/auth/send_password_reset_email_job'
 import { indexCatalogItem } from '#jobs/catalog/index_catalog_item_job'
@@ -71,6 +73,11 @@ export const workerRegistry: WorkerRegistryEntry[] = [
     queueName: EMAIL_QUEUE_NAME,
     jobName: EMAIL_CHANGED_EMAIL_JOB_NAME,
     handle: sendEmailChangedEmail,
+  },
+  {
+    queueName: EMAIL_QUEUE_NAME,
+    jobName: DONATION_SETTINGS_UPDATED_EMAIL_JOB_NAME,
+    handle: sendDonationSettingsUpdatedEmail,
   },
   {
     queueName: SEARCH_INDEXING_QUEUE_NAME,

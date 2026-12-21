@@ -3,12 +3,14 @@ import { QUEUE_RETRY_OPTIONS } from '#constants/queue'
 import { EMAIL_QUEUE_NAME } from '#constants/mail'
 import type { PASSWORD_RESET_EMAIL_JOB_NAME } from '#constants/password_reset'
 import type {
+  DONATION_SETTINGS_UPDATED_EMAIL_JOB_NAME,
   EMAIL_CHANGED_EMAIL_JOB_NAME,
   PASSWORD_CHANGED_EMAIL_JOB_NAME,
 } from '#constants/security_notification'
 import type { WELCOME_EMAIL_JOB_NAME } from '#constants/welcome_email'
 import type { PasswordChangedPayload } from '#types/events/auth/password_changed'
 import type { PasswordResetRequestedPayload } from '#types/events/auth/password_reset_requested'
+import type { DonationSettingsUpdatedPayload } from '#types/events/financial_config/donation_settings_updated'
 import type { EmailChangedPayload } from '#types/events/user/email_changed'
 import type { UserRegisteredPayload } from '#types/events/user/user_registered'
 import { Queue } from 'bullmq'
@@ -27,12 +29,14 @@ export const emailQueue = new Queue<
   | PasswordResetRequestedPayload
   | UserRegisteredPayload
   | PasswordChangedPayload
-  | EmailChangedPayload,
+  | EmailChangedPayload
+  | DonationSettingsUpdatedPayload,
   void,
   | typeof PASSWORD_RESET_EMAIL_JOB_NAME
   | typeof WELCOME_EMAIL_JOB_NAME
   | typeof PASSWORD_CHANGED_EMAIL_JOB_NAME
   | typeof EMAIL_CHANGED_EMAIL_JOB_NAME
+  | typeof DONATION_SETTINGS_UPDATED_EMAIL_JOB_NAME
 >(EMAIL_QUEUE_NAME, {
   connection: bullMQConnection,
   // NOTE: uma falha transitória do SMTP não pode descartar um aviso de segurança

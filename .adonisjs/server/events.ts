@@ -6,6 +6,7 @@
 import AuthLoginAttempted from '#events/auth/login_attempted'
 import AuthPasswordChanged from '#events/auth/password_changed'
 import AuthPasswordResetRequested from '#events/auth/password_reset_requested'
+import FinancialConfigDonationSettingsUpdated from '#events/financial_config/donation_settings_updated'
 import MediaAssetMediaAssetUploaded from '#events/media_asset/media_asset_uploaded'
 import MediaAssetMediaAssetsDiscarded from '#events/media_asset/media_assets_discarded'
 import MissionaryMissionaryProfileCreated from '#events/missionary/missionary_profile_created'
@@ -18,6 +19,9 @@ export const events = {
     LoginAttempted: AuthLoginAttempted,
     PasswordChanged: AuthPasswordChanged,
     PasswordResetRequested: AuthPasswordResetRequested,
+  },
+  financialConfig: {
+    DonationSettingsUpdated: FinancialConfigDonationSettingsUpdated,
   },
   mediaAsset: {
     MediaAssetUploaded: MediaAssetMediaAssetUploaded,
