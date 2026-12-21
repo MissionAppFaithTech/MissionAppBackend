@@ -2,7 +2,7 @@ import type User from '#models/user'
 import { mediaAssetUrl } from '#utils/media_asset_url'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 
-export type UserCounters = {
+type UserCounters = {
   followersCount: number
   followingCount: number
 }

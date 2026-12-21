@@ -220,7 +220,7 @@ paths:
         sai mascarado (`***.456.789-**`); CNPJ, que é dado público de cadastro,
         sai completo. A chave Pix sai completa, porque é o que o apoiador copia
         para pagar. Só missionários com perfil aprovado e conta ativa são
-        visíveis; os demais respondem o mesmo 404. Compartilha o rate limit e o cache HTTP do perfil público (1500 por minuto por IP; 1500 para o servidor do BFF; com token, o teto de 700/min do usuário; ADR-0045).
+        visíveis; os demais respondem o mesmo 404. Compartilha o rate limit do perfil público (1500 por minuto por IP; 1500 para o servidor do BFF; com token, o teto de 700/min do usuário; ADR-0045), mas mantém `Cache-Control: no-store, private` para não servir chave Pix ou dados bancários desatualizados em cache (ADR-0046).
       security: []
       parameters:
         - name: username
