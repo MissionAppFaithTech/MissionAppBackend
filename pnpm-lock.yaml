@@ -246,8 +246,8 @@ importers:
         specifier: 0.45.3
         version: 0.45.3
       bullmq:
-        specifier: 6.7.14
-        version: 6.7.14(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1)
+        specifier: 6.9.0
+        version: 6.9.0(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1)
       edge.js:
         specifier: 6.5.3
         version: 6.5.3
@@ -1945,8 +1945,8 @@ packages:
     resolution: {integrity: sha512-JCWSCdun+4Ovd9BhM/Vtlmwb7oD6Wl4YiPRXXwhAuwlPhW1un/MKgXn7GZoFm53ginnoNzus69V8JWx0K393jg==}
     engines: {node: '>=18.20'}
 
-  bullmq@6.7.14:
-    resolution: {integrity: sha512-2K39D958zVZhtV1L+1HO1EpRxuLd+isCedyas3vf0jRrjcodm0Q3TozPndz6OEK7yzrUaIHkJQV5kSVt5/Qa8Q==}
+  bullmq@6.9.0:
+    resolution: {integrity: sha512-35XNWLoMXQkORu/LXpVGjHzs/TMkCNaDtYgg2rEguPQLgRLTEIYmZCZ7iih4Mrj1PQwHDrULER6MVrjnJRDOLg==}
     engines: {node: '>=14.18.0'}
     peerDependencies:
       bullmq-otel: '>=2.0.0'
@@ -5356,7 +5356,7 @@ snapshots:
 
   builtin-modules@5.4.0: {}
 
-  bullmq@6.7.14(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1):
+  bullmq@6.9.0(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1):
     dependencies:
       cron-parser: 5.10.7
       msgpackr: 2.1.4
