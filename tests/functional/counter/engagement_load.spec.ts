@@ -20,6 +20,7 @@ import { performance } from 'node:perf_hooks'
 import { v7 as uuidv7 } from 'uuid'
 
 const CONCURRENT_USERS = 30
+const LOGIN_BATCH = 10
 const P95_LATENCY_BUDGET_MS = 1_500
 
 const likeUrl = {
@@ -71,7 +72,13 @@ test.group('Engagement - carga e latência em alvos quentes (NF 2.5)', (group) =
     )
     userIds.push(...actors.map((a) => a.user.id))
 
-    const tokens = await Promise.all(actors.map((a) => loginAs(client, a.user, a.password)))
+    // NOTE: em grupos menores que os lugares de login da fila de senhas (ADR-0047):
+    // o que este teste mede são as escritas, não o login
+    const tokens: string[] = []
+    for (let i = 0; i < actors.length; i += LOGIN_BATCH) {
+      const batch = actors.slice(i, i + LOGIN_BATCH)
+      tokens.push(...(await Promise.all(batch.map((a) => loginAs(client, a.user, a.password)))))
+    }
 
     const durations: number[] = []
     const timed = async (fn: () => Promise<{ assertStatus: (s: number) => void }>) => {

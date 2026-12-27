@@ -88,6 +88,10 @@ export default await Env.create(new URL('../', import.meta.url), {
   DB_USER: Env.schema.string(),
   DB_PASSWORD: Env.schema.string.optional(),
   DB_DATABASE: Env.schema.string(),
+  // NOTE: conexões por processo com o PostgreSQL (ADR-0047). Opcionais: 0, 10 e 5000.
+  DB_POOL_MIN: Env.schema.number.optional(),
+  DB_POOL_MAX: Env.schema.number.optional(),
+  DB_POOL_ACQUIRE_TIMEOUT_MS: Env.schema.number.optional(),
 
   REDIS_HOST: Env.schema.string({ format: 'host' }),
   REDIS_PORT: Env.schema.number(),

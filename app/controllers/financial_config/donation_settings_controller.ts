@@ -1,6 +1,7 @@
 import { DonationSettingsService } from '#services/financial_config/donation_settings_service'
 import { sanitizeConfidentialResponse } from '#services/shared/crypto/confidential_response_sealer'
 import DonationSettingsTransformer from '#transformers/donation_settings_transformer'
+import { clientGoneSignal } from '#utils/client_gone_signal'
 import { resolveClientIp } from '#utils/client_ip'
 import { updateDonationSettingsValidator } from '#validators/financial_config/update_donation_settings'
 import { missionaryIdValidator } from '#validators/missionary/missionary_id'
@@ -54,7 +55,7 @@ export default class DonationSettingsController {
     const settings = await new DonationSettingsService().update(
       auth.getUserOrFail(),
       payload,
-      { ipAddress: resolveClientIp(request) },
+      { ipAddress: resolveClientIp(request), signal: clientGoneSignal(ctx) },
       targetMissionaryId
     )
 

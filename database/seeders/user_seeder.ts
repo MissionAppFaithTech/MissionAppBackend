@@ -2,6 +2,7 @@ import { Gender } from '#enums/user/gender'
 import { MembershipStatus } from '#enums/user/membership_status'
 import { UserRole } from '#enums/user/user_role'
 import User from '#models/user'
+import { PasswordHasherService } from '#services/auth/password_hasher_service'
 import env from '#start/env'
 import { BaseSeeder } from '@adonisjs/lucid/seeders'
 import { DateTime } from 'luxon'
@@ -25,13 +26,15 @@ const SEED_PASSWORD = env.get('SEED_USER_PASSWORD') ?? 'password123'
  * idempotente inclusive com `users.email` cifrado em repouso (ADR-0045):
  * rodar o seeder de novo atualiza os registros existentes em vez de duplicar
  * ou falhar por violação de unique constraint. Passa pelo ciclo de vida normal
- * do model (`.save()` internamente), então os hooks de criptografia e
- * `hashPassword` do `AuthFinder` executam normalmente.
+ * do model (`.save()` internamente), então os hooks de criptografia executam
+ * normalmente.
  */
 export default class UserSeeder extends BaseSeeder {
   static environment = ['development', 'testing']
 
   async run() {
+    const password = await new PasswordHasherService().prepare('sensitive', SEED_PASSWORD)
+
     await User.updateOrCreateMany('username', [
       {
         fullName: 'Admin Seed',
@@ -39,7 +42,7 @@ export default class UserSeeder extends BaseSeeder {
         phoneNumber: '+5511900000001',
         gender: Gender.MALE,
         email: 'admin@missionapp.test',
-        passwordHash: SEED_PASSWORD,
+        passwordHash: password.asColumn(),
         role: UserRole.ADMIN,
         membershipStatus: MembershipStatus.ACTIVE,
         activedAt: DateTime.now(),
@@ -50,7 +53,7 @@ export default class UserSeeder extends BaseSeeder {
         phoneNumber: '+5511900000002',
         gender: Gender.MALE,
         email: 'missionary1@missionapp.test',
-        passwordHash: SEED_PASSWORD,
+        passwordHash: password.asColumn(),
         role: UserRole.MISSIONARY,
         membershipStatus: MembershipStatus.ACTIVE,
         activedAt: DateTime.now(),
@@ -61,7 +64,7 @@ export default class UserSeeder extends BaseSeeder {
         phoneNumber: '+5511900000003',
         gender: Gender.FEMALE,
         email: 'missionary2@missionapp.test',
-        passwordHash: SEED_PASSWORD,
+        passwordHash: password.asColumn(),
         role: UserRole.MISSIONARY,
         membershipStatus: MembershipStatus.ACTIVE,
         activedAt: DateTime.now(),
@@ -72,7 +75,7 @@ export default class UserSeeder extends BaseSeeder {
         phoneNumber: '+5511900000004',
         gender: Gender.MALE,
         email: 'supporter1@missionapp.test',
-        passwordHash: SEED_PASSWORD,
+        passwordHash: password.asColumn(),
         role: UserRole.SUPPORTER,
         membershipStatus: MembershipStatus.ACTIVE,
         activedAt: DateTime.now(),
@@ -83,7 +86,7 @@ export default class UserSeeder extends BaseSeeder {
         phoneNumber: '+5511900000005',
         gender: Gender.FEMALE,
         email: 'supporter2@missionapp.test',
-        passwordHash: SEED_PASSWORD,
+        passwordHash: password.asColumn(),
         role: UserRole.SUPPORTER,
         membershipStatus: MembershipStatus.ACTIVE,
         activedAt: DateTime.now(),

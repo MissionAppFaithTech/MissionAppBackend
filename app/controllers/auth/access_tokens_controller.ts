@@ -4,6 +4,7 @@ import { RefreshTokenService } from '#services/auth/refresh_token_service'
 import { sanitizeConfidentialResponse } from '#services/shared/crypto/confidential_response_sealer'
 import { TokenIssuanceService } from '#services/auth/token_issuance_service'
 import UserTransformer from '#transformers/user_transformer'
+import { clientGoneSignal } from '#utils/client_gone_signal'
 import { toDeviceMetadata } from '#utils/client_metadata'
 import { loginValidator } from '#validators/user/login'
 import { refreshValidator } from '#validators/user/refresh'
@@ -17,7 +18,11 @@ export default class AccessTokensController {
     // tentativa (bloqueio da conta) e grava auditoria.
     const meta = await toDeviceMetadata(request)
 
-    const user = await User.verifyCredentials(validated.login, validated.password)
+    const user = await User.verifyCredentials(
+      validated.login,
+      validated.password,
+      clientGoneSignal(ctx)
+    )
 
     const tokens = await new TokenIssuanceService().issue(
       auth,
