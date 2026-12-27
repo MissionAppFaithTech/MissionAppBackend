@@ -2,17 +2,15 @@ import { MissionaryStatus } from '#enums/missionary/missionary_status'
 import { MembershipStatus } from '#enums/user/membership_status'
 import { UserRole } from '#enums/user/user_role'
 import Follower from '#models/follower'
-import cache from '#services/shared/cache/cache'
 import { loginAs } from '#tests/functional/media_asset/helpers'
 import {
   clearCounterBuffers,
-  clearEngagementRateLimit,
   createActiveUser,
   createFollowableMissionary,
-  ENGAGEMENT_RATE_LIMIT,
   followUrl,
   pendingDelta,
 } from '#tests/functional/user/follow_helpers'
+import { expectStatus, withPaceLimit } from '#tests/functional/rate_limit/helpers'
 import router from '@adonisjs/core/services/router'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { test } from '@japa/runner'
@@ -190,24 +188,21 @@ test.group('Users - follow / unfollow', (group) => {
     response.assertBodyContains({ code: 'E_VALIDATION_ERROR' })
   })
 
-  test('aplica rate limit de engajamento (429 E_TOO_MANY_REQUESTS) após exceder o limite', async ({
+  test('limita seguir e deixar de seguir por usuário (429 com a espera real)', async ({
     client,
+    assert,
   }) => {
     const { user: supporter, password } = await createActiveUser()
     const { user: missionary } = await createFollowableMissionary()
     const token = await loginAs(client, supporter, password)
-    const rateKey = `rate_limit:engagement:user:${supporter.id}`
 
-    await clearEngagementRateLimit(supporter.id)
-    await cache.set(rateKey, String(ENGAGEMENT_RATE_LIMIT), 60)
+    await withPaceLimit('user_engagement', 1, async () => {
+      await expectStatus(client.post(followUrl.store(missionary.id)).bearerToken(token), 200)
 
-    try {
-      const blocked = await client.post(followUrl.store(missionary.id)).bearerToken(token)
+      const blocked = await client.delete(followUrl.destroy(missionary.id)).bearerToken(token)
       blocked.assertStatus(429)
       blocked.assertBodyContains({ code: 'E_TOO_MANY_REQUESTS' })
-      blocked.assertHeader('retry-after', '60')
-    } finally {
-      await clearEngagementRateLimit(supporter.id)
-    }
+      assert.isAbove(Number(blocked.header('retry-after')), 0)
+    })
   })
 })

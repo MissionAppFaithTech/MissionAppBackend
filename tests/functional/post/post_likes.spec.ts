@@ -3,16 +3,15 @@ import { UserRole } from '#enums/user/user_role'
 import Follower from '#models/follower'
 import Like from '#models/like'
 import Post from '#models/post'
-import cache from '#services/shared/cache/cache'
 import { loginAs } from '#tests/functional/media_asset/helpers'
 import {
   clearCounterBuffers,
-  clearEngagementRateLimit,
   createActiveUser,
   createFollowableMissionary,
-  ENGAGEMENT_RATE_LIMIT,
+  followUrl,
   pendingDelta,
 } from '#tests/functional/user/follow_helpers'
+import { expectStatus, withPaceLimit } from '#tests/functional/rate_limit/helpers'
 import router from '@adonisjs/core/services/router'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { test } from '@japa/runner'
@@ -302,21 +301,18 @@ test.group('Posts - likes', (group) => {
     ownerUnlike.assertBodyContains({ data: { like: { liked: false, likesCount: 1 } } })
   })
 
-  test('aplica engagementRateLimit (429) nas escritas de like', async ({ client }) => {
+  test('curtir divide com seguir o mesmo limite por usuário (429)', async ({ client }) => {
     const { user: supporter, password } = await createActiveUser()
-    const { missionary } = await createFollowableMissionary()
+    const { user: followed, missionary } = await createFollowableMissionary()
     const post = await Post.create({ missionaryId: missionary.id, content: 'x', slug: uuidv7() })
     const token = await loginAs(client, supporter, password)
 
-    await clearEngagementRateLimit(supporter.id)
-    await cache.set(`rate_limit:engagement:user:${supporter.id}`, String(ENGAGEMENT_RATE_LIMIT), 60)
+    await withPaceLimit('user_engagement', 1, async () => {
+      await expectStatus(client.post(followUrl.store(followed.id)).bearerToken(token), 200)
 
-    try {
       const blocked = await client.post(likeUrl.store(post.id)).bearerToken(token)
       blocked.assertStatus(429)
       blocked.assertBodyContains({ code: 'E_TOO_MANY_REQUESTS' })
-    } finally {
-      await clearEngagementRateLimit(supporter.id)
-    }
+    })
   })
 })

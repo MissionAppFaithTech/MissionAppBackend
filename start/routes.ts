@@ -65,24 +65,75 @@ router.get('/', () => {
 router.get('/health/live', [controllers.Health, 'live']).as('health.live')
 router.get('/health/ready', [controllers.Health, 'ready']).as('health.ready')
 
+/** Rotas que conferem a senha atual: limite por IP e por sessão antes do hash. */
+const confirmsPassword = middleware.rateLimit([
+  'password_confirmation_ip',
+  'password_confirmation_session',
+])
+
+/** Rotas de dados do missionário, iguais para o próprio e para o ADMIN. */
+function missionaryDataRoutes() {
+  router.patch('about', [controllers.missionary.About, 'update']).use(
+    middleware.unsealPiiEnvelope({
+      purpose: 'missionary.about.update',
+      confidentialFields: ['workAddress.zip', 'workAddress.district'],
+    })
+  )
+  router.patch('profile', [controllers.missionary.Profile, 'update'])
+  router.patch('identity', [controllers.missionary.Identity, 'update']).use(
+    middleware.unsealPiiEnvelope({
+      purpose: 'missionary.identity.update',
+      confidentialFields: ['identityDocument'],
+    })
+  )
+  router.patch('work-address', [controllers.missionary.WorkAddress, 'update']).use(
+    middleware.unsealPiiEnvelope({
+      purpose: 'missionary.work_address.update',
+      confidentialFields: ['zip', 'district'],
+    })
+  )
+  router.get('donation-settings', [controllers.financialConfig.DonationSettings, 'show'])
+  router
+    .patch('donation-settings', [controllers.financialConfig.DonationSettings, 'update'])
+    .use(confirmsPassword)
+    .use(
+      middleware.unsealPiiEnvelope({
+        purpose: 'missionary.donation_settings.update',
+        confidentialFields: [
+          'currentPassword',
+          'pix.key',
+          'bankTransfer.agency',
+          'bankTransfer.accountNumber',
+          'bankTransfer.holderName',
+          'bankTransfer.holderDocument',
+        ],
+      })
+    )
+}
+
 router
   .group(() => {
     router
       .get('security/envelope-key', [controllers.security.EnvelopeKeys, 'show'])
-      .use(middleware.envelopeKeyRateLimit())
+      .use(middleware.rateLimit(['envelope_key_ip']))
       .as('security.envelope_key.show')
 
-    router.post('accounts', [controllers.user.Account, 'store']).use(
-      middleware.unsealPiiEnvelope({
-        purpose: 'account.signup',
-        confidentialFields: ['email', 'phoneNumber', 'password', 'passwordConfirmation'],
-      })
-    )
+    // NOTE: os dois cadastros dividem `signup_ip`: alternar o perfil não dá mais vagas
+    router
+      .post('accounts', [controllers.user.Account, 'store'])
+      .use(middleware.rateLimit(['signup_ip', 'supporter_signup_browser']))
+      .use(
+        middleware.unsealPiiEnvelope({
+          purpose: 'account.signup',
+          confidentialFields: ['email', 'phoneNumber', 'password', 'passwordConfirmation'],
+        })
+      )
+      .use(middleware.rateLimit(['supporter_signup_email']))
     // NOTE: público porque o candidato ainda não tem conta; cria a agência e a
-    // comunidade de fé novas no mesmo cadastro, daí o rate limit por IP
+    // comunidade de fé novas no mesmo cadastro
     router
       .post('accounts/missionaries', [controllers.user.MissionaryAccounts, 'store'])
-      .use(middleware.signupRateLimit())
+      .use(middleware.rateLimit(['signup_ip', 'missionary_signup_browser']))
       .use(
         middleware.unsealPiiEnvelope({
           purpose: 'account.missionary_signup',
@@ -96,9 +147,10 @@ router
           ],
         })
       )
+      .use(middleware.rateLimit(['missionary_signup_email']))
     router
       .get('accounts/username-availability', [controllers.user.UsernameAvailability, 'show'])
-      .use(middleware.usernameAvailabilityRateLimit())
+      .use(middleware.rateLimit(['username_availability_ip', 'username_availability_browser']))
     router
       .group(() => {
         router.post('media-assets', [controllers.mediaAsset.MediaAssets, 'store'])
@@ -121,7 +173,7 @@ router
     router
       .resource('impact-projects', controllers.impactProject.ImpactProjects)
       .apiOnly()
-      .use(['index', 'show'], middleware.publicProfileRateLimit())
+      .use(['index', 'show'], middleware.publicRead('public_content'))
       .use(['store', 'update', 'destroy'], middleware.auth())
 
     // NOTE: listagem e detalhe de postagens também são públicos (RF 1.4 /
@@ -130,7 +182,7 @@ router
     router
       .resource('posts', controllers.post.Posts)
       .apiOnly()
-      .use(['index', 'show'], middleware.publicProfileRateLimit())
+      .use(['index', 'show'], middleware.publicRead('public_content'))
       .use(['store', 'update', 'destroy'], middleware.auth())
 
     // Feed cronológico (RF 4.4.2, RF 5.3): seguidos e, para o missionário, as próprias
@@ -139,13 +191,13 @@ router
     router
       .resource('missionary-agencies', controllers.missionary.MissionaryAgencies)
       .apiOnly()
-      .use(['index', 'show'], middleware.publicCatalogRateLimit({ catalog: 'missionary_agencies' }))
+      .use(['index', 'show'], middleware.publicRead('catalog_missionary_agencies'))
       .use(['store', 'update', 'destroy'], middleware.auth())
 
     router
       .resource('faith-communities', controllers.missionary.FaithCommunities)
       .apiOnly()
-      .use(['index', 'show'], middleware.publicCatalogRateLimit({ catalog: 'faith_communities' }))
+      .use(['index', 'show'], middleware.publicRead('catalog_faith_communities'))
       .use(['store', 'update', 'destroy'], middleware.auth())
 
     // NOTE: perfil público de missionário — anônimo e só leitura (RF 1.4). O rate
@@ -153,12 +205,12 @@ router
     // pública com cache (ADR-0036).
     router
       .get('public/missionaries/:username', [controllers.missionary.PublicProfiles, 'show'])
-      .use(middleware.publicProfileRateLimit())
+      .use(middleware.publicRead('public_profile'))
       .as('public.missionaries.show')
 
     router
       .get('public/supporters/:username', [controllers.user.PublicSupporters, 'show'])
-      .use(middleware.publicProfileRateLimit())
+      .use(middleware.publicRead('public_profile'))
       .as('public.supporters.show')
 
     // NOTE: área de doação pública (RF 1.4, RF 12.2) — mesmo orçamento de rate
@@ -168,36 +220,52 @@ router
         controllers.financialConfig.PublicDonations,
         'show',
       ])
-      .use(middleware.publicProfileRateLimit())
+      .use(middleware.publicRead('public_donation'))
       .as('public.missionaries.donation')
 
     router
       .group(() => {
-        router.post('login', [controllers.auth.AccessTokens, 'store']).use(
-          middleware.unsealPiiEnvelope({
-            purpose: 'auth.login',
-            confidentialFields: ['login', 'password'],
-          })
-        )
-        router.delete('logout', [controllers.auth.AccessTokens, 'destroy'])
+        router
+          .post('login', [controllers.auth.AccessTokens, 'store'])
+          .use(middleware.rateLimit(['login_ip', 'login_browser']))
+          .use(
+            middleware.unsealPiiEnvelope({
+              purpose: 'auth.login',
+              confidentialFields: ['login', 'password'],
+            })
+          )
+          .use(middleware.rateLimit(['login_email']))
+        router
+          .delete('logout', [controllers.auth.AccessTokens, 'destroy'])
+          .use(middleware.rateLimit(['logout_session']))
         router.post('refresh', [controllers.auth.RefreshTokens, 'store'])
-        router.post('forgot-password', [controllers.auth.ForgotPassword, 'store']).use(
-          middleware.unsealPiiEnvelope({
-            purpose: 'auth.forgot_password',
-            confidentialFields: ['login'],
-          })
-        )
-        router.patch('reset-password', [controllers.auth.ResetPassword, 'update']).use(
-          middleware.unsealPiiEnvelope({
-            purpose: 'auth.reset_password',
-            confidentialFields: ['token', 'newPassword', 'newPasswordConfirmation'],
-          })
-        )
+        router
+          .post('forgot-password', [controllers.auth.ForgotPassword, 'store'])
+          .use(middleware.rateLimit(['forgot_password_ip', 'forgot_password_browser']))
+          .use(
+            middleware.unsealPiiEnvelope({
+              purpose: 'auth.forgot_password',
+              confidentialFields: ['login'],
+            })
+          )
+          .use(middleware.rateLimit(['forgot_password_email']))
+        router
+          .patch('reset-password', [controllers.auth.ResetPassword, 'update'])
+          .use(middleware.rateLimit(['reset_password_ip', 'reset_password_browser']))
+          .use(
+            middleware.unsealPiiEnvelope({
+              purpose: 'auth.reset_password',
+              confidentialFields: ['token', 'newPassword', 'newPasswordConfirmation'],
+            })
+          )
+          .use(middleware.rateLimit(['reset_password_code']))
 
         router
           .group(() => {
             router.get('sessions', [controllers.auth.Sessions, 'index'])
-            router.delete('sessions', [controllers.auth.AllSessions, 'destroy'])
+            router
+              .delete('sessions', [controllers.auth.AllSessions, 'destroy'])
+              .use(middleware.rateLimit(['logout_all_user']))
             router.delete('sessions/:familyId', [controllers.auth.Sessions, 'destroy'])
           })
           .use(middleware.auth())
@@ -210,6 +278,7 @@ router
     router
       .patch('account/email', [controllers.user.AccountEmail, 'update'])
       .use(middleware.auth())
+      .use(confirmsPassword)
       .use(
         middleware.unsealPiiEnvelope({
           purpose: 'account.email.update',
@@ -220,6 +289,7 @@ router
     router
       .delete('account', [controllers.user.Account, 'destroy'])
       .use(middleware.auth())
+      .use(confirmsPassword)
       .use(
         middleware.unsealPiiEnvelope({
           purpose: 'account.close',
@@ -229,6 +299,7 @@ router
     router
       .patch('account/password', [controllers.user.AccountPassword, 'update'])
       .use(middleware.auth())
+      .use(confirmsPassword)
       .use(
         middleware.unsealPiiEnvelope({
           purpose: 'account.password.update',
@@ -245,98 +316,25 @@ router
         router.get('users/:id/followers', [controllers.user.Followers, 'index'])
         router.get('users/:id/following', [controllers.user.Following, 'index'])
 
-        router
-          .group(() => {
-            router.post('users/:id/follow', [controllers.user.UserFollows, 'store'])
-            router.delete('users/:id/follow', [controllers.user.UserFollows, 'destroy'])
-            router.post('posts/:id/like', [controllers.post.PostLikes, 'store'])
-            router.delete('posts/:id/like', [controllers.post.PostLikes, 'destroy'])
-          })
-          .use(middleware.engagementRateLimit())
+        router.post('users/:id/follow', [controllers.user.UserFollows, 'store'])
+        router.delete('users/:id/follow', [controllers.user.UserFollows, 'destroy'])
+        router.post('posts/:id/like', [controllers.post.PostLikes, 'store'])
+        router.delete('posts/:id/like', [controllers.post.PostLikes, 'destroy'])
       })
       .use(middleware.auth())
 
+    // NOTE: o missionário edita o próprio perfil; o ADMIN edita o de qualquer um, por id
     router
       .group(() => {
-        router.patch('about', [controllers.missionary.About, 'update']).use(
-          middleware.unsealPiiEnvelope({
-            purpose: 'missionary.about.update',
-            confidentialFields: ['workAddress.zip', 'workAddress.district'],
-          })
-        )
         router.post('profile', [controllers.missionary.Profile, 'store'])
-        router.patch('profile', [controllers.missionary.Profile, 'update'])
-        router.patch('identity', [controllers.missionary.Identity, 'update']).use(
-          middleware.unsealPiiEnvelope({
-            purpose: 'missionary.identity.update',
-            confidentialFields: ['identityDocument'],
-          })
-        )
-        router.patch('work-address', [controllers.missionary.WorkAddress, 'update']).use(
-          middleware.unsealPiiEnvelope({
-            purpose: 'missionary.work_address.update',
-            confidentialFields: ['zip', 'district'],
-          })
-        )
-        router.get('donation-settings', [controllers.financialConfig.DonationSettings, 'show'])
-        router
-          .patch('donation-settings', [controllers.financialConfig.DonationSettings, 'update'])
-          .use(
-            middleware.unsealPiiEnvelope({
-              purpose: 'missionary.donation_settings.update',
-              confidentialFields: [
-                'currentPassword',
-                'pix.key',
-                'bankTransfer.agency',
-                'bankTransfer.accountNumber',
-                'bankTransfer.holderName',
-                'bankTransfer.holderDocument',
-              ],
-            })
-          )
+        missionaryDataRoutes()
       })
       .prefix('missionaries')
       .as('missionary')
       .use(middleware.auth())
 
     router
-      .group(() => {
-        router.patch('about', [controllers.missionary.About, 'update']).use(
-          middleware.unsealPiiEnvelope({
-            purpose: 'missionary.about.update',
-            confidentialFields: ['workAddress.zip', 'workAddress.district'],
-          })
-        )
-        router.patch('profile', [controllers.missionary.Profile, 'update'])
-        router.patch('identity', [controllers.missionary.Identity, 'update']).use(
-          middleware.unsealPiiEnvelope({
-            purpose: 'missionary.identity.update',
-            confidentialFields: ['identityDocument'],
-          })
-        )
-        router.patch('work-address', [controllers.missionary.WorkAddress, 'update']).use(
-          middleware.unsealPiiEnvelope({
-            purpose: 'missionary.work_address.update',
-            confidentialFields: ['zip', 'district'],
-          })
-        )
-        router.get('donation-settings', [controllers.financialConfig.DonationSettings, 'show'])
-        router
-          .patch('donation-settings', [controllers.financialConfig.DonationSettings, 'update'])
-          .use(
-            middleware.unsealPiiEnvelope({
-              purpose: 'missionary.donation_settings.update',
-              confidentialFields: [
-                'currentPassword',
-                'pix.key',
-                'bankTransfer.agency',
-                'bankTransfer.accountNumber',
-                'bankTransfer.holderName',
-                'bankTransfer.holderDocument',
-              ],
-            })
-          )
-      })
+      .group(missionaryDataRoutes)
       .prefix('missionaries/:id')
       .as('missionary.admin')
       .use(middleware.auth())

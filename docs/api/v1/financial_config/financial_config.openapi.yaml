@@ -100,6 +100,32 @@ paths:
             application/json:
               schema:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Muitas confirmações de senha: 20 por sessão ou 600 por IP em 15 minutos (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
 
   /missionaries/{id}/donation-settings:
     get:
@@ -208,6 +234,32 @@ paths:
             application/json:
               schema:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Muitas confirmações de senha: 20 por sessão ou 600 por IP em 15 minutos (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
 
   /public/missionaries/{username}/donation:
     get:
@@ -220,7 +272,7 @@ paths:
         sai mascarado (`***.456.789-**`); CNPJ, que é dado público de cadastro,
         sai completo. A chave Pix sai completa, porque é o que o apoiador copia
         para pagar. Só missionários com perfil aprovado e conta ativa são
-        visíveis; os demais respondem o mesmo 404. Compartilha o rate limit do perfil público (1500 por minuto por IP; 1500 para o servidor do BFF; com token, o teto de 700/min do usuário; ADR-0045), mas mantém `Cache-Control: no-store, private` para não servir chave Pix ou dados bancários desatualizados em cache (ADR-0046).
+        visíveis; os demais respondem o mesmo 404. Tem rate limit próprio (24.000 por minuto por IP; com token, conta nas leituras do usuário; ADR-0047) e mantém `Cache-Control: no-store, private` para não servir chave Pix ou dados bancários desatualizados em cache (ADR-0046).
       security: []
       parameters:
         - name: username
@@ -256,13 +308,13 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Limite de consultas excedido. Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido: 24.000 por minuto por IP sem login; com token, conta nas leituras do usuário (1.200 por minuto) (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
-              description: Segundos até a janela do rate limit expirar.
+              description: Segundos até poder tentar de novo.
               schema:
                 type: integer
-                example: 60
+                example: 42
           content:
             application/json:
               schema:

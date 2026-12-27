@@ -120,12 +120,12 @@ export interface ApiDefinition {
       destroy: typeof routes['v1.post_likes.destroy']
     }
     missionary: {
-      about: {
-        update: typeof routes['v1.missionary.about.update']
-      }
       profile: {
         store: typeof routes['v1.missionary.profile.store']
         update: typeof routes['v1.missionary.profile.update']
+      }
+      about: {
+        update: typeof routes['v1.missionary.about.update']
       }
       identity: {
         update: typeof routes['v1.missionary.identity.update']

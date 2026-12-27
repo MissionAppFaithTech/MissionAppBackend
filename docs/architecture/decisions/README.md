@@ -587,11 +587,16 @@ flowchart LR
       <tr>
          <td><a href="./0045-rate-limit-por-usuario-autenticado-e-leitura-publica-com-cache.md">ADR-0045</a></td>
          <td align="left">Rate Limit por Usuário Autenticado e Leitura Pública com Teto Alto por IP e Cache</td>
-         <td>🟢 Aceito</td>
+         <td>🟢 Aceito (limites substituídos pelo ADR-0047)</td>
       </tr>
       <tr>
          <td><a href="./0046-criptografia-pii-em-repouso-kms-e-envelope-anti-mitm-bff.md">ADR-0046</a></td>
          <td align="left">Criptografia de PII Confidencial com KMS, Blind Indexes e Envelope Ponta-a-Ponta Anti-MITM/BFF</td>
+         <td>🟢 Aceito</td>
+      </tr>
+      <tr>
+         <td><a href="./0047-limites-de-producao-e-capacidade-de-senha.md">ADR-0047</a></td>
+         <td align="left">Limites de Produção por Ritmo e por Identidade, e Capacidade de Conferência de Senhas</td>
          <td>🟢 Aceito</td>
       </tr>
    </tbody>

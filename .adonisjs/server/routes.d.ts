@@ -58,8 +58,8 @@ export type ScannedRoutes = {
     'v1.user_follows.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.post_likes.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.post_likes.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'v1.missionary.about.update': { paramsTuple?: []; params?: {} }
     'v1.missionary.profile.store': { paramsTuple?: []; params?: {} }
+    'v1.missionary.about.update': { paramsTuple?: []; params?: {} }
     'v1.missionary.profile.update': { paramsTuple?: []; params?: {} }
     'v1.missionary.identity.update': { paramsTuple?: []; params?: {} }
     'v1.missionary.work_address.update': { paramsTuple?: []; params?: {} }

@@ -44,19 +44,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PostsResponse'
-        '429':
-          description: >-
-            Limite de consultas excedido: sem login, o mesmo orçamento do perfil público (1500/min por IP); com token, o teto de 700/min do usuário (ADR-0045). Códigos: `E_TOO_MANY_REQUESTS`.
-          headers:
-            Retry-After:
-              description: Segundos até a janela do rate limit expirar.
-              schema:
-                type: integer
-                example: 60
-          content:
-            application/json:
-              schema:
-                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '422':
           description: >-
             Filtro inválido (`missionaryId` que não é UUID, `username` fora do
@@ -67,6 +54,19 @@ paths:
             application/json:
               schema:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Limite de consultas excedido: 60.000 por minuto por IP sem login; com token, conta nas leituras do usuário (1.200 por minuto) (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
 
     post:
       operationId: postStore
@@ -164,19 +164,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PostResponse'
-        '429':
-          description: >-
-            Limite de consultas excedido: sem login, o mesmo orçamento do perfil público (1500/min por IP); com token, o teto de 700/min do usuário (ADR-0045). Códigos: `E_TOO_MANY_REQUESTS`.
-          headers:
-            Retry-After:
-              description: Segundos até a janela do rate limit expirar.
-              schema:
-                type: integer
-                example: 60
-          content:
-            application/json:
-              schema:
-                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '404':
           description: >-
             Postagem não encontrada ou fora da visibilidade de quem consulta.
@@ -193,6 +180,19 @@ paths:
             application/json:
               schema:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Limite de consultas excedido: 60.000 por minuto por IP sem login; com token, conta nas leituras do usuário (1.200 por minuto) (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
 
     patch:
       operationId: postUpdate
@@ -360,7 +360,26 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Mais de 120 ações de seguir/curtir por minuto para o mesmo usuário. Códigos: `E_TOO_MANY_REQUESTS`.
+            Mais de 180 ações de seguir e curtir por minuto para o mesmo usuário, com reserva de 10 (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
           content:
             application/json:
               schema:
@@ -410,7 +429,26 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Mais de 120 ações de seguir/curtir por minuto para o mesmo usuário. Códigos: `E_TOO_MANY_REQUESTS`.
+            Mais de 180 ações de seguir e curtir por minuto para o mesmo usuário, com reserva de 10 (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
           content:
             application/json:
               schema:

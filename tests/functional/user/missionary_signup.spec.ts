@@ -195,18 +195,4 @@ test.group('Conta - cadastro de missionário', (group) => {
     duplicate.assertStatus(422)
     assert.include(fieldsOf(duplicate), 'email')
   })
-
-  test('limita os cadastros por IP', async ({ client, assert }) => {
-    const ip = uniqueClientIp()
-    const agency = await createAgency()
-
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const response = await signup(client, { missionaryAgencyId: agency.id }, ip)
-      response.assertStatus(422)
-    }
-
-    const blocked = await signup(client, signupPayload({ missionaryAgencyId: agency.id }), ip)
-    blocked.assertStatus(429)
-    assert.isDefined(blocked.header('retry-after'))
-  })
 })

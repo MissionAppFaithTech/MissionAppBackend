@@ -1,6 +1,6 @@
 # ADR-0044: Contadores de Engajamento Bufferizados no Dragonfly com Flush em Lote e Reconciliação
 
-- **Status:** 🟢 Aceito
+- **Status:** 🟢 Aceito (o limite de seguir e curtir foi substituído pelo [ADR-0047](./0047-limites-de-producao-e-capacidade-de-senha.md))
 - **Data:** 2026-12-19
 - **Proponentes:** Equipe MissionApp Backend
 

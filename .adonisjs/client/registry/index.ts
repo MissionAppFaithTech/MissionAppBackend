@@ -332,17 +332,17 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"posts"],[1,"id"],[0,"like"]],
     types: placeholder as Registry['v1.post_likes.destroy']['types'],
   },
-  'v1.missionary.about.update': {
-    methods: ["PATCH"],
-    pattern: '/api/v1/missionaries/about',
-    tokens: [[0,"api"],[0,"v1"],[0,"missionaries"],[0,"about"]],
-    types: placeholder as Registry['v1.missionary.about.update']['types'],
-  },
   'v1.missionary.profile.store': {
     methods: ["POST"],
     pattern: '/api/v1/missionaries/profile',
     tokens: [[0,"api"],[0,"v1"],[0,"missionaries"],[0,"profile"]],
     types: placeholder as Registry['v1.missionary.profile.store']['types'],
+  },
+  'v1.missionary.about.update': {
+    methods: ["PATCH"],
+    pattern: '/api/v1/missionaries/about',
+    tokens: [[0,"api"],[0,"v1"],[0,"missionaries"],[0,"about"]],
+    types: placeholder as Registry['v1.missionary.about.update']['types'],
   },
   'v1.missionary.profile.update': {
     methods: ["PATCH"],

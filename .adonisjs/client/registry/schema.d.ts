@@ -710,19 +710,6 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/post/post_likes_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
-  'v1.missionary.about.update': {
-    methods: ["PATCH"]
-    pattern: '/api/v1/missionaries/about'
-    types: {
-      body: ExtractBody<InferInput<(typeof import('#validators/missionary/update_about').updateAboutValidator)>|InferInput<(typeof import('#validators/missionary/missionary_id').missionaryIdValidator)>>
-      paramsTuple: []
-      params: {}
-      query: ExtractQuery<InferInput<(typeof import('#validators/missionary/update_about').updateAboutValidator)>|InferInput<(typeof import('#validators/missionary/missionary_id').missionaryIdValidator)>>
-      response: ExtractResponse<Awaited<ReturnType<import('#controllers/missionary/about_controller').default['update']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/missionary/about_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/missionary/about_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
-    }
-  }
   'v1.missionary.profile.store': {
     methods: ["POST"]
     pattern: '/api/v1/missionaries/profile'
@@ -734,6 +721,19 @@ export interface Registry {
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/missionary/profile_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/missionary/profile_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/missionary/profile_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'v1.missionary.about.update': {
+    methods: ["PATCH"]
+    pattern: '/api/v1/missionaries/about'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/missionary/update_about').updateAboutValidator)>|InferInput<(typeof import('#validators/missionary/missionary_id').missionaryIdValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/missionary/update_about').updateAboutValidator)>|InferInput<(typeof import('#validators/missionary/missionary_id').missionaryIdValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/missionary/about_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/missionary/about_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/missionary/about_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'v1.missionary.profile.update': {

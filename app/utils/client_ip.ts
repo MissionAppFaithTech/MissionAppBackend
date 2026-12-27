@@ -7,6 +7,8 @@ import { isIP } from 'node:net'
 export const CLIENT_IP_HEADER = 'x-missionapp-client-ip'
 /** Header com o segredo compartilhado que autentica o BFF. */
 export const BFF_SECRET_HEADER = 'x-missionapp-bff-secret'
+/** Header do BFF que marca uma leitura cacheada no servidor do site (`1`). */
+export const SHARED_READ_HEADER = 'x-missionapp-shared-read'
 
 function sameSecret(received: string, expected: string): boolean {
   // NOTE: compara digests de tamanho fixo — timingSafeEqual exige buffers do mesmo
@@ -37,7 +39,7 @@ function forwardedClientIp(request: RequestContext): string | undefined {
  * @param sharedSecret Segredo esperado; padrão `BFF_SHARED_SECRET` (opcional).
  * @returns IP do usuário final, ou o IP da conexão quando o BFF não é confiável.
  * @example
- * const key = `rate_limit:username_availability:ip:${resolveClientIp(ctx.request)}`
+ * await limiter.consume('login_ip', resolveClientIp(ctx.request))
  */
 export function resolveClientIp(
   request: RequestContext,
@@ -61,20 +63,22 @@ export function isAuthenticatedBffRequest(
 }
 
 /**
- * True quando o pedido vem do servidor do BFF autenticado **sem** IP de usuário:
- * leituras públicas cacheadas no servidor do Next (`use cache`), compartilhadas
- * entre visitantes (ADR-0036). Esse tráfego tem orçamento de rate limit próprio.
+ * True quando o servidor do site se identifica como leitura cacheada (`use
+ * cache` do Next), compartilhada entre visitantes: segredo válido **e** o header
+ * explícito (ADR-0047). A falta do IP do visitante não basta, porque também
+ * acontece por erro de proxy.
  *
  * @param request Request atual.
- * @param sharedSecret Segredo esperado; padrão `BFF_SHARED_SECRET` (opcional).
- * @returns `true` só com segredo válido e sem `x-missionapp-client-ip`.
+ * @param sharedSecret Segredo esperado; padrão `BFF_SHARED_SECRET`.
+ * @returns `true` quando a leitura conta no orçamento do servidor do site.
  * @example
- * const bucket = isBffServerRequest(ctx.request) ? 'bff_server' : resolveClientIp(ctx.request)
+ * const subject = isSharedSiteRead(ctx.request) ? 'site' : resolveClientIp(ctx.request)
  */
-export function isBffServerRequest(
+export function isSharedSiteRead(
   request: RequestContext,
   sharedSecret: string | undefined = env.get('BFF_SHARED_SECRET')
 ): boolean {
-  if (!sharedSecret || !hasValidBffSecret(request, sharedSecret)) return false
-  return !request.header(CLIENT_IP_HEADER)?.trim()
+  return (
+    request.header(SHARED_READ_HEADER) === '1' && isAuthenticatedBffRequest(request, sharedSecret)
+  )
 }
