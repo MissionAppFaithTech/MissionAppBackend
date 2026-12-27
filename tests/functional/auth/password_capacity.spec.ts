@@ -12,7 +12,6 @@ import db from '@adonisjs/lucid/services/db'
 import type { ApiClient } from '@japa/api-client'
 import { test } from '@japa/runner'
 import { createHash, randomBytes } from 'node:crypto'
-import { request as httpRequest } from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { DateTime } from 'luxon'
 import env from '#start/env'
@@ -186,18 +185,20 @@ test.group('Capacidade de senhas - fila cheia (ADR-0047)', (group) => {
     const { user, password } = await createUser()
     const slots = occupyAllSlots()
 
-    const pending = httpRequest({
-      host: env.get('HOST'),
-      port: env.get('PORT'),
-      path: urlOf('v1.auth.access_tokens.store'),
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-    })
-    pending.on('error', () => {})
-    pending.end(JSON.stringify({ login: user.email, password }))
+    const connection = new AbortController()
+    const pending = fetch(
+      new URL(urlOf('v1.auth.access_tokens.store'), `http://${env.get('HOST')}:${env.get('PORT')}`),
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ login: user.email, password }),
+        signal: connection.signal,
+      }
+    ).catch(() => 'cancelado')
     await until(() => passwordWork.snapshot().waiting === 1)
 
-    pending.destroy()
+    connection.abort()
+    assert.equal(await pending, 'cancelado')
     await until(() => passwordWork.snapshot().waiting === 0)
     assert.equal(passwordWork.snapshot().running, 4)
     await slots.release()
