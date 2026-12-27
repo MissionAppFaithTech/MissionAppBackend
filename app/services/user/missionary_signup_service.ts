@@ -6,6 +6,8 @@ import FaithCommunity from '#models/faith_community'
 import Missionary from '#models/missionary'
 import MissionaryAgency from '#models/missionary_agency'
 import User from '#models/user'
+import { PasswordHasherService } from '#services/auth/password_hasher_service'
+import type { PreparedPassword } from '#services/auth/prepared_password'
 import { FaithCommunitiesService } from '#services/missionary/faith_communities_service'
 import { IdentityDocumentService } from '#services/missionary/identity_document_service'
 import { MissionaryAgenciesService } from '#services/missionary/missionary_agencies_service'
@@ -50,11 +52,15 @@ type MissionarySignupPayload = {
  * catálogo, a agência e a comunidade de fé novas (registradas em nome dele).
  * Uma falha em qualquer etapa desfaz tudo — não sobra conta pela metade.
  *
+ * @throws {AuthBusyException} Fila de senhas cheia; nada foi gravado.
  * @returns O usuário criado e o perfil com `agency`, `faithCommunity` e
  * `workAddresses` carregados.
  */
 export class MissionarySignupService {
-  async execute(payload: MissionarySignupPayload): Promise<{ user: User; missionary: Missionary }> {
+  async execute(
+    payload: MissionarySignupPayload,
+    signal?: AbortSignal
+  ): Promise<{ user: User; missionary: Missionary }> {
     this.assertSingleChoice(payload)
     if (payload.identityType && payload.identityDocument) {
       await new IdentityDocumentService().assertAvailable(
@@ -63,7 +69,9 @@ export class MissionarySignupService {
       )
     }
 
-    const result = await this.createAccount(payload).catch((error: unknown) => {
+    // NOTE: antes da transação: a espera na fila de senhas não segura conexão (ADR-0047)
+    const password = await new PasswordHasherService().prepare('signup', payload.password, signal)
+    const result = await this.createAccount(payload, password).catch((error: unknown) => {
       // NOTE: dois cadastros simultâneos passam pela pré-checagem; o índice
       // único decide e a perdedora recebe o erro no campo, não um 500
       throw uniqueViolationFieldError(error, payload.identityType) ?? error
@@ -87,10 +95,8 @@ export class MissionarySignupService {
   }
 
   /** Conta, perfil e catálogos novos na mesma transação. */
-  private createAccount(payload: MissionarySignupPayload) {
+  private createAccount(payload: MissionarySignupPayload, password: PreparedPassword) {
     return db.transaction(async (trx) => {
-      // NOTE: passwordHash recebe o valor em texto plano — o hook beforeSave do
-      // AuthFinder faz o hash automaticamente antes de persistir.
       const user = await User.create(
         {
           fullName: payload.fullName,
@@ -98,7 +104,7 @@ export class MissionarySignupService {
           phoneNumber: payload.phoneNumber,
           gender: payload.gender,
           email: payload.email,
-          passwordHash: payload.password,
+          passwordHash: password.asColumn(),
           birthDate: payload.birthDate.toISODate(),
           role: UserRole.MISSIONARY,
         },

@@ -9,7 +9,9 @@ import { UserRole } from '#enums/user/user_role'
 import LoginAttempted from '#events/auth/login_attempted'
 import AccountDeactivatedException from '#exceptions/auth/account_deactivated_exception'
 import { LoginAttemptService } from '#services/auth/login_attempt_service'
+import { PasswordHasherService } from '#services/auth/password_hasher_service'
 import { BlindIndex } from '#services/shared/crypto/blind_index'
+import { errors } from '@adonisjs/auth'
 import { compose } from '@adonisjs/core/helpers'
 import { belongsTo, hasMany, scope } from '@adonisjs/lucid/orm'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
@@ -138,24 +140,28 @@ export default class User extends compose(
 
   /**
    * Sobrescreve `verifyCredentials()` do mixin `AuthFinder` para impor
-   * bloqueio por força bruta (`LoginAttemptService`) sem duplicar nem
-   * modificar a lógica de verificação timing-safe do mixin oficial — ela
-   * continua intocada, delegada via `super.verifyCredentials()`. Mantém o
-   * mesmo nome/assinatura do método original de propósito: é o único ponto
-   * de entrada de verificação de credenciais da aplicação, então qualquer
-   * chamador (presente ou futuro) já ganha o bloqueio automaticamente, sem
-   * precisar saber que ele existe.
+   * bloqueio por força bruta (`LoginAttemptService`) e passar o cálculo pela
+   * fila de senhas (`PasswordHasherService`, ADR-0047), que também gasta o
+   * mesmo tempo quando a conta não existe. Mantém o nome do método original de
+   * propósito: é o único ponto de entrada de verificação de credenciais da
+   * aplicação, então qualquer chamador já ganha as duas proteções.
    *
    * @param uid Email do usuário.
    * @param password Senha em texto plano.
+   * @param signal Cancelamento (`clientGoneSignal`).
    * @returns Usuário autenticado.
    * @throws {AccountLockedException} Conta bloqueada por excesso de tentativas.
-   * @throws {errors.E_INVALID_CREDENTIALS} Credenciais inválidas (do mixin original).
+   * @throws {errors.E_INVALID_CREDENTIALS} Credenciais inválidas.
+   * @throws {AuthBusyException} Fila de senhas cheia: nada foi conferido nem contado.
    * @throws {AccountDeactivatedException} Senha certa, mas a conta foi desativada pelo titular.
    * @example
    * const user = await User.verifyCredentials(email, password)
    */
-  static async verifyCredentials(uid: string, password: string): Promise<User> {
+  static async verifyCredentials(
+    uid: string,
+    password: string,
+    signal?: AbortSignal
+  ): Promise<User> {
     const loginAttemptService = new LoginAttemptService()
 
     const user = await this.findForAuth([...AUTH_UIDS], uid)
@@ -169,34 +175,35 @@ export default class User extends compose(
       }
     }
 
-    let verified: User
+    const valid = await new PasswordHasherService().matches(
+      'login',
+      user?.passwordHash ?? null,
+      password,
+      signal
+    )
 
-    try {
-      verified = (await super.verifyCredentials(uid, password)) as User
-    } catch (error) {
-      if (user) {
-        await loginAttemptService.recordFailure(user)
-      }
+    if (!user || !valid) {
+      if (user) await loginAttemptService.recordFailure(user)
 
       await LoginAttempted.dispatch(
         user?.id ?? null,
         user ? AuthenticationStatus.INCORRECT_PASSWORD : AuthenticationStatus.USER_NOT_EXISTS
       )
 
-      throw error
+      throw new errors.E_INVALID_CREDENTIALS('Invalid user credentials')
     }
 
     // NOTE: só depois da senha certa — com senha errada a resposta continua a
     // mesma de credenciais inválidas, sem revelar que a conta foi desativada
-    if (verified.deletedAt) {
-      await LoginAttempted.dispatch(verified.id, AuthenticationStatus.BLOCKED)
+    if (user.deletedAt) {
+      await LoginAttempted.dispatch(user.id, AuthenticationStatus.BLOCKED)
       throw new AccountDeactivatedException(ACCOUNT_DEACTIVATED_MESSAGE)
     }
 
-    await loginAttemptService.recordSuccess(verified)
+    await loginAttemptService.recordSuccess(user)
 
-    await LoginAttempted.dispatch(verified.id, AuthenticationStatus.SUCCESS)
+    await LoginAttempted.dispatch(user.id, AuthenticationStatus.SUCCESS)
 
-    return verified
+    return user
   }
 }

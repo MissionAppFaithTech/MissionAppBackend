@@ -1,9 +1,11 @@
 import UserRegistered from '#events/user/user_registered'
 import User from '#models/user'
 import { AuthRevocationService } from '#services/auth/auth_revocation_service'
+import { PasswordHasherService } from '#services/auth/password_hasher_service'
 import { RefreshTokenService } from '#services/auth/refresh_token_service'
 import { TokenIssuanceService } from '#services/auth/token_issuance_service'
 import { CloseAccountService } from '#services/user/close_account_service'
+import { clientGoneSignal } from '#utils/client_gone_signal'
 import { resolveClientIp } from '#utils/client_ip'
 import { toDeviceMetadata } from '#utils/client_metadata'
 import { closeAccountValidator } from '#validators/user/close_account'
@@ -20,15 +22,18 @@ export default class AccountController {
     // a nova tentativa falharia com "e-mail já em uso".
     const meta = await toDeviceMetadata(request)
 
-    // NOTE: passwordHash recebe o valor em texto plano — o hook beforeSave do
-    // AuthFinder faz o hash automaticamente antes de persistir.
+    const prepared = await new PasswordHasherService().prepare(
+      'signup',
+      validated.password,
+      clientGoneSignal(ctx)
+    )
     const user = await User.create({
       fullName: validated.fullName,
       username: validated.username,
       phoneNumber: validated.phoneNumber,
       gender: validated.gender,
       email: validated.email,
-      passwordHash: validated.password,
+      passwordHash: prepared.asColumn(),
     })
     // NOTE: `create` não relê os defaults do banco (`role`, `biography`...). Sem o
     // refresh, o JWT sai sem o claim `role`, o evento leva `role` indefinido e a
@@ -52,11 +57,13 @@ export default class AccountController {
     return sanitizeConfidentialResponse(ctx, serialized)
   }
 
-  async destroy({ auth, request, serialize }: HttpContext) {
+  async destroy(ctx: HttpContext) {
+    const { auth, request, serialize } = ctx
     const payload = await request.validateUsing(closeAccountValidator)
 
     const closure = await new CloseAccountService().execute(auth.getUserOrFail(), payload, {
       ipAddress: resolveClientIp(request),
+      signal: clientGoneSignal(ctx),
     })
 
     return serialize({ closure })

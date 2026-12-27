@@ -8,6 +8,7 @@ import MediaAsset from '#models/media_asset'
 import User from '#models/user'
 import UserActionAudit from '#models/user_action_audit'
 import { AuthRevocationService } from '#services/auth/auth_revocation_service'
+import { CurrentPasswordService } from '#services/auth/current_password_service'
 import { RefreshTokenService } from '#services/auth/refresh_token_service'
 import { CounterBufferService } from '#services/shared/counter/counter_buffer_service'
 import type { CounterDelta } from '#types/services/shared/counter_buffer'
@@ -21,6 +22,8 @@ type CloseAccountPayload = {
 
 type CloseAccountContext = {
   ipAddress: string | null
+  /** Cancelamento (`clientGoneSignal`). */
+  signal?: AbortSignal
 }
 
 /** Só o titular missionário ou apoiador encerra a própria conta. */
@@ -61,7 +64,7 @@ export class CloseAccountService {
     // Recusa cedo pelo papel autenticado, antes de qualquer lock ou senha.
     assertClosable(actor.role)
 
-    await actor.validatePassword(payload.currentPassword)
+    await new CurrentPasswordService().confirm(actor, payload.currentPassword, context.signal)
 
     const { closure, role, discarded } = await this.counters.withCompensatedDeltas((record) =>
       db.transaction(async (trx) => {

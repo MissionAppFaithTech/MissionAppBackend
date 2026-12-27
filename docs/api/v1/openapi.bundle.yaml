@@ -100,7 +100,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
           description: >-
-            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+            Limites indisponíveis (`E_AUTH_UNAVAILABLE`) ou muitas senhas em cálculo ao mesmo tempo (`E_AUTH_BUSY`): nenhuma senha é conferida nem contada como errada. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`, `E_AUTH_BUSY`.
           headers:
             Retry-After:
               description: Segundos até poder tentar de novo.
@@ -218,7 +218,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
           description: >-
-            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+            Limites indisponíveis (`E_AUTH_UNAVAILABLE`) ou muitas senhas em cálculo ao mesmo tempo (`E_AUTH_BUSY`): nenhuma senha é conferida nem contada como errada. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`, `E_AUTH_BUSY`.
           headers:
             Retry-After:
               description: Segundos até poder tentar de novo.
@@ -492,7 +492,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
           description: >-
-            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+            Limites indisponíveis (`E_AUTH_UNAVAILABLE`) ou muitas senhas em cálculo ao mesmo tempo (`E_AUTH_BUSY`): nenhuma senha é conferida nem contada como errada. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`, `E_AUTH_BUSY`.
           headers:
             Retry-After:
               description: Segundos até poder tentar de novo.
@@ -559,7 +559,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
           description: >-
-            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+            Limites indisponíveis (`E_AUTH_UNAVAILABLE`) ou muitas senhas em cálculo ao mesmo tempo (`E_AUTH_BUSY`): nenhuma senha é conferida nem contada como errada. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`, `E_AUTH_BUSY`.
           headers:
             Retry-After:
               description: Segundos até poder tentar de novo.
@@ -799,7 +799,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
           description: >-
-            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+            Limites indisponíveis (`E_AUTH_UNAVAILABLE`) ou muitas senhas em cálculo ao mesmo tempo (`E_AUTH_BUSY`): nenhuma senha é conferida nem contada como errada. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`, `E_AUTH_BUSY`.
           headers:
             Retry-After:
               description: Segundos até poder tentar de novo.
@@ -863,7 +863,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
           description: >-
-            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+            Limites indisponíveis (`E_AUTH_UNAVAILABLE`) ou muitas senhas em cálculo ao mesmo tempo (`E_AUTH_BUSY`): nenhuma senha é conferida nem contada como errada. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`, `E_AUTH_BUSY`.
           headers:
             Retry-After:
               description: Segundos até poder tentar de novo.
@@ -927,7 +927,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
           description: >-
-            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+            Limites indisponíveis (`E_AUTH_UNAVAILABLE`) ou muitas senhas em cálculo ao mesmo tempo (`E_AUTH_BUSY`): nenhuma senha é conferida nem contada como errada. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`, `E_AUTH_BUSY`.
           headers:
             Retry-After:
               description: Segundos até poder tentar de novo.
@@ -3507,7 +3507,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
           description: >-
-            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+            Limites indisponíveis (`E_AUTH_UNAVAILABLE`) ou muitas senhas em cálculo ao mesmo tempo (`E_AUTH_BUSY`): nenhuma senha é conferida nem contada como errada. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`, `E_AUTH_BUSY`.
           headers:
             Retry-After:
               description: Segundos até poder tentar de novo.
@@ -3622,7 +3622,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
           description: >-
-            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+            Limites indisponíveis (`E_AUTH_UNAVAILABLE`) ou muitas senhas em cálculo ao mesmo tempo (`E_AUTH_BUSY`): nenhuma senha é conferida nem contada como errada. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`, `E_AUTH_BUSY`.
           headers:
             Retry-After:
               description: Segundos até poder tentar de novo.

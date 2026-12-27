@@ -4,6 +4,7 @@ import { TokenIssuanceService } from '#services/auth/token_issuance_service'
 import { sanitizeConfidentialResponse } from '#services/shared/crypto/confidential_response_sealer'
 import { MissionarySignupService } from '#services/user/missionary_signup_service'
 import UserTransformer from '#transformers/user_transformer'
+import { clientGoneSignal } from '#utils/client_gone_signal'
 import { toDeviceMetadata } from '#utils/client_metadata'
 import { missionaryProfilePayload } from '#utils/missionary_profile_payload'
 import { missionarySignupValidator } from '#validators/user/missionary_signup'
@@ -17,7 +18,10 @@ export default class MissionaryAccountsController {
     // a nova tentativa falharia com "e-mail já em uso".
     const meta = await toDeviceMetadata(request)
 
-    const { user, missionary } = await new MissionarySignupService().execute(payload)
+    const { user, missionary } = await new MissionarySignupService().execute(
+      payload,
+      clientGoneSignal(ctx)
+    )
     const tokens = await new TokenIssuanceService().issue(
       auth,
       user,

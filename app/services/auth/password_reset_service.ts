@@ -4,6 +4,7 @@ import InvalidPasswordResetTokenException from '#exceptions/auth/invalid_passwor
 import User from '#models/user'
 import type { AuthRevocationService } from '#services/auth/auth_revocation_service'
 import { LoginAttemptService } from '#services/auth/login_attempt_service'
+import { PasswordHasherService } from '#services/auth/password_hasher_service'
 import type { RefreshTokenService } from '#services/auth/refresh_token_service'
 import env from '#start/env'
 import { DateTime } from 'luxon'
@@ -67,6 +68,7 @@ export class PasswordResetService {
    * @param refreshTokenService Instância usada para revogar refresh tokens —
    *                             injetada pelo mesmo motivo de `AuthRevocationService`.
    * @param authRevocationService Instância usada para revogar todas as sessões.
+   * @param signal Cancelamento (`clientGoneSignal`).
    * @returns Nada — efeito colateral (troca de senha + revogação).
    * @throws {InvalidPasswordResetTokenException} Token inexistente ou expirado.
    * @example
@@ -76,7 +78,8 @@ export class PasswordResetService {
     rawToken: string,
     newPassword: string,
     refreshTokenService: RefreshTokenService,
-    authRevocationService: AuthRevocationService
+    authRevocationService: AuthRevocationService,
+    signal?: AbortSignal
   ): Promise<void> {
     const tokenHash = this.#hashToken(rawToken)
     const user = await User.findBy('recoveryPasswordToken', tokenHash)
@@ -89,7 +92,8 @@ export class PasswordResetService {
       throw new InvalidPasswordResetTokenException('Token de redefinição inválido ou expirado')
     }
 
-    user.passwordHash = newPassword
+    const prepared = await new PasswordHasherService().prepare('sensitive', newPassword, signal)
+    user.passwordHash = prepared.asColumn()
     user.recoveryPasswordToken = null
     user.recoveryPasswordTokenExpiresAt = null
 

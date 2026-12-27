@@ -19,6 +19,7 @@ import type {
 import { fieldValidationError } from '#utils/field_validation_error'
 import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { CurrentPasswordService } from '#services/auth/current_password_service'
 import { FinancialDataCipher } from './financial_data_cipher.ts'
 
 type UpdateDonationSettingsPayload = {
@@ -30,6 +31,8 @@ type UpdateDonationSettingsPayload = {
 
 type UpdateDonationSettingsContext = {
   ipAddress: string | null
+  /** Cancelamento (`clientGoneSignal`). */
+  signal?: AbortSignal
 }
 
 /**
@@ -105,7 +108,7 @@ export class DonationSettingsService {
           'Informe sua senha atual para alterar os dados de doação.'
         )
       }
-      await actor.validatePassword(payload.currentPassword)
+      await new CurrentPasswordService().confirm(actor, payload.currentPassword, context.signal)
     }
 
     const cipher = new FinancialDataCipher(missionary.id)

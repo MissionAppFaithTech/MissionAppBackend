@@ -1,5 +1,6 @@
 import EmailChanged from '#events/user/email_changed'
 import User from '#models/user'
+import { CurrentPasswordService } from '#services/auth/current_password_service'
 import { BlindIndex } from '#services/shared/crypto/blind_index'
 import { emailMask } from '#utils/email_mask'
 import { fieldValidationError } from '#utils/field_validation_error'
@@ -22,13 +23,14 @@ export class ChangeEmailService {
    *
    * @param actor Usuário autenticado que solicita a troca.
    * @param payload Novo e-mail normalizado e senha atual em texto plano.
+   * @param signal Cancelamento (`clientGoneSignal`).
    * @returns O usuário atualizado com a relação `profilePicture` carregada.
    * @throws {errors.E_VALIDATION_ERROR} Senha atual incorreta, novo e-mail igual ao atual ou já utilizado por outra conta.
    * @example
    * const updated = await new ChangeEmailService().execute(user, { email: 'novo@exemplo.com', currentPassword: 'Senha@123' })
    */
-  async execute(actor: User, payload: ChangeEmailPayload): Promise<User> {
-    await actor.validatePassword(payload.currentPassword)
+  async execute(actor: User, payload: ChangeEmailPayload, signal?: AbortSignal): Promise<User> {
+    await new CurrentPasswordService().confirm(actor, payload.currentPassword, signal)
 
     if (payload.email === actor.email) {
       throw fieldValidationError(
