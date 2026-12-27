@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { Gender } from '#enums/user/gender'
 import User from '#models/user'
+import { PreparedPassword } from '#services/auth/prepared_password'
+import hash from '@adonisjs/core/services/hash'
 import { v7 as uuidv7 } from 'uuid'
 
 /**
@@ -9,6 +11,14 @@ import { v7 as uuidv7 } from 'uuid'
  */
 export function randomPassword(): string {
   return randomBytes(12).toString('base64url')
+}
+
+/**
+ * Valor de `passwordHash` para criar usuários direto no banco. Calcula fora da
+ * fila de senhas: vários testes criam dezenas de usuários ao mesmo tempo.
+ */
+export async function preparedPassword(password: string): Promise<string> {
+  return new PreparedPassword(await hash.use('argon').make(password)).asColumn()
 }
 
 export async function createTestUser(overrides: Partial<{ email: string; password: string }> = {}) {
@@ -21,7 +31,7 @@ export async function createTestUser(overrides: Partial<{ email: string; passwor
     phoneNumber: '+5511912345678',
     gender: Gender.MALE,
     email: overrides.email ?? `test_${uniqueSuffix}@example.com`,
-    passwordHash: password,
+    passwordHash: await preparedPassword(password),
   })
 
   return { user, password }
