@@ -94,6 +94,13 @@ export interface ApiDefinition {
         destroy: typeof routes['v1.auth.all_sessions.destroy']
       }
     }
+    internal: {
+      auth: {
+        browserAdmission: {
+          store: typeof routes['v1.internal.auth.browser_admission.store']
+        }
+      }
+    }
     profile: {
       show: typeof routes['v1.profile.show']
       update: typeof routes['v1.profile.update']

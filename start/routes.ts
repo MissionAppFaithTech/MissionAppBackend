@@ -273,6 +273,14 @@ router
       .prefix('auth')
       .as('auth')
 
+    // Interna: o site pergunta se pode dar um identificador anônimo a este navegador,
+    // usado só nos limites por navegador (ADR-0047)
+    router
+      .post('internal/auth/browser-admission', [controllers.auth.BrowserAdmissions, 'store'])
+      .use(middleware.bffOnly())
+      .use(middleware.rateLimit(['browser_admission_ip']))
+      .as('internal.auth.browser_admission.store')
+
     router.get('account/profile', [controllers.user.Profile, 'show']).use(middleware.auth())
     router.patch('account/profile', [controllers.user.Profile, 'update']).use(middleware.auth())
     router

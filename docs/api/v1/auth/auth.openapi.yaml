@@ -467,6 +467,55 @@ paths:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
 
+  /internal/auth/browser-admission:
+    post:
+      operationId: internalBrowserAdmissionStore
+      tags: [auth]
+      summary: Admite um navegador antes do login ou cadastro (só o site)
+      description: >-
+        Rota interna. O servidor do site, autenticado por
+        `x-missionapp-bff-secret`, pergunta se pode criar um identificador
+        anônimo para o navegador do visitante (`x-missionapp-client-ip`). O
+        identificador serve só aos limites por navegador (ADR-0047). O corpo é
+        ignorado.
+      security: []
+      responses:
+        '204':
+          description: Admitido; o site pode criar o identificador.
+        '403':
+          description: >-
+            Pedido que não veio do servidor do site. Códigos: `E_BFF_ONLY`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: >-
+            Mais de 20.000 preparações por minuto no mesmo IP (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento; tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /security/envelope-key:
     get:
       operationId: securityEnvelopeKeyShow

@@ -1,0 +1,24 @@
+meta {
+  name: Admissão do navegador (interna)
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{base_url}}/api/v1/internal/auth/browser-admission
+  body: none
+  auth: none
+}
+
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+  x-missionapp-client-ip: 203.0.113.10
+}
+
+docs {
+  Rota interna, só para o servidor do site (ADR-0047): 204 quando o site pode
+  criar o identificador anônimo do navegador; 429 com a espera em Retry-After;
+  503 com o limitador fora do ar. Sem o segredo, 403 (E_BFF_ONLY).
+
+  Preencha `bff_shared_secret` no ambiente com o BFF_SHARED_SECRET do seu .env.
+}
