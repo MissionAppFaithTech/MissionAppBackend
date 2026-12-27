@@ -4,6 +4,8 @@ import {
   COUNTER_TARGETS,
 } from '#constants/counter'
 import cache from '#services/shared/cache/cache'
+import type { CacheClient } from '#services/shared/cache/cache_client'
+import optionalCache from '#services/shared/cache/optional_cache'
 import type {
   CounterDelta,
   CounterOverlay,
@@ -22,6 +24,9 @@ import logger from '@adonisjs/core/services/logger'
  * contador é `banco + pendente + processamento`.
  */
 export class CounterBufferService {
+  /** @param overlayReads Cache das leituras para a tela; o padrão falha rápido. */
+  constructor(private readonly overlayReads?: CacheClient) {}
+
   /**
    * Acumula deltas em uma única operação Lua atômica. Chamado dentro da
    * transação que mudou a relação, antes do commit — se o Dragonfly falhar, a
@@ -91,8 +96,8 @@ export class CounterBufferService {
 
   /**
    * Soma dos deltas ainda não aplicados no banco, para exibir o contador
-   * atualizado logo após o clique. Fail-open: em erro do Dragonfly devolve um
-   * mapa vazio e a tela mostra o valor do banco.
+   * atualizado logo após o clique. Fail-open: em erro do Dragonfly devolve na
+   * hora um mapa vazio e a tela mostra o valor do banco.
    *
    * @param target Contador a consultar.
    * @param ids Ids das entidades.
@@ -194,9 +199,10 @@ export class CounterBufferService {
       return new Map()
     }
 
+    const reads = this.overlayReads ?? optionalCache
     const [pending, processing] = await Promise.all([
-      cache.hmget(this.pendingKey(target), unique),
-      cache.hmget(this.processingKey(target), unique),
+      reads.hmget(this.pendingKey(target), unique),
+      reads.hmget(this.processingKey(target), unique),
     ])
 
     const overlay: CounterOverlay = new Map()

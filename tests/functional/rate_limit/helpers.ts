@@ -1,5 +1,5 @@
 import type { PacePolicyName, WindowPolicyName } from '#constants/rate_limit'
-import { rateLimiterConnection, redisConnection } from '#config/redis'
+import { failFastConnection, redisConnection } from '#config/redis'
 import { RateLimiter } from '#services/shared/rate_limit/rate_limiter'
 import env from '#start/env'
 import type { RateLimitOverrides } from '#types/services/shared/rate_limit'
@@ -79,7 +79,7 @@ const CLOSED_PORT = 1
  * cache geral continua no ar.
  */
 export async function withLimiterDown<T>(fn: () => Promise<T>): Promise<T> {
-  const redis = new Redis({ ...rateLimiterConnection, port: CLOSED_PORT, lazyConnect: true })
+  const redis = new Redis({ ...failFastConnection, port: CLOSED_PORT, lazyConnect: true })
   const limiter = new RateLimiter(redis)
   app.container.swap(RateLimiter, () => limiter)
   try {
