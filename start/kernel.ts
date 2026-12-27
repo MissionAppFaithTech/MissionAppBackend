@@ -50,6 +50,7 @@ router.use([
  */
 export const middleware = router.named({
   auth: () => import('#middleware/auth_middleware'),
+  bffOnly: () => import('#middleware/bff_only_middleware'),
   publicRead: () => import('#middleware/public_read_middleware'),
   rateLimit: () => import('#middleware/rate_limit_middleware'),
   unsealPiiEnvelope: () => import('#middleware/unseal_pii_envelope_middleware'),

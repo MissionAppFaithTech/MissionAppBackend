@@ -9,6 +9,7 @@ const PRODUCTION_PACE = {
   signup_ip: [8000, 100],
   username_availability_ip: [20000, 250],
   envelope_key_ip: [20000, 250],
+  browser_admission_ip: [20000, 250],
   public_profile: [60000, 500],
   public_content: [60000, 500],
   public_donation: [24000, 200],

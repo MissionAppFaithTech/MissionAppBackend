@@ -46,6 +46,7 @@ export type ScannedRoutes = {
     'v1.auth.sessions.index': { paramsTuple?: []; params?: {} }
     'v1.auth.all_sessions.destroy': { paramsTuple?: []; params?: {} }
     'v1.auth.sessions.destroy': { paramsTuple: [ParamValue]; params: {'familyId': ParamValue} }
+    'v1.internal.auth.browser_admission.store': { paramsTuple?: []; params?: {} }
     'v1.profile.show': { paramsTuple?: []; params?: {} }
     'v1.profile.update': { paramsTuple?: []; params?: {} }
     'v1.account_email.update': { paramsTuple?: []; params?: {} }
@@ -137,6 +138,7 @@ export type ScannedRoutes = {
     'v1.auth.access_tokens.store': { paramsTuple?: []; params?: {} }
     'v1.auth.refresh_tokens.store': { paramsTuple?: []; params?: {} }
     'v1.auth.forgot_password.store': { paramsTuple?: []; params?: {} }
+    'v1.internal.auth.browser_admission.store': { paramsTuple?: []; params?: {} }
     'v1.user_follows.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.post_likes.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.missionary.profile.store': { paramsTuple?: []; params?: {} }
