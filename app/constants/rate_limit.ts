@@ -51,6 +51,13 @@ export const PACE_POLICIES = {
     fallback: 'local',
     message: 'Muitas requisições à chave pública de criptografia. Tente novamente em instantes.',
   },
+  browser_admission_ip: {
+    perMinute: 20_000,
+    burst: 250,
+    subject: 'ip',
+    fallback: 'deny',
+    message: 'Muitos acessos em sequência. Tente novamente em instantes.',
+  },
   public_profile: {
     perMinute: 60_000,
     burst: 500,
@@ -274,6 +281,7 @@ export const USER_POLICY_BY_ROUTE: Readonly<Record<string, PacePolicyName | null
   'v1.auth.all_sessions.destroy': null,
   'v1.auth.forgot_password.store': null,
   'v1.auth.reset_password.update': null,
+  'v1.internal.auth.browser_admission.store': null,
   'v1.account.store': null,
   'v1.missionary_accounts.store': null,
   'v1.account.destroy': null,

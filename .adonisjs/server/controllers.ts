@@ -7,6 +7,7 @@ export const controllers = {
   auth: {
     AccessTokens: () => import('#controllers/auth/access_tokens_controller'),
     AllSessions: () => import('#controllers/auth/all_sessions_controller'),
+    BrowserAdmissions: () => import('#controllers/auth/browser_admissions_controller'),
     ForgotPassword: () => import('#controllers/auth/forgot_password_controller'),
     RefreshTokens: () => import('#controllers/auth/refresh_tokens_controller'),
     ResetPassword: () => import('#controllers/auth/reset_password_controller'),

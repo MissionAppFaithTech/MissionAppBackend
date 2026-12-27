@@ -260,6 +260,12 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"auth"],[0,"sessions"],[1,"familyId"]],
     types: placeholder as Registry['v1.auth.sessions.destroy']['types'],
   },
+  'v1.internal.auth.browser_admission.store': {
+    methods: ["POST"],
+    pattern: '/api/v1/internal/auth/browser-admission',
+    tokens: [[0,"api"],[0,"v1"],[0,"internal"],[0,"auth"],[0,"browser-admission"]],
+    types: placeholder as Registry['v1.internal.auth.browser_admission.store']['types'],
+  },
   'v1.profile.show': {
     methods: ["GET","HEAD"],
     pattern: '/api/v1/account/profile',
