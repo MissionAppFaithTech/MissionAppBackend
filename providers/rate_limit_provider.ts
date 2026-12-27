@@ -1,4 +1,4 @@
-import { rateLimiterConnection } from '#config/redis'
+import { failFastConnection } from '#config/redis'
 import { RateLimiter } from '#services/shared/rate_limit/rate_limiter'
 import { validateRateLimitConfiguration } from '#services/shared/rate_limit/validate_rate_limit_config'
 import env from '#start/env'
@@ -17,7 +17,7 @@ export default class RateLimitProvider {
 
   register() {
     this.app.container.singleton(RateLimiter, () => {
-      this.#limiter = new RateLimiter(new Redis({ ...rateLimiterConnection, lazyConnect: true }))
+      this.#limiter = new RateLimiter(new Redis({ ...failFastConnection, lazyConnect: true }))
       return this.#limiter
     })
   }

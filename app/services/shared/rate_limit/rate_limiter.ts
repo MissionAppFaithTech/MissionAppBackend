@@ -44,7 +44,7 @@ export class RateLimiter {
   readonly #local = new LocalPaceLimiter()
   #lastOutageLog = 0
 
-  /** @param redis Conexão exclusiva do limitador (`rateLimiterConnection`). */
+  /** @param redis Conexão exclusiva do limitador (`failFastConnection`). */
   constructor(redis: Redis) {
     this.#redis = redis
     // NOTE: sem listener, o ioredis escreve cada reconexão falha direto no console

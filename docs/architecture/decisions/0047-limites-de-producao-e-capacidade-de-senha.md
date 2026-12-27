@@ -77,6 +77,8 @@ O limitador tem conexão própria, sem fila offline e com prazo curto, e um déb
 | Páginas públicas, dados de doação e leituras               | Seguem com 10% do limite, na memória de cada processo          |
 | Sair                                                       | Segue sem limite                                               |
 
+As leituras que usam o Dragonfly só como atalho (respostas públicas em cache e contadores ainda não gravados) também usam uma conexão que falha rápido, e a página responde na hora com o valor do banco. A revogação de sessões e as escritas dos contadores continuam na conexão que insiste, para não se perderem numa queda curta.
+
 ### 5. Capacidade de conferência de senhas
 
 Todo cálculo Argon2id passa por uma fila única por processo: 4 em execução e até 40 em espera, por no máximo 2 s. Dos 44 lugares, até 18 são do login, 18 do cadastro e 8 das ações sensíveis. Sem lugar ou vencido o prazo, a resposta é 503 `E_AUTH_BUSY` com `Retry-After`, sem calcular nada. Nenhum pedido em espera segura conexão com o PostgreSQL.
