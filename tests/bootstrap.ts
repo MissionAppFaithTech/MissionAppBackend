@@ -11,6 +11,7 @@ import searchClient from '#services/shared/search/search_client'
 import { MissionarySearchService } from '#services/search/missionary_search_service'
 import { CATALOG_SEARCH_KINDS } from '#constants/catalog_search'
 import { CatalogSearchService } from '#services/search/catalog_search_service'
+import { clearRateLimits } from '#tests/functional/rate_limit/helpers'
 import { emailQueue } from '#queues/email_queue'
 import { searchIndexingQueue } from '#queues/search_indexing_queue'
 import { mediaProcessingQueue } from '#queues/media_processing_queue'
@@ -53,6 +54,9 @@ export const runnerHooks: Required<Pick<Config, 'setup' | 'teardown'>> = {
   // fria) passa dos 2s de timeout da suíte unit. Pago aqui, fora de qualquer
   // teste, o custo não vira falha intermitente.
   setup: [
+    // NOTE: as janelas por e-mail duram até 30 min: sem isto, rodar a suíte de
+    // novo encontraria os limites já gastos pela rodada anterior
+    () => clearRateLimits(),
     async () => {
       await new MissionarySearchService().searchByName('aquecimento')
     },

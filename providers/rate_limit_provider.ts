@@ -1,0 +1,37 @@
+import { rateLimiterConnection } from '#config/redis'
+import { RateLimiter } from '#services/shared/rate_limit/rate_limiter'
+import { validateRateLimitConfiguration } from '#services/shared/rate_limit/validate_rate_limit_config'
+import env from '#start/env'
+import type { ApplicationService } from '@adonisjs/core/types'
+import { Redis } from 'ioredis'
+
+/**
+ * Registra o `RateLimiter` com conexão própria ao Dragonfly: um limite que
+ * demora ou falha não pode ficar na fila de comandos do cache geral (ADR-0047).
+ * Em produção, impede o boot sem os segredos de que os limites dependem.
+ */
+export default class RateLimitProvider {
+  #limiter?: RateLimiter
+
+  constructor(protected app: ApplicationService) {}
+
+  register() {
+    this.app.container.singleton(RateLimiter, () => {
+      this.#limiter = new RateLimiter(new Redis({ ...rateLimiterConnection, lazyConnect: true }))
+      return this.#limiter
+    })
+  }
+
+  boot() {
+    validateRateLimitConfiguration({
+      nodeEnv: env.get('NODE_ENV'),
+      appKey: env.get('APP_KEY').release(),
+      bffSharedSecret: env.get('BFF_SHARED_SECRET'),
+      rateLimitKey: env.get('AUTH_RATE_LIMIT_KEY')?.release(),
+    })
+  }
+
+  async shutdown() {
+    await this.#limiter?.quit()
+  }
+}

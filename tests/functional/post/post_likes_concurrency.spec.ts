@@ -5,10 +5,10 @@ import MissionaryAgency from '#models/missionary_agency'
 import Post from '#models/post'
 import User from '#models/user'
 import cache from '#services/shared/cache/cache'
+import { allowBurst } from '#tests/functional/rate_limit/helpers'
 import { loginAs } from '#tests/functional/media_asset/helpers'
 import {
   clearCounterBuffers,
-  clearEngagementRateLimit,
   createActiveUser,
   createFollowableMissionary,
   pendingDelta,
@@ -29,15 +29,13 @@ test.group('Posts - likes concorrência real', (group) => {
   const userIds: string[] = []
   const agencyIds: string[] = []
 
+  group.each.setup(() => allowBurst('user_engagement'))
   group.each.setup(async () => {
     await clearCounterBuffers()
     await cache.del(COUNTER_SYNC_LOCK_KEY)
   })
 
   group.each.teardown(async () => {
-    for (const id of userIds) {
-      await clearEngagementRateLimit(id)
-    }
     if (userIds.length > 0) {
       await User.query().whereIn('id', userIds.splice(0)).delete()
     }

@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: MissionApp API
   version: 1.0.0
-  description: 'Contrato da API do MissionApp (ADR-0027). Endpoints agrupados por domínio em arquivos separados sob docs/api/v1/<domínio>/openapi.yaml — este arquivo referencia cada domínio via $ref. Critério de domínio: o que o endpoint faz (mecanismo de sessão vs. atributo de recurso), não a tabela onde o dado é persistido. Ver seção "Critério de separação por domínio" na ADR-0027. Rate limit (ADR-0045): toda requisição com token válido conta no teto de 700 por minuto do usuário, por userId e nunca por IP; ao exceder, qualquer rota responde 429 `E_TOO_MANY_REQUESTS` com `Retry-After`.'
+  description: 'Contrato da API do MissionApp (ADR-0027). Endpoints agrupados por domínio em arquivos separados sob docs/api/v1/<domínio>/openapi.yaml — este arquivo referencia cada domínio via $ref. Critério de domínio: o que o endpoint faz (mecanismo de sessão vs. atributo de recurso), não a tabela onde o dado é persistido. Ver seção "Critério de separação por domínio" na ADR-0027. Rate limit (ADR-0047): toda requisição com token válido conta por userId, nunca por IP: 1.200 leituras (reserva de 20) e 120 escritas (reserva de 8) por minuto. Ao exceder, qualquer rota responde 429 `E_TOO_MANY_REQUESTS` com a espera real em `Retry-After`. Sem os limites disponíveis, as escritas respondem 503 `E_AUTH_UNAVAILABLE` e as leituras continuam.'
   license:
     name: MIT
     identifier: MIT
@@ -85,6 +85,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: >-
+            Limite de tentativas atingido: 8.000 por minuto por IP, 10 por e-mail ou 15 por navegador em 5 minutos (ADR-0047). E-mails sem conta contam igual. Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /auth/forgot-password:
     post:
       operationId: authForgotPassword
@@ -114,6 +140,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Limite de pedidos atingido: 3 por e-mail, 5 por navegador ou 300 por IP em 15 minutos (ADR-0047). E-mails sem conta contam igual. Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /auth/reset-password:
     patch:
       operationId: authResetPassword
@@ -151,6 +203,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Limite de tentativas atingido: 5 por código, 5 por navegador ou 600 por IP em 15 minutos (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /auth/refresh:
     post:
       operationId: authRefresh
@@ -240,6 +318,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Mais de 5 pedidos por minuto na mesma sessão (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /auth/sessions:
     get:
       operationId: authSessionsIndex
@@ -288,6 +379,19 @@ paths:
           description: >-
             Access token ausente, inválido ou revogado. Códigos:
             `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: >-
+            Mais de 5 pedidos por minuto na mesma conta (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
           content:
             application/json:
               schema:
@@ -373,6 +477,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Limite de cadastros atingido: 8.000 por minuto por IP, somados aos de missionário, 3 por e-mail ou 10 por navegador em 15 minutos (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /accounts/missionaries:
     post:
       operationId: accountMissionarySignup
@@ -385,7 +515,7 @@ paths:
         para cadastrar um novo (registrado em nome do novo usuário; um item com
         o mesmo nome e cidade é reaproveitado). Qualquer falha desfaz tudo.
         Emite o par de tokens como o login (ADR-0023); o access token já sai
-        com o role MISSIONARY. Rate limit de 10 cadastros por hora por IP.
+        com o role MISSIONARY. O limite de cadastros por IP é o mesmo dos apoiadores (ADR-0047).
       security: []
       parameters:
         - $ref: '#/components/parameters/ClientType'
@@ -416,8 +546,26 @@ paths:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Limite de cadastros por IP atingido; veja `Retry-After`. Códigos:
-            `E_TOO_MANY_REQUESTS`.
+            Limite de cadastros atingido: 8.000 por minuto por IP, somados aos de apoiador, 3 por e-mail ou 5 por navegador em 30 minutos (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
           content:
             application/json:
               schema:
@@ -456,8 +604,26 @@ paths:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Limite de requisições atingido; veja `Retry-After`. Códigos:
-            `E_TOO_MANY_REQUESTS`.
+            Limite de consultas atingido: 20.000 por minuto por IP ou 30 por minuto por navegador (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
           content:
             application/json:
               schema:
@@ -500,6 +666,19 @@ paths:
                             type: object
                           spkiSha256:
                             type: string
+        '429':
+          description: >-
+            Mais de 20.000 consultas por minuto no mesmo IP (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /account/profile:
     get:
       operationId: accountProfileShow
@@ -605,6 +784,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Muitas confirmações de senha: 20 por sessão ou 600 por IP em 15 minutos (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /account/email:
     patch:
       operationId: accountEmailUpdate
@@ -643,6 +848,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Muitas confirmações de senha: 20 por sessão ou 600 por IP em 15 minutos (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /account/password:
     patch:
       operationId: accountPasswordUpdate
@@ -681,6 +912,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Muitas confirmações de senha: 20 por sessão ou 600 por IP em 15 minutos (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /media-assets:
     post:
       operationId: mediaAssetStore
@@ -762,6 +1019,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Mais de 30 envios iniciados por minuto pelo mesmo usuário, com reserva de 4 (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /media-assets/{id}:
     get:
       operationId: mediaAssetShow
@@ -874,6 +1157,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Mais de 60 confirmações de envio por minuto pelo mesmo usuário, com reserva de 8 (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /impact-projects:
     get:
       operationId: impactProjectIndex
@@ -925,19 +1234,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ImpactProjectsResponse'
-        '429':
-          description: >-
-            Limite de consultas excedido: sem login, o mesmo orçamento do perfil público (1500/min por IP); com token, o teto de 700/min do usuário (ADR-0045). Códigos: `E_TOO_MANY_REQUESTS`.
-          headers:
-            Retry-After:
-              description: Segundos até a janela do rate limit expirar.
-              schema:
-                type: integer
-                example: 60
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
         '422':
           description: >-
             Filtro inválido (`missionaryId` que não é UUID, `limit` acima de 20)
@@ -947,6 +1243,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Limite de consultas excedido: 60.000 por minuto por IP sem login; com token, conta nas leituras do usuário (1.200 por minuto) (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     post:
       operationId: impactProjectStore
       tags: [impact_project]
@@ -1035,19 +1344,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ImpactProjectResponse'
-        '429':
-          description: >-
-            Limite de consultas excedido: sem login, o mesmo orçamento do perfil público (1500/min por IP); com token, o teto de 700/min do usuário (ADR-0045). Códigos: `E_TOO_MANY_REQUESTS`.
-          headers:
-            Retry-After:
-              description: Segundos até a janela do rate limit expirar.
-              schema:
-                type: integer
-                example: 60
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: >-
             Projeto de impacto não encontrado. Códigos:
@@ -1064,6 +1360,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Limite de consultas excedido: 60.000 por minuto por IP sem login; com token, conta nas leituras do usuário (1.200 por minuto) (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     patch:
       operationId: impactProjectUpdate
       tags: [impact_project]
@@ -1213,19 +1522,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PostsResponse'
-        '429':
-          description: >-
-            Limite de consultas excedido: sem login, o mesmo orçamento do perfil público (1500/min por IP); com token, o teto de 700/min do usuário (ADR-0045). Códigos: `E_TOO_MANY_REQUESTS`.
-          headers:
-            Retry-After:
-              description: Segundos até a janela do rate limit expirar.
-              schema:
-                type: integer
-                example: 60
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
         '422':
           description: >-
             Filtro inválido (`missionaryId` que não é UUID, `username` fora do
@@ -1236,6 +1532,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Limite de consultas excedido: 60.000 por minuto por IP sem login; com token, conta nas leituras do usuário (1.200 por minuto) (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     post:
       operationId: postStore
       tags: [post]
@@ -1331,19 +1640,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PostResponse'
-        '429':
-          description: >-
-            Limite de consultas excedido: sem login, o mesmo orçamento do perfil público (1500/min por IP); com token, o teto de 700/min do usuário (ADR-0045). Códigos: `E_TOO_MANY_REQUESTS`.
-          headers:
-            Retry-After:
-              description: Segundos até a janela do rate limit expirar.
-              schema:
-                type: integer
-                example: 60
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: >-
             Postagem não encontrada ou fora da visibilidade de quem consulta.
@@ -1360,6 +1656,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Limite de consultas excedido: 60.000 por minuto por IP sem login; com token, conta nas leituras do usuário (1.200 por minuto) (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     patch:
       operationId: postUpdate
       tags: [post]
@@ -1974,7 +2283,7 @@ paths:
       summary: Lista agências missionárias
       description: >-
         Consulta pública (sem autenticação) usada pelo cadastro de missionário
-        para escolher agências missionárias antes de a conta existir. Sem login, limitada a 1500 requisições por minuto por IP (teto contra abuso: muitos visitantes dividem o IP em redes compartilhadas); pedidos do servidor do BFF sem IP de usuário (busca cacheada no Next, ADR-0041) têm cota própria de 1500/min. Com token, conta no teto de 700/min do usuário. A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60`; a logada, `private, no-store` (ADR-0045).
+        para escolher agências missionárias antes de a conta existir. Sem login, limitada a 30.000 requisições por minuto por IP (teto contra abuso: muitos visitantes dividem o IP em redes compartilhadas); as buscas cacheadas no servidor do site (`x-missionapp-shared-read`) têm cota própria, igual. Com token, conta nas leituras do usuário (1.200 por minuto; ADR-0047). A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60`; a logada, `private, no-store` (ADR-0045).
       security: []
       parameters:
         - name: search
@@ -2040,13 +2349,13 @@ paths:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Limite de consultas excedido (1500/min por IP sem login; 700/min por usuário com token). Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido: 30.000 por minuto por IP sem login; com token, conta nas leituras do usuário (1.200 por minuto) (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
-              description: Segundos até a janela do rate limit expirar.
+              description: Segundos até poder tentar de novo.
               schema:
                 type: integer
-                example: 60
+                example: 42
           content:
             application/json:
               schema:
@@ -2095,7 +2404,7 @@ paths:
       summary: Exibe uma agência missionária
       description: >-
         Consulta pública (sem autenticação) usada pelo cadastro de missionário
-        para escolher agências missionárias antes de a conta existir. Sem login, limitada a 1500 requisições por minuto por IP; com token, conta no teto de 700/min do usuário. A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60` (ADR-0045).
+        para escolher agências missionárias antes de a conta existir. Sem login, limitada a 30.000 requisições por minuto por IP; com token, conta nas leituras do usuário (1.200 por minuto; ADR-0047). A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60` (ADR-0045).
       security: []
       parameters:
         - $ref: '#/components/parameters/MissionaryAgencyId'
@@ -2123,13 +2432,13 @@ paths:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Limite de consultas excedido (1500/min por IP sem login; 700/min por usuário com token). Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido: 30.000 por minuto por IP sem login; com token, conta nas leituras do usuário (1.200 por minuto) (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
-              description: Segundos até a janela do rate limit expirar.
+              description: Segundos até poder tentar de novo.
               schema:
                 type: integer
-                example: 60
+                example: 42
           content:
             application/json:
               schema:
@@ -2251,7 +2560,7 @@ paths:
       summary: Lista comunidades de fé
       description: >-
         Consulta pública (sem autenticação) usada pelo cadastro de missionário
-        para escolher comunidades de fé antes de a conta existir. Sem login, limitada a 1500 requisições por minuto por IP (teto contra abuso: muitos visitantes dividem o IP em redes compartilhadas); pedidos do servidor do BFF sem IP de usuário (busca cacheada no Next, ADR-0041) têm cota própria de 1500/min. Com token, conta no teto de 700/min do usuário. A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60`; a logada, `private, no-store` (ADR-0045).
+        para escolher comunidades de fé antes de a conta existir. Sem login, limitada a 30.000 requisições por minuto por IP (teto contra abuso: muitos visitantes dividem o IP em redes compartilhadas); as buscas cacheadas no servidor do site (`x-missionapp-shared-read`) têm cota própria, igual. Com token, conta nas leituras do usuário (1.200 por minuto; ADR-0047). A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60`; a logada, `private, no-store` (ADR-0045).
       security: []
       parameters:
         - name: search
@@ -2317,13 +2626,13 @@ paths:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Limite de consultas excedido (1500/min por IP sem login; 700/min por usuário com token). Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido: 30.000 por minuto por IP sem login; com token, conta nas leituras do usuário (1.200 por minuto) (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
-              description: Segundos até a janela do rate limit expirar.
+              description: Segundos até poder tentar de novo.
               schema:
                 type: integer
-                example: 60
+                example: 42
           content:
             application/json:
               schema:
@@ -2372,7 +2681,7 @@ paths:
       summary: Exibe uma comunidade de fé
       description: >-
         Consulta pública (sem autenticação) usada pelo cadastro de missionário
-        para escolher comunidades de fé antes de a conta existir. Sem login, limitada a 1500 requisições por minuto por IP; com token, conta no teto de 700/min do usuário. A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60` (ADR-0045).
+        para escolher comunidades de fé antes de a conta existir. Sem login, limitada a 30.000 requisições por minuto por IP; com token, conta nas leituras do usuário (1.200 por minuto; ADR-0047). A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60` (ADR-0045).
       security: []
       parameters:
         - $ref: '#/components/parameters/FaithCommunityId'
@@ -2400,13 +2709,13 @@ paths:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Limite de consultas excedido (1500/min por IP sem login; 700/min por usuário com token). Códigos: `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido: 30.000 por minuto por IP sem login; com token, conta nas leituras do usuário (1.200 por minuto) (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
-              description: Segundos até a janela do rate limit expirar.
+              description: Segundos até poder tentar de novo.
               schema:
                 type: integer
-                example: 60
+                example: 42
           content:
             application/json:
               schema:
@@ -2523,7 +2832,7 @@ paths:
         públicos aprovados (ADR-0036): identificação, agência, comunidade de fé,
         aba Sobre, local de atuação (cidade/estado/país), contadores e contato
         público. Só missionários com perfil aprovado e conta ativa são visíveis;
-        os demais respondem o mesmo 404. Rate limit de 1500 consultas por minuto por IP (teto contra abuso: muitos visitantes dividem o IP em redes compartilhadas); o servidor do BFF sem IP de usuário (renderização pública com cache) tem orçamento próprio de 1500 por minuto; com token, conta no teto de 700/min do usuário. A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60`; a logada, `private, no-store` (ADR-0045).
+        os demais respondem o mesmo 404. Rate limit de 60.000 consultas por minuto por IP (teto contra abuso: muitos visitantes dividem o IP em redes compartilhadas); a renderização pública cacheada no servidor do site (`x-missionapp-shared-read`) tem orçamento próprio, igual; com token, conta nas leituras do usuário (1.200 por minuto; ADR-0047). A resposta anônima sai com `Cache-Control: public, max-age=30, stale-while-revalidate=60`; a logada, `private, no-store` (ADR-0045).
       security: []
       parameters:
         - name: username
@@ -2561,14 +2870,13 @@ paths:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Limite de consultas excedido (`E_TOO_MANY_REQUESTS`). Códigos:
-            `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido: 60.000 por minuto por IP sem login; com token, conta nas leituras do usuário (1.200 por minuto) (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
-              description: Segundos até a janela do rate limit expirar.
+              description: Segundos até poder tentar de novo.
               schema:
                 type: integer
-                example: 60
+                example: 42
           content:
             application/json:
               schema:
@@ -2621,7 +2929,26 @@ paths:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Mais de 120 ações de seguir/curtir por minuto para o mesmo usuário. Códigos: `E_TOO_MANY_REQUESTS`.
+            Mais de 180 ações de seguir e curtir por minuto para o mesmo usuário, com reserva de 10 (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
           content:
             application/json:
               schema:
@@ -2671,7 +2998,26 @@ paths:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Mais de 120 ações de seguir/curtir por minuto para o mesmo usuário. Códigos: `E_TOO_MANY_REQUESTS`.
+            Mais de 180 ações de seguir e curtir por minuto para o mesmo usuário, com reserva de 10 (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
           content:
             application/json:
               schema:
@@ -2764,14 +3110,13 @@ paths:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Limite de consultas excedido (`E_TOO_MANY_REQUESTS`). Códigos:
-            `E_TOO_MANY_REQUESTS`.
+            Limite de consultas excedido: 60.000 por minuto por IP sem login; com token, conta nas leituras do usuário (1.200 por minuto) (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
-              description: Segundos até a janela do rate limit expirar.
+              description: Segundos até poder tentar de novo.
               schema:
                 type: integer
-                example: 60
+                example: 42
           content:
             application/json:
               schema:
@@ -2871,7 +3216,26 @@ paths:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Mais de 120 ações de seguir/curtir por minuto para o mesmo usuário. Códigos: `E_TOO_MANY_REQUESTS`.
+            Mais de 180 ações de seguir e curtir por minuto para o mesmo usuário, com reserva de 10 (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
           content:
             application/json:
               schema:
@@ -2921,7 +3285,26 @@ paths:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Mais de 120 ações de seguir/curtir por minuto para o mesmo usuário. Códigos: `E_TOO_MANY_REQUESTS`.
+            Mais de 180 ações de seguir e curtir por minuto para o mesmo usuário, com reserva de 10 (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
           content:
             application/json:
               schema:
@@ -3109,6 +3492,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Muitas confirmações de senha: 20 por sessão ou 600 por IP em 15 minutos (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /missionaries/{id}/donation-settings:
     get:
       operationId: donationSettingsAdminShow
@@ -3198,13 +3607,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Muitas confirmações de senha: 20 por sessão ou 600 por IP em 15 minutos (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /public/missionaries/{username}/donation:
     get:
       operationId: publicDonationShow
       tags:
         - financial_config
       summary: Área de doação pública de um missionário
-      description: 'Consulta anônima, só leitura (RF 1.4, RF 12.2): mensagem aos apoiadores e apenas os métodos ativos (o pendente vem `null`). O CPF do titular sai mascarado (`***.456.789-**`); CNPJ, que é dado público de cadastro, sai completo. A chave Pix sai completa, porque é o que o apoiador copia para pagar. Só missionários com perfil aprovado e conta ativa são visíveis; os demais respondem o mesmo 404. Compartilha o rate limit do perfil público (1500 por minuto por IP; 1500 para o servidor do BFF; com token, o teto de 700/min do usuário; ADR-0045), mas mantém `Cache-Control: no-store, private` para não servir chave Pix ou dados bancários desatualizados em cache (ADR-0046).'
+      description: 'Consulta anônima, só leitura (RF 1.4, RF 12.2): mensagem aos apoiadores e apenas os métodos ativos (o pendente vem `null`). O CPF do titular sai mascarado (`***.456.789-**`); CNPJ, que é dado público de cadastro, sai completo. A chave Pix sai completa, porque é o que o apoiador copia para pagar. Só missionários com perfil aprovado e conta ativa são visíveis; os demais respondem o mesmo 404. Tem rate limit próprio (24.000 por minuto por IP; com token, conta nas leituras do usuário; ADR-0047) e mantém `Cache-Control: no-store, private` para não servir chave Pix ou dados bancários desatualizados em cache (ADR-0046).'
       security: []
       parameters:
         - name: username
@@ -3236,13 +3671,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
-          description: 'Limite de consultas excedido. Códigos: `E_TOO_MANY_REQUESTS`.'
+          description: >-
+            Limite de consultas excedido: 24.000 por minuto por IP sem login; com token, conta nas leituras do usuário (1.200 por minuto) (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
-              description: Segundos até a janela do rate limit expirar.
+              description: Segundos até poder tentar de novo.
               schema:
                 type: integer
-                example: 60
+                example: 42
           content:
             application/json:
               schema:

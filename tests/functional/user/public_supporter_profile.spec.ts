@@ -1,5 +1,5 @@
 import { uniqueClientIp } from '#tests/functional/missionary/helpers'
-import { withRateLimitAt } from '#tests/functional/rate_limit/helpers'
+import { expectStatus, withPaceLimit } from '#tests/functional/rate_limit/helpers'
 import { createTestMediaAsset, loginAs } from '#tests/functional/media_asset/helpers'
 import { MediaAssetPurpose } from '#enums/media_asset/media_asset_purpose'
 import { MediaAssetStatus } from '#enums/media_asset/media_asset_status'
@@ -106,10 +106,13 @@ test.group('Perfil público do apoiador', (group) => {
     client,
   }) => {
     const ip = uniqueClientIp()
-    await withRateLimitAt(`rate_limit:public_profile:ip:${ip}`, 1500, async () => {
-      const response = await client.get(profileUrl('apoiador')).header('X-Forwarded-For', ip)
+    const visit = () => client.get(profileUrl('apoiador')).header('X-Forwarded-For', ip)
+
+    await withPaceLimit('public_profile', 1, async () => {
+      await expectStatus(visit(), 404)
+
+      const response = await visit()
       response.assertStatus(429)
-      response.assertHeader('retry-after', '60')
       response.assertHeader('cache-control', 'no-store')
       response.assertBodyContains({ code: 'E_TOO_MANY_REQUESTS' })
     })

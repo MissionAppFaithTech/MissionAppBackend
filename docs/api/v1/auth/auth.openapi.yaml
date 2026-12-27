@@ -65,6 +65,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: >-
+            Limite de tentativas atingido: 8.000 por minuto por IP, 10 por e-mail ou 15 por navegador em 5 minutos (ADR-0047). E-mails sem conta contam igual. Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /auth/forgot-password:
     post:
@@ -99,6 +125,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Limite de pedidos atingido: 3 por e-mail, 5 por navegador ou 300 por IP em 15 minutos (ADR-0047). E-mails sem conta contam igual. Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /auth/reset-password:
     patch:
@@ -140,6 +192,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Limite de tentativas atingido: 5 por código, 5 por navegador ou 600 por IP em 15 minutos (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis no momento: a operação não segue sem eles e nenhuma credencial é conferida. Mantenha a sessão e tente de novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /auth/refresh:
     post:
@@ -250,6 +328,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Mais de 5 pedidos por minuto na mesma sessão (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /auth/sessions:
     get:
@@ -306,6 +397,19 @@ paths:
           description: >-
             Access token ausente, inválido ou revogado. Códigos:
             `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: >-
+            Mais de 5 pedidos por minuto na mesma conta (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
           content:
             application/json:
               schema:
@@ -401,6 +505,19 @@ paths:
                             type: object
                           spkiSha256:
                             type: string
+        '429':
+          description: >-
+            Mais de 20.000 consultas por minuto no mesmo IP (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
 components:
   parameters:

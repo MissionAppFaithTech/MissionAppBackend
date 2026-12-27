@@ -1,5 +1,6 @@
 import { createTestUser } from '#tests/functional/auth/helpers'
 import { createMissionaryTestUser, uniqueClientIp } from '#tests/functional/missionary/helpers'
+import { expectStatus, withPaceLimit } from '#tests/functional/rate_limit/helpers'
 import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
 import { test } from '@japa/runner'
@@ -198,24 +199,18 @@ test.group('Envelope de erro único (ADR-0034)', (group) => {
     const url = router.builder().make('v1.username_availability.show')!
     const clientIp = uniqueClientIp()
 
-    for (let attempt = 1; attempt <= 20; attempt++) {
-      const ok = await client
-        .get(url)
-        .qs({ username: 'livre_123' })
-        .header('X-Forwarded-For', clientIp)
-      ok.assertStatus(200)
-    }
+    const check = () =>
+      client.get(url).qs({ username: 'livre_123' }).header('X-Forwarded-For', clientIp)
 
-    const limited = await client
-      .get(url)
-      .qs({ username: 'livre_123' })
-      .header('X-Forwarded-For', clientIp)
+    await withPaceLimit('username_availability_ip', 1, async () => {
+      await expectStatus(check(), 200)
 
-    limited.assertStatus(429)
-    assert.equal(limited.header('retry-after'), '60')
-    const body = limited.body() as Envelope
-    assertEnvelope(assert, body)
-    assert.equal(body.code, 'E_TOO_MANY_REQUESTS')
-    assert.deepEqual(body.meta, { retryAfterSeconds: 60 })
+      const limited = await check()
+      limited.assertStatus(429)
+      const body = limited.body() as Envelope
+      assertEnvelope(assert, body)
+      assert.equal(body.code, 'E_TOO_MANY_REQUESTS')
+      assert.equal(limited.header('retry-after'), String(body.meta!.retryAfterSeconds))
+    })
   })
 })
