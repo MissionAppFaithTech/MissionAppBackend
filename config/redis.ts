@@ -10,11 +10,15 @@ export const redisConnection: RedisOptions = {
 }
 
 /**
- * Conexão exclusiva do limitador (ADR-0047). Falha rápido em vez de esperar:
- * sem fila offline nem reenvio, um Dragonfly fora do ar vira resposta imediata,
- * e um débito de resultado incerto nunca é cobrado de novo.
+ * Conexão que falha rápido em vez de esperar (ADR-0047), para o limitador e para
+ * as leituras que seguem sem o Dragonfly: sem fila offline nem reenvio, ele fora
+ * do ar vira resposta imediata, e um débito de resultado incerto nunca é cobrado
+ * de novo.
+ *
+ * WARNING: não usar em revogação de sessão nem em contadores gravados. Essas
+ * escritas precisam insistir numa queda curta, e não se perder nela.
  */
-export const rateLimiterConnection: RedisOptions = {
+export const failFastConnection: RedisOptions = {
   ...redisConnection,
   enableOfflineQueue: false,
   autoResendUnfulfilledCommands: false,

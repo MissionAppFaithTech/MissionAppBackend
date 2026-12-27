@@ -1,4 +1,6 @@
 import cache from '#services/shared/cache/cache'
+import type { CacheClient } from '#services/shared/cache/cache_client'
+import optionalCache from '#services/shared/cache/optional_cache'
 import logger from '@adonisjs/core/services/logger'
 import { createHash } from 'node:crypto'
 
@@ -10,7 +12,9 @@ const PUBLIC_READ_CACHE_TTL_SECONDS = 30
  * invalida tudo de uma vez trocando a versão do recurso, sem varrer chaves:
  * as entradas da versão antiga só expiram pelo TTL.
  *
- * Fail-open: com o cache fora do ar, a leitura vai direto ao banco.
+ * Fail-open: com o cache fora do ar, a leitura vai direto ao banco, sem esperar
+ * por ele (ADR-0047). Só a invalidação insiste, para não deixar a versão antiga
+ * no ar por causa de uma queda curta.
  */
 export class PublicReadCache {
   readonly #versionKey: string
@@ -18,10 +22,12 @@ export class PublicReadCache {
   /**
    * @param resource Nome do recurso na chave (ex.: `impact_projects`).
    * @param ttlSeconds Validade de cada entrada; a desatualização máxima tolerada.
+   * @param reads Cache das leituras; o padrão falha rápido.
    */
   constructor(
     private readonly resource: string,
-    private readonly ttlSeconds = PUBLIC_READ_CACHE_TTL_SECONDS
+    private readonly ttlSeconds = PUBLIC_READ_CACHE_TTL_SECONDS,
+    private readonly reads?: CacheClient
   ) {
     this.#versionKey = `public_read:${resource}:version`
   }
@@ -57,10 +63,15 @@ export class PublicReadCache {
     }
   }
 
+  // NOTE: resolvido no uso; as instâncias são criadas antes do boot terminar
+  get #reads(): CacheClient {
+    return this.reads ?? optionalCache
+  }
+
   /** Chave da variante na versão atual; `null` se o cache estiver fora do ar. */
   async #keyFor(variant: unknown): Promise<string | null> {
     try {
-      const version = (await cache.get(this.#versionKey)) ?? '0'
+      const version = (await this.#reads.get(this.#versionKey)) ?? '0'
       return `public_read:${this.resource}:v${version}:${this.#digest(variant)}`
     } catch (error) {
       logger.warn({ err: error, resource: this.resource }, 'public read cache unavailable')
@@ -71,7 +82,7 @@ export class PublicReadCache {
   async #read(key: string | null): Promise<unknown> {
     if (!key) return null
     try {
-      const hit = await cache.get(key)
+      const hit = await this.#reads.get(key)
       return hit === null ? null : JSON.parse(hit)
     } catch (error) {
       logger.warn({ err: error, resource: this.resource }, 'public read cache unavailable')
@@ -82,7 +93,7 @@ export class PublicReadCache {
   async #write(key: string | null, value: unknown): Promise<void> {
     if (!key) return
     try {
-      await cache.set(key, JSON.stringify(value), this.ttlSeconds)
+      await this.#reads.set(key, JSON.stringify(value), this.ttlSeconds)
     } catch (error) {
       logger.warn({ err: error, resource: this.resource }, 'public read cache write failed')
     }
