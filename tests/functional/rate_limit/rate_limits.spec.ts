@@ -1,232 +1,210 @@
+import { USER_POLICY_BY_ROUTE } from '#constants/rate_limit'
 import { createTestUser } from '#tests/functional/auth/helpers'
 import { loginAs } from '#tests/functional/media_asset/helpers'
 import { createActiveMissionary } from '#tests/functional/follower/helpers'
 import { uniqueClientIp } from '#tests/functional/missionary/helpers'
-import { withRateLimitAt } from '#tests/functional/rate_limit/helpers'
-import cache from '#services/shared/cache/cache'
-import env from '#start/env'
-import { BFF_SECRET_HEADER } from '#utils/client_ip'
+import { expectStatus, withLimiterDown, withPaceLimit } from '#tests/functional/rate_limit/helpers'
 import router from '@adonisjs/core/services/router'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { test } from '@japa/runner'
-import { randomBytes } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 type ErrorBody = { message: string; code: string; meta?: { retryAfterSeconds?: number } }
 
-const USER_LIMIT = 700
-const PUBLIC_READ_IP_LIMIT = 1500
 const PUBLIC_CACHE_CONTROL = 'public, max-age=30, stale-while-revalidate=60'
 const PRIVATE_CACHE_CONTROL = 'private, no-store'
 
 const url = {
   profile: () => router.builder().make('v1.profile.show')!,
+  updateProfile: () => router.builder().make('v1.profile.update')!,
+  uploads: () => router.builder().make('v1.media_uploads.store')!,
+  completion: (id: string) =>
+    router.builder().params({ id }).make('v1.media_upload_completions.store')!,
+  logout: () => router.builder().make('v1.auth.access_tokens.destroy')!,
   impactProjects: () => router.builder().make('v1.impact_projects.index')!,
   impactProject: (id: string) => router.builder().params({ id }).make('v1.impact_projects.show')!,
   publicProfile: (username: string) =>
     router.builder().params({ username }).make('v1.public.missionaries.show')!,
   agencies: () => router.builder().make('v1.missionary_agencies.index')!,
-  signup: () => router.builder().make('v1.missionary_accounts.store')!,
-  usernameAvailability: () => router.builder().make('v1.username_availability.show')!,
 }
-
-const userBucket = (userId: string) => `rate_limit:user:${userId}`
-const publicProfileIpBucket = (ip: string) => `rate_limit:public_profile:ip:${ip}`
 
 async function loggedUser(client: Parameters<typeof loginAs>[0]) {
   const { user, password } = await createTestUser()
   return { user, token: await loginAs(client, user, password) }
 }
 
-test.group('Rate limit - usuário autenticado por userId (ADR-0045)', (group) => {
-  group.each.setup(async () => {
-    const rollback = await testUtils.db().wrapInGlobalTransaction()
-    return rollback
-  })
+test.group('Rate limit - usuário autenticado (ADR-0047)', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
 
-  test('limita a 700 requisições por minuto por usuário, com envelope e Retry-After', async ({
+  test('limita as leituras por usuário, com envelope e a espera real', async ({
     client,
     assert,
   }) => {
-    const { user, token } = await loggedUser(client)
+    const { token } = await loggedUser(client)
+    const read = () => client.get(url.profile()).bearerToken(token)
 
-    await withRateLimitAt(userBucket(user.id), USER_LIMIT - 1, async () => {
-      const lastAllowed = await client.get(url.profile()).bearerToken(token)
-      lastAllowed.assertStatus(200)
+    await withPaceLimit('user_read', 1, async () => {
+      await expectStatus(read(), 200)
 
-      const limited = await client.get(url.profile()).bearerToken(token)
+      const limited = await read()
       limited.assertStatus(429)
-      assert.equal(limited.header('retry-after'), '60')
-      assert.deepEqual(limited.body() as ErrorBody, {
-        message: 'Muitas requisições em sequência. Tente novamente em instantes.',
-        code: 'E_TOO_MANY_REQUESTS',
-        meta: { retryAfterSeconds: 60 },
-      })
+      const body = limited.body() as ErrorBody
+      assert.equal(body.message, 'Muitas requisições em sequência. Tente novamente em instantes.')
+      assert.equal(body.code, 'E_TOO_MANY_REQUESTS')
+      assert.equal(limited.header('retry-after'), String(body.meta!.retryAfterSeconds))
     })
   })
 
-  test('dois usuários atrás do mesmo IP não dividem o orçamento', async ({ client }) => {
+  test('volta a aceitar depois da espera informada', async ({ client, assert }) => {
+    const { token } = await loggedUser(client)
+    const read = () => client.get(url.profile()).bearerToken(token)
+
+    // 60 por minuto: uma permissão nova a cada segundo
+    await withPaceLimit(
+      'user_read',
+      1,
+      async () => {
+        await expectStatus(read(), 200)
+        const limited = await read()
+        limited.assertStatus(429)
+        const wait = Number(limited.header('retry-after'))
+        assert.equal(wait, 1)
+
+        await sleep(wait * 1000)
+        await expectStatus(read(), 200)
+      },
+      60
+    )
+  })
+
+  test('dois usuários na mesma rede não dividem o limite; o mesmo usuário em duas redes, sim', async ({
+    client,
+  }) => {
     const sharedIp = uniqueClientIp()
     const first = await loggedUser(client)
     const second = await loggedUser(client)
+    const read = (token: string, ip: string) =>
+      client.get(url.profile()).header('X-Forwarded-For', ip).bearerToken(token)
 
-    await withRateLimitAt(userBucket(first.user.id), USER_LIMIT, async () => {
-      const limited = await client
-        .get(url.profile())
-        .header('X-Forwarded-For', sharedIp)
-        .bearerToken(first.token)
-      limited.assertStatus(429)
-
-      const other = await client
-        .get(url.profile())
-        .header('X-Forwarded-For', sharedIp)
-        .bearerToken(second.token)
-      other.assertStatus(200)
+    await withPaceLimit('user_read', 1, async () => {
+      await expectStatus(read(first.token, sharedIp), 200)
+      await expectStatus(read(second.token, sharedIp), 200)
+      await expectStatus(read(first.token, uniqueClientIp()), 429)
     })
   })
 
-  test('o mesmo usuário em dois IPs usa um orçamento só', async ({ client }) => {
-    const { user, token } = await loggedUser(client)
+  test('as rotas com política própria existem', ({ assert }) => {
+    for (const name of Object.keys(USER_POLICY_BY_ROUTE)) assert.isTrue(router.has(name), name)
+  })
 
-    await withRateLimitAt(userBucket(user.id), USER_LIMIT - 1, async () => {
-      const fromWifi = await client
-        .get(url.profile())
-        .header('X-Forwarded-For', uniqueClientIp())
-        .bearerToken(token)
-      fromWifi.assertStatus(200)
+  test('escrever não consome o limite de leitura, nem o contrário', async ({ client }) => {
+    const { token } = await loggedUser(client)
+    const write = () => client.patch(url.updateProfile()).bearerToken(token).json({})
+    const read = () => client.get(url.profile()).bearerToken(token)
 
-      const fromMobile = await client
-        .get(url.profile())
-        .header('X-Forwarded-For', uniqueClientIp())
+    await withPaceLimit('user_write', 1, () =>
+      withPaceLimit('user_read', 1, async () => {
+        const first = await write()
+        if (first.status() === 429) throw new Error('a primeira escrita foi recusada')
+        await expectStatus(write(), 429)
+        await expectStatus(read(), 200)
+        await expectStatus(read(), 429)
+      })
+    )
+  })
+
+  test('iniciar e concluir upload têm limites próprios', async ({ client }) => {
+    const { token } = await loggedUser(client)
+    const start = () => client.post(url.uploads()).bearerToken(token).json({})
+    const complete = () =>
+      client
+        .post(url.completion('01900000-0000-7000-8000-000000000000'))
         .bearerToken(token)
-      fromMobile.assertStatus(429)
+        .json({})
+
+    await withPaceLimit('user_upload_start', 1, () =>
+      withPaceLimit('user_upload_completion', 1, async () => {
+        await expectStatus(start(), 422)
+        await expectStatus(start(), 429)
+        await expectStatus(complete(), 404)
+        await expectStatus(complete(), 429)
+      })
+    )
+  })
+
+  test('sair não consome o limite de escritas', async ({ client }) => {
+    const { token } = await loggedUser(client)
+
+    await withPaceLimit('user_write', 1, async () => {
+      await client.patch(url.updateProfile()).bearerToken(token).json({})
+      await expectStatus(client.patch(url.updateProfile()).bearerToken(token).json({}), 429)
+
+      const logout = await client.delete(url.logout()).bearerToken(token).json({})
+      logout.assertStatus(422)
     })
   })
 
-  test('leitura pública logada conta no orçamento do usuário, nunca no do IP', async ({
-    client,
-    assert,
-  }) => {
+  test('leitura pública logada conta no limite do usuário, nunca no do IP', async ({ client }) => {
     const ip = uniqueClientIp()
-    const { user, token } = await loggedUser(client)
+    const { token } = await loggedUser(client)
+    const list = () => client.get(url.impactProjects()).header('X-Forwarded-For', ip)
 
-    await withRateLimitAt(publicProfileIpBucket(ip), PUBLIC_READ_IP_LIMIT, async () => {
-      const anonymous = await client.get(url.impactProjects()).header('X-Forwarded-For', ip)
-      anonymous.assertStatus(429)
-
-      const logged = await client
-        .get(url.impactProjects())
-        .header('X-Forwarded-For', ip)
-        .bearerToken(token)
-      logged.assertStatus(200)
-      // NOTE: a leitura logada não consome o orçamento do IP
-      assert.equal(await cache.get(publicProfileIpBucket(ip)), String(PUBLIC_READ_IP_LIMIT + 1))
-    })
-
-    await withRateLimitAt(userBucket(user.id), USER_LIMIT, async () => {
-      const limited = await client
-        .get(url.impactProjects())
-        .header('X-Forwarded-For', uniqueClientIp())
-        .bearerToken(token)
-      limited.assertStatus(429)
+    await withPaceLimit('public_content', 1, async () => {
+      await expectStatus(list().bearerToken(token), 200)
+      await expectStatus(list().bearerToken(token), 200)
+      await expectStatus(list(), 200)
+      await expectStatus(list(), 429)
     })
   })
 
   test('token inválido é tratado como anônimo e conta pelo IP', async ({ client }) => {
     const ip = uniqueClientIp()
+    const list = () =>
+      client.get(url.impactProjects()).header('X-Forwarded-For', ip).bearerToken('token-invalido')
 
-    await withRateLimitAt(publicProfileIpBucket(ip), PUBLIC_READ_IP_LIMIT, async () => {
-      const response = await client
-        .get(url.impactProjects())
-        .header('X-Forwarded-For', ip)
-        .bearerToken('token-invalido')
-      response.assertStatus(429)
+    await withPaceLimit('public_content', 1, async () => {
+      await expectStatus(list(), 200)
+      await expectStatus(list(), 429)
+    })
+  })
+
+  test('com o Dragonfly do limitador fora do ar, lê e não escreve', async ({ client, assert }) => {
+    const { token } = await loggedUser(client)
+
+    await withLimiterDown(async () => {
+      await expectStatus(client.get(url.profile()).bearerToken(token), 200)
+
+      const write = await client.patch(url.updateProfile()).bearerToken(token).json({})
+      write.assertStatus(503)
+      assert.equal((write.body() as ErrorBody).code, 'E_AUTH_UNAVAILABLE')
     })
   })
 })
 
-test.group('Rate limit - leitura pública anônima por IP (ADR-0045)', (group) => {
-  let previousSecret: string | undefined
-  const secret = randomBytes(32).toString('hex')
+test.group('Rate limit - leituras públicas independentes (ADR-0047)', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
 
-  group.each.setup(async () => {
-    previousSecret = env.get('BFF_SHARED_SECRET')
-    env.set('BFF_SHARED_SECRET', secret)
-    const rollback = await testUtils.db().wrapInGlobalTransaction()
-    return async () => {
-      env.set('BFF_SHARED_SECRET', previousSecret ?? '')
-      await rollback()
-    }
-  })
-
-  test('o teto por IP é 1500 por minuto, alto para redes compartilhadas', async ({ client }) => {
+  test('esgotar conteúdo não bloqueia o perfil nem a doação no mesmo IP', async ({ client }) => {
+    const { user } = await createActiveMissionary()
     const ip = uniqueClientIp()
+    const visit = (path: string) => client.get(path).header('X-Forwarded-For', ip)
+    const donation = router
+      .builder()
+      .params({ username: user.username })
+      .make('v1.public.missionaries.donation')!
 
-    await withRateLimitAt(publicProfileIpBucket(ip), PUBLIC_READ_IP_LIMIT - 1, async () => {
-      const lastAllowed = await client.get(url.impactProjects()).header('X-Forwarded-For', ip)
-      lastAllowed.assertStatus(200)
-
-      const limited = await client.get(url.impactProjects()).header('X-Forwarded-For', ip)
-      limited.assertStatus(429)
-    })
-  })
-
-  test('o servidor do BFF sem IP de usuário tem orçamento próprio de 1500 por minuto', async ({
-    client,
-  }) => {
-    const bucket = 'rate_limit:public_profile:bff_server'
-
-    await withRateLimitAt(bucket, PUBLIC_READ_IP_LIMIT - 1, async () => {
-      const lastAllowed = await client
-        .get(url.impactProjects())
-        .header('X-Forwarded-For', uniqueClientIp())
-        .header(BFF_SECRET_HEADER, secret)
-      lastAllowed.assertStatus(200)
-
-      const limited = await client
-        .get(url.impactProjects())
-        .header('X-Forwarded-For', uniqueClientIp())
-        .header(BFF_SECRET_HEADER, secret)
-      limited.assertStatus(429)
-    })
-  })
-})
-
-test.group('Rate limit - rotas sensíveis continuam por IP (ADR-0045)', (group) => {
-  group.each.setup(async () => {
-    const rollback = await testUtils.db().wrapInGlobalTransaction()
-    return rollback
-  })
-
-  test('o cadastro de missionário segue em 10 por hora por IP, mesmo com token', async ({
-    client,
-  }) => {
-    const ip = uniqueClientIp()
-    const { token } = await loggedUser(client)
-
-    await withRateLimitAt(`rate_limit:missionary_signup:ip:${ip}`, 10, async () => {
-      const response = await client
-        .post(url.signup())
-        .header('X-Forwarded-For', ip)
-        .bearerToken(token)
-        .json({})
-      response.assertStatus(429)
-    })
-  })
-
-  test('a disponibilidade de username segue em 20 por minuto por IP, mesmo com token', async ({
-    client,
-  }) => {
-    const ip = uniqueClientIp()
-    const { token } = await loggedUser(client)
-
-    await withRateLimitAt(`rate_limit:username_availability:ip:${ip}`, 20, async () => {
-      const response = await client
-        .get(url.usernameAvailability())
-        .qs({ username: 'livre_123' })
-        .header('X-Forwarded-For', ip)
-        .bearerToken(token)
-      response.assertStatus(429)
-    })
+    await withPaceLimit('public_content', 1, () =>
+      withPaceLimit('public_profile', 1, () =>
+        withPaceLimit('public_donation', 1, async () => {
+          await expectStatus(visit(url.impactProjects()), 200)
+          await expectStatus(visit(url.impactProjects()), 429)
+          await expectStatus(visit(url.publicProfile(user.username)), 200)
+          await expectStatus(visit(url.publicProfile(user.username)), 429)
+          await expectStatus(visit(donation), 200)
+          await expectStatus(visit(donation), 429)
+        })
+      )
+    )
   })
 })
 

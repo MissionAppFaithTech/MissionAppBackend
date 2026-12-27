@@ -1,28 +1,34 @@
-import cache from '#services/shared/cache/cache'
+import { PACE_POLICIES, WINDOW_POLICIES } from '#constants/rate_limit'
+import type { RateLimitPolicyName } from '#constants/rate_limit'
+import type { RateLimiter } from '#services/shared/rate_limit/rate_limiter'
 import { tooManyRequestsEnvelope } from '#utils/error_envelope'
 import type { HttpContext } from '@adonisjs/core/http'
 
-/** Janela fixa de contagem: `maxRequests` por `windowSeconds` na chave `key`. */
-export type RateLimitRule = {
-  key: string
-  maxRequests: number
-  windowSeconds: number
-  message: string
-}
+const POLICIES = { ...PACE_POLICIES, ...WINDOW_POLICIES }
 
 /**
- * Conta a requisição na janela da regra e, ao exceder, prepara o 429 com
- * `Retry-After` e o envelope de erro (ADR-0034).
+ * Conta a requisição na política e, ao exceder, prepara o 429 com a espera real
+ * em `Retry-After` e no envelope de erro (ADR-0034, ADR-0047).
  *
  * @param ctx Contexto da requisição.
- * @param rule Chave, teto, janela e mensagem do limite.
+ * @param limiter Limitador do container.
+ * @param policy Política da tabela.
+ * @param subject Valor contado (IP, id, e-mail).
  * @returns `true` quando passou do limite (a resposta 429 já está pronta).
+ * @throws {AuthUnavailableException} Limitador fora do ar numa política `deny`.
  */
-export async function rejectWhenOverLimit(ctx: HttpContext, rule: RateLimitRule): Promise<boolean> {
-  const attempts = await cache.incrWithInitialTtl(rule.key, rule.windowSeconds)
-  if (attempts <= rule.maxRequests) return false
+export async function rejectWhenOverLimit(
+  ctx: HttpContext,
+  limiter: RateLimiter,
+  policy: RateLimitPolicyName,
+  subject: string
+): Promise<boolean> {
+  const decision = await limiter.consume(policy, subject)
+  if (decision.allowed) return false
 
-  ctx.response.header('Retry-After', String(rule.windowSeconds))
-  ctx.response.tooManyRequests(tooManyRequestsEnvelope(rule.message, rule.windowSeconds))
+  const { retryAfterSeconds } = decision
+  ctx.response.header('Retry-After', String(retryAfterSeconds))
+  ctx.response.header('Cache-Control', 'no-store')
+  ctx.response.tooManyRequests(tooManyRequestsEnvelope(POLICIES[policy].message, retryAfterSeconds))
   return true
 }

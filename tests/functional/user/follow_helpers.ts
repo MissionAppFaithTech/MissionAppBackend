@@ -9,9 +9,6 @@ import { createMissionaryTestUser } from '#tests/functional/missionary/helpers'
 import router from '@adonisjs/core/services/router'
 import { v7 as uuidv7 } from 'uuid'
 
-/** Limite de ações de engajamento por usuário na janela (engagementRateLimit). */
-export const ENGAGEMENT_RATE_LIMIT = 120
-
 export const followUrl = {
   show: (id: string) => router.builder().params({ id }).make('v1.user_follows.show')!,
   store: (id: string) => router.builder().params({ id }).make('v1.user_follows.store')!,
@@ -46,10 +43,6 @@ export async function pendingDelta(target: CounterTargetName, id: string): Promi
     id,
   ])
   return Number(raw ?? 0)
-}
-
-export async function clearEngagementRateLimit(userId: string): Promise<void> {
-  await cache.del(`rate_limit:engagement:user:${userId}`)
 }
 
 export async function clearCounterBuffers(): Promise<void> {

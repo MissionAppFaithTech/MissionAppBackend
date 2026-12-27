@@ -39,8 +39,8 @@ router.use([
   () => import('@adonisjs/shield/shield_middleware'),
   () => import('@adonisjs/auth/initialize_auth_middleware'),
   () => import('#middleware/silent_auth_middleware'),
-  // NOTE: depois do silent auth — teto geral por userId para quem está logado
-  // (ADR-0045); anônimos seguem só os limites por IP de cada rota
+  // NOTE: depois do silent auth — limites por userId para quem está logado
+  // (ADR-0047); anônimos seguem só os limites por IP de cada rota
   () => import('#middleware/user_rate_limit_middleware'),
 ])
 
@@ -50,12 +50,7 @@ router.use([
  */
 export const middleware = router.named({
   auth: () => import('#middleware/auth_middleware'),
-  engagementRateLimit: () => import('#middleware/engagement_rate_limit_middleware'),
-  envelopeKeyRateLimit: () => import('#middleware/envelope_key_rate_limit_middleware'),
-  usernameAvailabilityRateLimit: () =>
-    import('#middleware/username_availability_rate_limit_middleware'),
-  publicCatalogRateLimit: () => import('#middleware/public_catalog_rate_limit_middleware'),
-  publicProfileRateLimit: () => import('#middleware/public_profile_rate_limit_middleware'),
-  signupRateLimit: () => import('#middleware/signup_rate_limit_middleware'),
+  publicRead: () => import('#middleware/public_read_middleware'),
+  rateLimit: () => import('#middleware/rate_limit_middleware'),
   unsealPiiEnvelope: () => import('#middleware/unseal_pii_envelope_middleware'),
 })

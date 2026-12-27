@@ -10,7 +10,6 @@ import cache from '#services/shared/cache/cache'
 import { loginAs } from '#tests/functional/media_asset/helpers'
 import {
   clearCounterBuffers,
-  clearEngagementRateLimit,
   createActiveUser,
   createFollowableMissionary,
   followUrl,
@@ -43,9 +42,6 @@ test.group('Engagement - carga e latência em alvos quentes (NF 2.5)', (group) =
   })
 
   group.each.teardown(async () => {
-    for (const id of userIds) {
-      await clearEngagementRateLimit(id)
-    }
     if (userIds.length > 0) {
       await User.query().whereIn('id', userIds.splice(0)).delete()
     }

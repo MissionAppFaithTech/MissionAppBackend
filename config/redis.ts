@@ -10,6 +10,20 @@ export const redisConnection: RedisOptions = {
 }
 
 /**
+ * Conexão exclusiva do limitador (ADR-0047). Falha rápido em vez de esperar:
+ * sem fila offline nem reenvio, um Dragonfly fora do ar vira resposta imediata,
+ * e um débito de resultado incerto nunca é cobrado de novo.
+ */
+export const rateLimiterConnection: RedisOptions = {
+  ...redisConnection,
+  enableOfflineQueue: false,
+  autoResendUnfulfilledCommands: false,
+  maxRetriesPerRequest: 0,
+  connectTimeout: 1000,
+  commandTimeout: 500,
+}
+
+/**
  * BullMQ exige maxRetriesPerRequest: null nas conexões que usa internamente —
  * caso contrário comandos bloqueantes (ex: BRPOPLPUSH) falham após o limite
  * padrão de retries do ioredis.

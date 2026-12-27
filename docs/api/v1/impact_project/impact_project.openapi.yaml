@@ -50,19 +50,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ImpactProjectsResponse'
-        '429':
-          description: >-
-            Limite de consultas excedido: sem login, o mesmo orçamento do perfil público (1500/min por IP); com token, o teto de 700/min do usuário (ADR-0045). Códigos: `E_TOO_MANY_REQUESTS`.
-          headers:
-            Retry-After:
-              description: Segundos até a janela do rate limit expirar.
-              schema:
-                type: integer
-                example: 60
-          content:
-            application/json:
-              schema:
-                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '422':
           description: >-
             Filtro inválido (`missionaryId` que não é UUID, `limit` acima de 20)
@@ -72,6 +59,19 @@ paths:
             application/json:
               schema:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Limite de consultas excedido: 60.000 por minuto por IP sem login; com token, conta nas leituras do usuário (1.200 por minuto) (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
 
     post:
       operationId: impactProjectStore
@@ -162,19 +162,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ImpactProjectResponse'
-        '429':
-          description: >-
-            Limite de consultas excedido: sem login, o mesmo orçamento do perfil público (1500/min por IP); com token, o teto de 700/min do usuário (ADR-0045). Códigos: `E_TOO_MANY_REQUESTS`.
-          headers:
-            Retry-After:
-              description: Segundos até a janela do rate limit expirar.
-              schema:
-                type: integer
-                example: 60
-          content:
-            application/json:
-              schema:
-                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '404':
           description: >-
             Projeto de impacto não encontrado. Códigos:
@@ -191,6 +178,19 @@ paths:
             application/json:
               schema:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Limite de consultas excedido: 60.000 por minuto por IP sem login; com token, conta nas leituras do usuário (1.200 por minuto) (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
 
     patch:
       operationId: impactProjectUpdate

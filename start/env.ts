@@ -9,6 +9,7 @@
 |
 */
 
+import { parseRateLimitOverrides } from '#utils/rate_limit_overrides'
 import { Env } from '@adonisjs/core/env'
 
 export default await Env.create(new URL('../', import.meta.url), {
@@ -126,8 +127,18 @@ export default await Env.create(new URL('../', import.meta.url), {
   JWT_SECRET: Env.schema.string(),
 
   // NOTE: segredo compartilhado com o BFF (Next.js) para confiar no IP do usuário
-  // que ele repassa nos rate limits (ADR-0032). Opcional: ausente, vale request.ip().
+  // que ele repassa nos rate limits (ADR-0032). Obrigatório em produção (ADR-0047).
   BFF_SHARED_SECRET: Env.schema.string.optional(),
+
+  // NOTE: chave HMAC própria dos contadores de limite: IPs, e-mails e navegadores
+  // nunca aparecem em claro no Dragonfly (ADR-0047). Obrigatória em produção; em
+  // dev/test, ausente, vale o APP_KEY.
+  AUTH_RATE_LIMIT_KEY: Env.schema.secret.optional(),
+
+  // NOTE: ajusta limites da tabela em app/constants/rate_limit.ts sem deploy de
+  // código (ADR-0047). Ritmo: `nome=porMinuto:reserva`; janela: `nome=limite:segundos`.
+  // Separados por vírgula. Opcional.
+  RATE_LIMIT_OVERRIDES: (_key: string, value?: string) => parseRateLimitOverrides(value),
 
   JWT_ACCESS_EXPIRES_IN: Env.schema.string(),
 
