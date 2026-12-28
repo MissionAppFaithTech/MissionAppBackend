@@ -9,6 +9,7 @@ import CatalogReferenceTransformer from '#transformers/catalog_reference_transfo
 import UserTransformer from '#transformers/user_transformer'
 import { missionaryProfilePayload } from '#utils/missionary_profile_payload'
 import { updateProfileValidator } from '#validators/user/update_profile'
+import { settleAll } from '#utils/settle_all'
 import type { HttpContext } from '@adonisjs/core/http'
 
 export default class ProfileController {
@@ -18,7 +19,7 @@ export default class ProfileController {
 
     const user = auth.getUserOrFail()
     const buffer = new CounterBufferService()
-    const [, missionary, followersOverlay, followingOverlay] = await Promise.all([
+    const [, missionary, followersOverlay, followingOverlay] = await settleAll([
       user.load((loader) => {
         loader.load('profilePicture').load('faithCommunity')
       }),

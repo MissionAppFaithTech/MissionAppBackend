@@ -14,6 +14,7 @@ import {
   createFollowableMissionary,
   followUrl,
 } from '#tests/functional/user/follow_helpers'
+import { settleAll } from '#utils/settle_all'
 import router from '@adonisjs/core/services/router'
 import { test } from '@japa/runner'
 import { performance } from 'node:perf_hooks'
@@ -67,7 +68,7 @@ test.group('Engagement - carga e latência em alvos quentes (NF 2.5)', (group) =
       slug: uuidv7(),
     })
 
-    const actors = await Promise.all(
+    const actors = await settleAll(
       Array.from({ length: CONCURRENT_USERS }, () => createActiveUser())
     )
     userIds.push(...actors.map((a) => a.user.id))
@@ -77,7 +78,7 @@ test.group('Engagement - carga e latência em alvos quentes (NF 2.5)', (group) =
     const tokens: string[] = []
     for (let i = 0; i < actors.length; i += LOGIN_BATCH) {
       const batch = actors.slice(i, i + LOGIN_BATCH)
-      tokens.push(...(await Promise.all(batch.map((a) => loginAs(client, a.user, a.password)))))
+      tokens.push(...(await settleAll(batch.map((a) => loginAs(client, a.user, a.password)))))
     }
 
     const durations: number[] = []
@@ -88,7 +89,7 @@ test.group('Engagement - carga e latência em alvos quentes (NF 2.5)', (group) =
       res.assertStatus(200)
     }
 
-    await Promise.all([
+    await settleAll([
       ...tokens.map((token) =>
         timed(() => client.post(followUrl.store(target.user.id)).bearerToken(token))
       ),

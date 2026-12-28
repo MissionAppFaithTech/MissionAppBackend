@@ -8,6 +8,7 @@ import { emailQueue } from '#queues/email_queue'
 import { DispatchSecurityNotificationsService } from '#services/security_notification/dispatch_security_notifications_service'
 import { SecurityNotificationsService } from '#services/security_notification/security_notifications_service'
 import { createTestUser } from '#tests/functional/auth/helpers'
+import { settleAll } from '#utils/settle_all'
 import ace from '@adonisjs/core/services/ace'
 import testUtils from '@adonisjs/core/services/test_utils'
 import db from '@adonisjs/lucid/services/db'
@@ -226,7 +227,7 @@ test.group('Avisos de segurança - envio', (group) => {
 test.group('Avisos de segurança - reserva entre processos', () => {
   test('dois despachos simultâneos nunca pegam o mesmo aviso', async ({ assert, cleanup }) => {
     // Fora de transação de teste: cada despacho usa a própria conexão.
-    const created = await Promise.all(Array.from({ length: 6 }, () => recordPasswordChanged()))
+    const created = await settleAll(Array.from({ length: 6 }, () => recordPasswordChanged()))
     const ids = created.map(({ id }) => id)
     cleanup(async () => {
       await SecurityNotification.query().whereIn('id', ids).delete()
@@ -236,7 +237,7 @@ test.group('Avisos de segurança - reserva entre processos', () => {
       }
     })
 
-    const reserved = await Promise.all([
+    const reserved = await settleAll([
       new DispatchSecurityNotificationsService().execute(),
       new DispatchSecurityNotificationsService().execute(),
     ])

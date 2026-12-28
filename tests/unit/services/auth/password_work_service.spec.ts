@@ -2,6 +2,7 @@ import { PASSWORD_WORK_LIMITS } from '#constants/password_work'
 import AuthBusyException from '#exceptions/auth/auth_busy_exception'
 import { PasswordWorkService } from '#services/auth/password_work_service'
 import type { PasswordFlow } from '#types/services/auth/password_work'
+import { settleAll } from '#utils/settle_all'
 import { test } from '@japa/runner'
 import { setTimeout as sleep } from 'node:timers/promises'
 
@@ -49,7 +50,7 @@ test.group('PasswordWorkService', () => {
     }
 
     await releaseAll()
-    assert.deepEqual(new Set(await Promise.all(admitted)), new Set(['feito']))
+    assert.deepEqual(new Set(await settleAll(admitted)), new Set(['feito']))
     assert.deepEqual(service.snapshot(), { running: 0, waiting: 0 })
   })
 
@@ -62,12 +63,12 @@ test.group('PasswordWorkService', () => {
     const others = [start(service, 'signup', work), start(service, 'sensitive', work)]
 
     await releaseAll()
-    const results = await Promise.all(logins)
+    const results = await settleAll(logins)
     assert.lengthOf(
       results.filter((result) => result === 'feito'),
       18
     )
-    assert.deepEqual(await Promise.all(others), ['feito', 'feito'])
+    assert.deepEqual(await settleAll(others), ['feito', 'feito'])
   })
 
   test('quem espera além do prazo recebe 503 e nunca começa', async ({ assert }) => {
@@ -82,7 +83,7 @@ test.group('PasswordWorkService', () => {
     assert.deepEqual(service.snapshot(), { running: 4, waiting: 0 })
 
     await releaseAll()
-    await Promise.all(running)
+    await settleAll(running)
     assert.equal(started(), 0)
     assert.equal(await service.run('login', async () => 'livre'), 'livre')
   })
@@ -102,7 +103,7 @@ test.group('PasswordWorkService', () => {
     assert.instanceOf(await outcome, AuthBusyException)
     assert.deepEqual(service.snapshot(), { running: 4, waiting: 0 })
     await releaseAll()
-    await Promise.all(running)
+    await settleAll(running)
     assert.isFalse(ran)
   })
 

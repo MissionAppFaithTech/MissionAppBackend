@@ -5,7 +5,11 @@ import {
   isSealedQueuePayload,
   openQueuePayload,
 } from '#services/shared/crypto/queue_payload_cipher'
+import { WORKER_CLOSE_TIMEOUT_MS } from '#constants/shutdown'
+import { queueResource } from '#queues/queue_resource'
+import { closeGracefully } from '#utils/close_gracefully'
 import { BaseCommand, flags } from '@adonisjs/core/ace'
+import applicationLogger from '@adonisjs/core/services/logger'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import { Worker } from 'bullmq'
 
@@ -37,11 +41,15 @@ export default class QueueWorkers extends BaseCommand {
     const workers = queueNames.map((queueName) => this.#startWorker(queueName, entries))
 
     // NOTE: no SIGTERM (ex.: `docker stop`) o `app.terminate()` dispara este
-    // hook — `close()` espera os jobs em andamento terminarem e libera as
-    // conexões com o DragonflyDB; sem isso o processo não encerra sozinho.
-    this.app.terminating(async () => {
-      await Promise.all(workers.map((worker) => worker.close()))
-    })
+    // hook, que espera os jobs em andamento terminarem e libera as conexões
+    // com o DragonflyDB; sem isso o processo não encerra sozinho.
+    this.app.terminating(() =>
+      closeGracefully({
+        steps: [workers.map(queueResource)],
+        logger: applicationLogger,
+        timeoutMs: WORKER_CLOSE_TIMEOUT_MS,
+      })
+    )
 
     // NOTE: mantém o processo do comando vivo enquanto os workers escutam as filas
     await new Promise(() => {})

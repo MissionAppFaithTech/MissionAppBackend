@@ -8,7 +8,11 @@ import {
 } from '#constants/counter'
 import { flushCounters } from '#jobs/counter/flush_counters_job'
 import { reconcileCounters } from '#jobs/counter/reconcile_counters_job'
+import { WORKER_CLOSE_TIMEOUT_MS } from '#constants/shutdown'
+import { queueResource } from '#queues/queue_resource'
+import { closeGracefully } from '#utils/close_gracefully'
 import { BaseCommand } from '@adonisjs/core/ace'
+import applicationLogger from '@adonisjs/core/services/logger'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import { Queue, Worker } from 'bullmq'
 
@@ -63,10 +67,14 @@ export default class QueueCountersSync extends BaseCommand {
       `worker escutando fila "${COUNTER_SYNC_QUEUE_NAME}" (jobs: ${FLUSH_COUNTERS_JOB_NAME}, ${RECONCILE_COUNTERS_JOB_NAME})`
     )
 
-    this.app.terminating(async () => {
-      await worker.close()
-      await queue.close()
-    })
+    this.app.terminating(() =>
+      closeGracefully({
+        // O worker primeiro: o job em andamento ainda pode usar a fila
+        steps: [[queueResource(worker)], [queueResource(queue)]],
+        logger: applicationLogger,
+        timeoutMs: WORKER_CLOSE_TIMEOUT_MS,
+      })
+    )
 
     // NOTE: mantém o processo do comando vivo enquanto o worker escuta a fila
     await new Promise(() => {})

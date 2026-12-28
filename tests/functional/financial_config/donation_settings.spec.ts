@@ -13,6 +13,7 @@ import { createActiveMissionary, createActiveSupporter } from '#tests/functional
 import { loginAs } from '#tests/functional/media_asset/helpers'
 import type { ApiBody } from '#tests/functional/media_asset/helpers'
 import { uniqueClientIp } from '#tests/functional/missionary/helpers'
+import { settleAll } from '#utils/settle_all'
 import router from '@adonisjs/core/services/router'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { test } from '@japa/runner'
@@ -436,7 +437,7 @@ test.group('Área de doação - concorrência no primeiro salvamento', () => {
 
     const token = await loginAs(client, user, password)
 
-    const [first, second] = await Promise.all([
+    const [first, second] = await settleAll([
       client
         .patch(url.ownUpdate())
         .bearerToken(token)

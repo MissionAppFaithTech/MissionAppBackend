@@ -10,6 +10,7 @@ import { CATALOG_INDEXING_JOB_NAME } from '#constants/catalog_search'
 import type { CatalogSearchKind } from '#constants/catalog_search'
 import { searchIndexingQueue } from '#queues/search_indexing_queue'
 import { CatalogSearchService } from '#services/search/catalog_search_service'
+import { settleAll } from '#utils/settle_all'
 import type { ApiClient } from '@japa/api-client'
 import { v7 as uuidv7 } from 'uuid'
 
@@ -311,7 +312,7 @@ test.group('Busca de catálogos - deduplicação concorrente', (group) => {
       const m = marker()
       const spellings = [`Missão ${m}`, `MISSAO ${m.toUpperCase()}`, `  missão   ${m} `]
 
-      const responses = await Promise.all(
+      const responses = await settleAll(
         spellings.map((name) =>
           client
             .post(router.builder().make(`${catalog.routes}.store`)!)

@@ -7,6 +7,7 @@ import {
   CounterBufferService,
   withPendingDelta,
 } from '#services/shared/counter/counter_buffer_service'
+import { settleAll } from '#utils/settle_all'
 
 export type PublicMissionaryProfileResult = {
   missionary: Missionary
@@ -64,7 +65,7 @@ export class PublicMissionaryProfileService {
   async findWithCounters(username: string): Promise<PublicMissionaryProfileResult> {
     const missionary = await this.findByUsername(username)
     const { user } = missionary
-    const [followersOverlay, followingOverlay] = await Promise.all([
+    const [followersOverlay, followingOverlay] = await settleAll([
       this.#counters.pending('userFollowers', [user.id]),
       this.#counters.pending('userFollowing', [user.id]),
     ])

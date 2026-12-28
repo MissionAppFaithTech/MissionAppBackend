@@ -6,6 +6,7 @@ import type { JWTPayload } from 'jose'
 import { v7 as uuidv7 } from 'uuid'
 import type { AuthRevocationService } from '#services/auth/auth_revocation_service'
 import type { JwtGuardOptions, JwtUserProviderContract } from '#types/auth/jwt_guard'
+import { settleAll } from '#utils/settle_all'
 
 /**
  * Guard de autenticação stateless via JWT assinado (HS256), com revogação
@@ -181,7 +182,7 @@ export class JwtGuard<
     try {
       // NOTE: As 3 checagens são independentes (fontes distintas no Dragonfly) —
       // rodam em paralelo em vez de sequencial.
-      const [authVersionMismatch, jtiBlocked, familyRevoked] = await Promise.all([
+      const [authVersionMismatch, jtiBlocked, familyRevoked] = await settleAll([
         this.#authRevocationService
           .getAuthVersion(payload.sub)
           .then((currentAuthVersion) => currentAuthVersion !== authVersion),
