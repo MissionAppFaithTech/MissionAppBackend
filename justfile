@@ -9,6 +9,7 @@ COMPOSE_FILE_DEV_COMMAND := COMPOSE_COMMAND + " -f " + COMPOSE_FILE_DEV
 
 POSTGRES_CONTAINER   := env_var_or_default('POSTGRES_CONTAINER_NAME',   'missionapp-pg')
 DRAGONFLY_CONTAINER  := env_var_or_default('DRAGONFLY_CONTAINER_NAME',  'missionapp-dragonfly')
+WRITER_CONTAINER     := env_var_or_default('REFRESH_WRITER_CONTAINER_NAME', 'missionapp-dragonfly-auth')
 MINIO_CONTAINER      := env_var_or_default('MINIO_CONTAINER_NAME',      'missionapp-minio')
 ES_CONTAINER         := env_var_or_default('ES_CONTAINER_NAME',         'missionapp-elasticsearch')
 
@@ -120,6 +121,19 @@ _wait-dragonfly:
     done; \
     echo "DragonflyDB pronto."
 
+# Aguarda o escritor das sessões estar saudável (timeout: 60s)
+[group('infra')]
+_wait-refresh-writer:
+    @echo "Aguardando o escritor das sessões ficar saudável..."
+    @timeout=60; elapsed=0; \
+    until [ "$(docker inspect -f '{{{{.State.Health.Status}}' {{WRITER_CONTAINER}})" = "healthy" ]; do \
+        if [ "$elapsed" -ge "$timeout" ]; then \
+            echo "Erro: o escritor das sessões não ficou saudável após ${timeout}s." >&2; exit 1; \
+        fi; \
+        sleep 2; elapsed=$((elapsed + 2)); \
+    done; \
+    echo "Escritor das sessões pronto."
+
 # Aguarda o MinIO estar saudável (timeout: 60s)
 [group('infra')]
 _wait-minio:
@@ -148,7 +162,7 @@ _wait-elasticsearch:
 
 # Aguarda toda a infraestrutura estar pronta
 [group('infra')]
-_wait-infra: _wait-db _wait-dragonfly _wait-minio _wait-elasticsearch
+_wait-infra: _wait-db _wait-dragonfly _wait-refresh-writer _wait-minio _wait-elasticsearch
 
 # Falha se o .env não tiver alguma variável declarada no .env.example
 [group('dev')]

@@ -604,5 +604,10 @@ flowchart LR
          <td align="left">Ativação e Aprovação de Contas, Confirmação de Credenciais e Avisos de Segurança Duráveis</td>
          <td>🟢 Aceito</td>
       </tr>
+      <tr>
+         <td><a href="./0049-sessoes-de-uso-unico-com-escritor-isolado.md">ADR-0049</a></td>
+         <td align="left">Sessões com Renovação de Uso Único e Escritor Isolado</td>
+         <td>🟢 Aceito</td>
+      </tr>
    </tbody>
 </table>
