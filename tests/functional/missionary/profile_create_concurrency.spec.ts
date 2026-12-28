@@ -3,6 +3,7 @@ import Missionary from '#models/missionary'
 import MissionaryAgency from '#models/missionary_agency'
 import User from '#models/user'
 import { createTestUser } from '#tests/functional/auth/helpers'
+import { settleAll } from '#utils/settle_all'
 import router from '@adonisjs/core/services/router'
 import { test } from '@japa/runner'
 
@@ -51,7 +52,7 @@ test.group('Missionary - conversão concorrente', (group) => {
       .json({ login: user.email, password })
     const accessToken = (login.body() as TokensBody).data.accessToken
 
-    const responses = await Promise.all(
+    const responses = await settleAll(
       Array.from({ length: PARALLEL_CONVERSIONS }, () =>
         client
           .post(router.builder().make('v1.missionary.profile.store')!)

@@ -80,6 +80,11 @@ export class RateLimiter {
     else this.#redis.disconnect()
   }
 
+  /** Corta a conexão sem esperar resposta, quando `quit` não termina. */
+  disconnect(): void {
+    this.#redis.disconnect()
+  }
+
   async #consumePace(name: PacePolicyName, subject: string): Promise<RateLimitDecision> {
     const { perMinute, burst } = this.#paceOf(name)
     // NOTE: o Dragonfly admite `max_burst + 1` pedidos de imediato

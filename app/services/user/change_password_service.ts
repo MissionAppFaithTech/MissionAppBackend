@@ -6,6 +6,7 @@ import { LoginAttemptService } from '#services/auth/login_attempt_service'
 import { PasswordHasherService } from '#services/auth/password_hasher_service'
 import { RefreshTokenService } from '#services/auth/refresh_token_service'
 import { SecurityNotificationsService } from '#services/security_notification/security_notifications_service'
+import { settleAll } from '#utils/settle_all'
 import db from '@adonisjs/lucid/services/db'
 
 type ChangePasswordPayload = {
@@ -44,7 +45,7 @@ export class ChangePasswordService {
       )
     })
 
-    await Promise.all([
+    await settleAll([
       new AuthRevocationService().revokeAllSessions(user.id, new RefreshTokenService()),
       new LoginAttemptService().recordSuccess(user),
     ])

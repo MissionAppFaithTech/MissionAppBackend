@@ -14,6 +14,7 @@ import type { CacheClient } from '#services/shared/cache/cache_client'
 import env from '#start/env'
 import type { DeviceMetadata } from '#types/services/auth/refresh_token'
 import { refreshTokenTtlInDays } from '#utils/refresh_token_ttl'
+import { settleAll } from '#utils/settle_all'
 import encryption from '@adonisjs/core/services/encryption'
 import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
@@ -201,7 +202,7 @@ export class RefreshTokenService {
       // NOTE: além dos refresh tokens, bloqueia os access tokens já emitidos para a
       // família — sem isso, quem roubou o token seguiria autenticado até o access
       // token expirar (JWT_ACCESS_EXPIRES_IN), como acontece no revokeSession.
-      await Promise.all([
+      await settleAll([
         RefreshToken.query()
           .where('familyId', outcome.familyId)
           .update({ revokedAt: DateTime.now() }),
@@ -421,7 +422,7 @@ export class RefreshTokenService {
       return { created: await this.create(userId, meta, undefined, trx), replaced: families }
     })
 
-    await Promise.all(replaced.map((familyId) => revocation.blockFamily(familyId)))
+    await settleAll(replaced.map((familyId) => revocation.blockFamily(familyId)))
     return { raw: created.raw, familyId: created.familyId }
   }
 

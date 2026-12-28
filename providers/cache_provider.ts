@@ -3,6 +3,8 @@ import { Redis } from 'ioredis'
 import { failFastConnection, redisConnection } from '#config/redis'
 import { CacheClient } from '#services/shared/cache/cache_client'
 import { OptionalCacheClient } from '#services/shared/cache/optional_cache_client'
+import { closeGracefully } from '#utils/close_gracefully'
+import logger from '@adonisjs/core/services/logger'
 
 /**
  * Registra os singletons de cache, apoiados em DragonflyDB via ioredis:
@@ -43,6 +45,16 @@ export default class CacheProvider {
    * (ex.: `migration:run`) nunca encerram sozinhos.
    */
   async shutdown() {
-    await Promise.all([this.#client?.quit(), this.#optionalClient?.quit()])
+    const clients = [this.#client, this.#optionalClient].filter((client) => client !== undefined)
+    await closeGracefully({
+      steps: [
+        clients.map((client) => ({
+          name: client.constructor.name,
+          close: async () => client.quit(),
+          abort: () => client.disconnect(),
+        })),
+      ],
+      logger,
+    })
   }
 }

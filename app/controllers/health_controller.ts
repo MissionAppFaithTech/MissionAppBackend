@@ -1,9 +1,14 @@
-import cache from '#services/shared/cache/cache'
+import optionalCache from '#services/shared/cache/optional_cache'
 import { getKeyManagementProvider } from '#services/shared/crypto/kms/kms_factory'
+import { settleAll } from '#utils/settle_all'
 import type { HttpContext } from '@adonisjs/core/http'
 import db from '@adonisjs/lucid/services/db'
 
 const KMS_HEALTH_CACHE_TTL_MS = 15_000
+
+/** Menor que o prazo comum de uma sonda (5 s), para ela receber o 503. */
+const HEALTH_CHECK_TIMEOUT_MS = 2000
+
 let lastKmsOkAt = 0
 
 async function checkKmsHealth(): Promise<boolean> {
@@ -35,12 +40,15 @@ export default class HealthController {
   async ready({ response }: HttpContext) {
     response.header('Cache-Control', 'no-store')
 
-    const [database, redis, kms] = await Promise.all([
+    const [database, redis, kms] = await settleAll([
       db
         .rawQuery('SELECT 1')
+        .timeout(HEALTH_CHECK_TIMEOUT_MS)
         .then(() => true)
         .catch(() => false),
-      cache.ping().catch(() => false),
+      // NOTE: a conexão que falha rápido: a comum espera o Dragonfly voltar, e a sonda
+      // ficaria sem resposta justamente quando precisa avisar
+      optionalCache.ping().catch(() => false),
       checkKmsHealth(),
     ])
 

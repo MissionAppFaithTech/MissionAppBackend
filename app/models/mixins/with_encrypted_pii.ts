@@ -1,5 +1,6 @@
 import { KmsEnvelopeCipher } from '#services/shared/crypto/kms/kms_envelope_cipher'
 import { getKmsEnvelopeCipher } from '#services/shared/crypto/kms/kms_factory'
+import { settleAll } from '#utils/settle_all'
 import type { NormalizeConstructor } from '@adonisjs/core/types/helpers'
 import {
   afterFetch,
@@ -106,12 +107,12 @@ export function withEncryptedPii<const Fields extends readonly string[]>(options
 
       @afterFetch()
       static async decryptPiiAfterFetch(instances: PiiModelInstance[]) {
-        await Promise.all(instances.map((item) => EncryptedPiiModel.decryptInstance(item)))
+        await settleAll(instances.map((item) => EncryptedPiiModel.decryptInstance(item)))
       }
 
       @afterPaginate()
       static async decryptPiiAfterPaginate(instances: PiiModelInstance[]) {
-        await Promise.all(instances.map((item) => EncryptedPiiModel.decryptInstance(item)))
+        await settleAll(instances.map((item) => EncryptedPiiModel.decryptInstance(item)))
       }
 
       private static restorePiiOnFailure(instance: PiiModelInstance) {

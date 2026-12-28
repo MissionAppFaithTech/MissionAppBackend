@@ -21,6 +21,7 @@ import { fieldValidationError } from '#utils/field_validation_error'
 import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { CurrentPasswordService } from '#services/auth/current_password_service'
+import { settleAll } from '#utils/settle_all'
 import { FinancialDataCipher } from './financial_data_cipher.ts'
 
 type UpdateDonationSettingsPayload = {
@@ -290,7 +291,7 @@ export class DonationSettingsService {
 
   private async bankTransferOf(config: FinancialConfig): Promise<BankTransferDetails | null> {
     const cipher = new FinancialDataCipher(config.missionaryId)
-    const [agency, accountNumber, holderName, holderDocument] = await Promise.all([
+    const [agency, accountNumber, holderName, holderDocument] = await settleAll([
       cipher.decrypt('agency', config.agency),
       cipher.decrypt('accountNumber', config.accountNumber),
       cipher.decrypt('holderName', config.holderName),
