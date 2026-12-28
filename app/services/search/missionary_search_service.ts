@@ -1,5 +1,6 @@
 import { MISSIONARY_SEARCH_INDEX } from '#constants/missionary_search'
 import searchClient from '#services/shared/search/search_client'
+import { searchIndexName } from '#services/shared/search/search_index_name'
 
 export type MissionaryDocument = {
   fullName: string
@@ -14,8 +15,10 @@ export type MissionaryDocument = {
  * nunca entra no índice de busca (ADR-0046).
  */
 export class MissionarySearchService {
+  readonly #indexName = searchIndexName(MISSIONARY_SEARCH_INDEX)
+
   async #ensureIndex(): Promise<void> {
-    await searchClient.ensureIndex(MISSIONARY_SEARCH_INDEX, {
+    await searchClient.ensureIndex(this.#indexName, {
       properties: {
         // `keyword` aninhado permite ordenar/agregar por nome exato além da
         // busca full-text — mesmo campo, dois usos.
@@ -36,7 +39,7 @@ export class MissionarySearchService {
    */
   async index(userId: string, document: MissionaryDocument): Promise<void> {
     await this.#ensureIndex()
-    await searchClient.index(MISSIONARY_SEARCH_INDEX, userId, document)
+    await searchClient.index(this.#indexName, userId, document)
   }
 
   /**
@@ -49,7 +52,7 @@ export class MissionarySearchService {
    * await service.remove(user.id)
    */
   async remove(userId: string): Promise<void> {
-    await searchClient.remove(MISSIONARY_SEARCH_INDEX, userId)
+    await searchClient.remove(this.#indexName, userId)
   }
 
   /**
@@ -63,7 +66,7 @@ export class MissionarySearchService {
    */
   async searchByName(query: string): Promise<MissionaryDocument[]> {
     await this.#ensureIndex()
-    return searchClient.search<MissionaryDocument>(MISSIONARY_SEARCH_INDEX, {
+    return searchClient.search<MissionaryDocument>(this.#indexName, {
       match: { fullName: { query, fuzziness: 'AUTO' } },
     })
   }
