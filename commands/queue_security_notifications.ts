@@ -7,7 +7,9 @@ import {
   SECURITY_NOTIFICATION_QUEUE_NAME,
 } from '#constants/security_notification'
 import { purgeSecurityNotifications } from '#jobs/security_notification/purge_security_notifications_job'
+import { closeQueues } from '#queues/close_queues'
 import { BaseCommand } from '@adonisjs/core/ace'
+import applicationLogger from '@adonisjs/core/services/logger'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import { Queue, Worker } from 'bullmq'
 
@@ -64,10 +66,9 @@ export default class QueueSecurityNotifications extends BaseCommand {
       `worker escutando fila "${SECURITY_NOTIFICATION_QUEUE_NAME}" (jobs: ${DISPATCH_SECURITY_NOTIFICATIONS_JOB_NAME}, ${PURGE_SECURITY_NOTIFICATIONS_JOB_NAME})`
     )
 
-    this.app.terminating(async () => {
-      await worker.close()
-      await Promise.all([queue.close(), emailQueue.close()])
-    })
+    this.app.terminating(() =>
+      closeQueues({ worker, queues: [queue, emailQueue], logger: applicationLogger })
+    )
 
     // NOTE: mantém o processo do comando vivo enquanto o worker escuta a fila
     await new Promise(() => {})

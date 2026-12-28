@@ -14,6 +14,9 @@ em `security_notifications` junto com a mudança. O envio é feito depois, por d
 Os dois podem ter várias réplicas. Sem o primeiro, os avisos ficam guardados e saem quando ele voltar;
 links de redefinição vencidos são descartados.
 
+Ao receber `SIGTERM`, o processo termina o lote em andamento e encerra. Se o Dragonfly não responder em
+8 segundos, as conexões são cortadas; nenhum aviso se perde, porque eles estão no banco.
+
 ## Estados
 
 | Estado      | Significado                                             | Destinatário      |
