@@ -77,19 +77,16 @@ test.group('SecurityEnvelopeService (anti-MITM, anti-replay jti e defesas advers
     )
   })
 
-  test('falha fechado com 503 quando store anti-replay está indisponível em modo produção', async ({
-    assert,
-  }) => {
+  test('sem conseguir gravar o uso, recusa com 503 em qualquer ambiente', async ({ assert }) => {
     const brokenStore: JtiReplayStore = {
       async consume() {
-        throw new Error('Dragonfly connection refused')
+        throw new Error('connection refused')
       },
     }
 
     const service = new SecurityEnvelopeService({
       primaryPrivateKeyBase64: createRsaPrivateKeyBase64(),
       replayStore: brokenStore,
-      failClosedOnReplayStoreError: true,
     })
     const pub = await service.publicKeyDescriptor()
     const now = Math.floor(Date.now() / 1000)

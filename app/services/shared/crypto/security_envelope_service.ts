@@ -1,7 +1,8 @@
 import EnvelopeReplayStoreUnavailableException from '#exceptions/shared/envelope_replay_store_unavailable_exception'
 import InvalidEncryptedEnvelopeException from '#exceptions/shared/invalid_encrypted_envelope_exception'
-import cache from '#services/shared/cache/cache'
+import { EnvelopeUseStore } from '#services/shared/crypto/envelope_use_store'
 import env from '#start/env'
+import logger from '@adonisjs/core/services/logger'
 import { CompactEncrypt, compactDecrypt, importJWK } from 'jose'
 import type { JWK } from 'jose'
 import {
@@ -44,7 +45,7 @@ export interface JtiReplayStore {
 }
 
 /**
- * Store em memória limitado para testes unitários isolados (sem Dragonfly).
+ * Store em memória limitado para testes unitários isolados (sem banco).
  */
 export class InMemoryJtiReplayStore implements JtiReplayStore {
   readonly #entries = new Map<string, number>()
@@ -73,17 +74,6 @@ export class InMemoryJtiReplayStore implements JtiReplayStore {
   }
 }
 
-/**
- * Store distribuído no DragonflyDB (`SET NX EX`) — stateless entre múltiplas
- * réplicas em VPS ou Kubernetes/VKS. Em produção falha fechado (503) caso o
- * Dragonfly esteja indisponível.
- */
-class DragonflyJtiReplayStore implements JtiReplayStore {
-  async consume(jtiHash: string, ttlSeconds: number): Promise<boolean> {
-    return cache.setIfAbsent(`security:jwe:jti:${jtiHash}`, '1', Math.max(1, ttlSeconds))
-  }
-}
-
 type KeyEntry = {
   kid: string
   privateKey: KeyObject
@@ -102,8 +92,8 @@ type EnvelopeBody<T> = {
 export type SecurityEnvelopeOptions = {
   primaryPrivateKeyBase64?: string
   previousPrivateKeysBase64?: string[]
+  /** Padrão: em memória, só para testes isolados. */
   replayStore?: JtiReplayStore
-  failClosedOnReplayStoreError?: boolean
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -222,8 +212,8 @@ function assertValidEnvelopeClaims<T extends Record<string, unknown>>(
  *
  * - Escrita (Browser → BFF → Backend): valida header (`alg`, `enc`, `typ`),
  *   janela temporal (`iat`/`exp`), `purpose` esperado, payload objeto simples e
- *   uso único do `jti` (anti-replay distribuído no DragonflyDB, fail-closed em
- *   produção com HTTP 503 se indisponível).
+ *   uso único do `jti` (`EnvelopeUseStore`, no PostgreSQL). Sem conseguir gravar o
+ *   uso, recusa com HTTP 503.
  * - Leitura (Backend → BFF → Browser): valida chave pública efêmera do browser
  *   (RSA 2048–4096 bits, expoente ímpar >= 65537) e sela resposta com `jti`,
  *   `iat`, `exp` e `typ: missionapp-pii+jwe`.
@@ -232,16 +222,12 @@ export class SecurityEnvelopeService {
   readonly #primary: KeyEntry
   readonly #keysByKid: Map<string, KeyEntry>
   readonly #replayStore: JtiReplayStore
-  readonly #fallbackReplayStore = new InMemoryJtiReplayStore()
-  readonly #failClosedOnReplayStoreError: boolean
 
   constructor(options?: SecurityEnvelopeOptions) {
     const primaryBase64 = options?.primaryPrivateKeyBase64?.trim()
     this.#primary = primaryBase64 ? decodePrivateKey(primaryBase64) : generateEphemeralKeyEntry()
     this.#keysByKid = new Map([[this.#primary.kid, this.#primary]])
     this.#replayStore = options?.replayStore ?? new InMemoryJtiReplayStore()
-    this.#failClosedOnReplayStoreError =
-      options?.failClosedOnReplayStoreError ?? env.get('NODE_ENV') === 'production'
 
     for (const previous of options?.previousPrivateKeysBase64 ?? []) {
       if (!previous.trim()) continue
@@ -277,7 +263,7 @@ export class SecurityEnvelopeService {
    * unicidade do `jti` (anti-replay de uso único).
    *
    * @throws {InvalidEncryptedEnvelopeException} Envelope inválido, expirado, replayed ou com purpose divergente.
-   * @throws {EnvelopeReplayStoreUnavailableException} Store anti-replay indisponível em modo fail-closed.
+   * @throws {EnvelopeReplayStoreUnavailableException} Uso único sem como ser gravado.
    */
   async unseal<T extends Record<string, unknown>>(
     compactJwe: string,
@@ -382,11 +368,9 @@ export class SecurityEnvelopeService {
   private async consumeJti(jtiHash: string, ttlSeconds: number): Promise<boolean> {
     try {
       return await this.#replayStore.consume(jtiHash, ttlSeconds)
-    } catch {
-      if (this.#failClosedOnReplayStoreError) {
-        throw new EnvelopeReplayStoreUnavailableException()
-      }
-      return this.#fallbackReplayStore.consume(jtiHash, ttlSeconds)
+    } catch (error) {
+      logger.error({ err: error }, 'encrypted form use not recorded')
+      throw new EnvelopeReplayStoreUnavailableException()
     }
   }
 
@@ -408,8 +392,8 @@ export class SecurityEnvelopeService {
 let singleton: SecurityEnvelopeService | null = null
 
 /**
- * Instância compartilhada da aplicação (usa DragonflyDB para anti-replay `jti`
- * entre múltiplas réplicas e mantém o mesmo par efêmero em dev/test).
+ * Instância compartilhada da aplicação (uso único no PostgreSQL, válido entre
+ * réplicas; mantém o mesmo par efêmero em dev/test).
  */
 export function getSecurityEnvelopeService(): SecurityEnvelopeService {
   if (!singleton) {
@@ -422,8 +406,7 @@ export function getSecurityEnvelopeService(): SecurityEnvelopeService {
     singleton = new SecurityEnvelopeService({
       primaryPrivateKeyBase64: primary,
       previousPrivateKeysBase64: previous,
-      replayStore: new DragonflyJtiReplayStore(),
-      failClosedOnReplayStoreError: env.get('NODE_ENV') === 'production',
+      replayStore: new EnvelopeUseStore(),
     })
   }
 

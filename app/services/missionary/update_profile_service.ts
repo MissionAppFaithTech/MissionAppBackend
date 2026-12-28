@@ -1,7 +1,8 @@
-import type Missionary from '#models/missionary'
+import Missionary from '#models/missionary'
 import type User from '#models/user'
 import { omitUndefined } from '#utils/omit_undefined'
 import db from '@adonisjs/lucid/services/db'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { ResolveMissionaryService } from './resolve_missionary_service.ts'
 
 type UpdateMissionaryProfilePayload = {
@@ -24,6 +25,7 @@ export class UpdateMissionaryProfileService {
 
     return db.transaction(async (trx) => {
       missionary.useTransaction(trx)
+      await this.bumpDonationRevision(missionary, payload.donationMessage, trx)
       missionary.merge(
         omitUndefined({
           publicEmail: payload.publicEmail,
@@ -35,5 +37,20 @@ export class UpdateMissionaryProfileService {
       await missionary.save()
       return missionary
     })
+  }
+
+  /** A mensagem também aparece na área de doação: uma tela aberta lá fica desatualizada. */
+  private async bumpDonationRevision(
+    missionary: Missionary,
+    donationMessage: string | null | undefined,
+    trx: TransactionClientContract
+  ): Promise<void> {
+    if (donationMessage === undefined) return
+    const locked = await Missionary.query({ client: trx })
+      .where('id', missionary.id)
+      .forUpdate()
+      .firstOrFail()
+    if (locked.donationMessage === donationMessage) return
+    missionary.donationSettingsRevision = locked.donationSettingsRevision + 1
   }
 }

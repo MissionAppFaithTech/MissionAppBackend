@@ -1,4 +1,5 @@
 import { purgeCredentialAttempts } from '#jobs/auth/purge_credential_attempts_job'
+import { purgeEnvelopeUses } from '#jobs/auth/purge_envelope_uses_job'
 import { bullMQConnection } from '#config/redis'
 import { purgeExpiredRefreshTokens } from '#jobs/auth/purge_expired_refresh_tokens_job'
 import { WORKER_CLOSE_TIMEOUT_MS } from '#constants/shutdown'
@@ -36,6 +37,7 @@ export default class QueueRefreshTokensCleanup extends BaseCommand {
         const deletedCount = await purgeExpiredRefreshTokens()
         this.logger.info(`refresh_tokens purgados: ${deletedCount}`)
         this.logger.info(`tentativas de senha removidas: ${await purgeCredentialAttempts()}`)
+        this.logger.info(`usos de formulários removidos: ${await purgeEnvelopeUses()}`)
       },
       { connection: bullMQConnection }
     )

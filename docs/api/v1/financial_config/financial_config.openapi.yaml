@@ -51,7 +51,7 @@ paths:
         Atualização parcial (RF 12.1): campo omitido fica como está, `null`
         limpa o método (volta a `PENDING`) e objeto substitui o método inteiro.
         Pix só com a chave, sem QR Code (ADR-0039), validada conforme o
-        `keyType`. Os pagamentos acontecem fora do app (RF 12.3).
+        `keyType`. Os pagamentos acontecem fora do app (RF 12.3). Informe em `revision` a versão recebida na leitura: se outra gravação veio antes, a resposta é 409 e nada é salvo. Só o que difere do que está salvo conta como mudança; sem diferença, a senha não é pedida e nada é gravado (ADR-0048).
       security:
         - bearerAuth: []
       requestBody:
@@ -87,6 +87,12 @@ paths:
           description: >-
             Missionário sem perfil missionário. Códigos:
             `E_MISSIONARY_PROFILE_NOT_FOUND`.
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: 'Os dados mudaram depois da versão informada em `revision`; leia de novo antes de salvar. Códigos: `E_DONATION_SETTINGS_STALE`.'
           content:
             application/json:
               schema:
@@ -183,9 +189,7 @@ paths:
       tags: [financial_config]
       summary: Configura a área de doação de um missionário (ADMIN)
       description: >-
-        Mesmas regras de `PATCH /missionaries/donation-settings`, para o
-        missionário do `id`. A mensagem aos apoiadores também é gravada no
-        perfil desse missionário.
+        Muda só a mensagem aos apoiadores, que também é gravada no perfil do missionário do `id`. Pix e transferência só mudam pelo próprio missionário: com qualquer um deles no corpo, o pedido inteiro é recusado com 403 (ADR-0048).
       security:
         - bearerAuth: []
       parameters:
@@ -213,8 +217,9 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Usuário sem permissão sobre o missionário do `id`. Códigos:
-            `E_MISSIONARY_PROFILE_FORBIDDEN`.
+            Usuário sem permissão sobre o missionário do `id`, ou ADMIN enviando
+            Pix ou transferência. Códigos: `E_MISSIONARY_PROFILE_FORBIDDEN`,
+            `E_DONATION_METHODS_FORBIDDEN`.
           content:
             application/json:
               schema:
@@ -223,6 +228,12 @@ paths:
           description: >-
             Missionário do `id` não encontrado. Códigos:
             `E_MISSIONARY_PROFILE_NOT_FOUND`.
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: 'Os dados mudaram depois da versão informada em `revision`; leia de novo antes de salvar. Códigos: `E_DONATION_SETTINGS_STALE`.'
           content:
             application/json:
               schema:
@@ -381,13 +392,18 @@ components:
 
     UpdateDonationSettingsRequest:
       type: object
+      required: [revision]
       properties:
+        revision:
+          type: integer
+          minimum: 0
+          description: Versão que a tela carregou (`donationSettings.revision` da leitura).
+          example: 3
         currentPassword:
           type: string
           description: >-
-            Obrigatória para o missionário titular sempre que `pix` ou
-            `bankTransfer` for informado (inclusão, edição ou limpeza). Dispensada
-            para edições exclusivas de `donationMessage` e para `ADMIN`.
+            Obrigatória sempre que `pix` ou `bankTransfer` mudar de fato (inclusão,
+            edição ou limpeza). Dispensada para mudar só `donationMessage`.
         donationMessage:
           type: [string, 'null']
           maxLength: 500
@@ -407,6 +423,10 @@ components:
         missionaryId:
           type: string
           format: uuid
+        revision:
+          type: integer
+          description: Versão atual; devolva em `revision` ao salvar.
+          example: 3
         donationMessage:
           type: [string, 'null']
         pix:

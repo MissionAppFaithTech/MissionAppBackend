@@ -16,7 +16,6 @@ export type SecurityNotificationData = {
   [SecurityNotificationType.EMAIL_CHANGED]: Recipient & { maskedNewEmail: string }
   [SecurityNotificationType.DONATION_SETTINGS_UPDATED]: Recipient & {
     changedSections: DonationChangedSection[]
-    changedByAdmin: boolean
   }
   [SecurityNotificationType.PASSWORD_RESET_REQUESTED]: Recipient & {
     resetUrl: string
