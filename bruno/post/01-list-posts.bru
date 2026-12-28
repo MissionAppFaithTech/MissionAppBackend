@@ -7,7 +7,7 @@ meta {
 get {
   url: {{base_url}}/api/v1/posts
   body: none
-  auth: bearer
+  auth: none
 }
 
 params:query {
@@ -17,17 +17,9 @@ params:query {
   ~limit: 20
 }
 
-auth:bearer {
-  token: {{auth_token}}
-}
-
 docs {
-  Lista postagens por cursor (ADR-0033), mais recentes primeiro; limit vai ate 20.
-  Para a proxima pagina, envie em cursor o meta.nextCursor da resposta anterior
-  (meta.hasMore indica se ha mais). Cursor malformado responde 422 E_INVALID_CURSOR.
-  Publica (RF 1.4 / RF 24.3): o token e opcional. Sem ele, so postagens de perfis
-  publicos (missionario aprovado e ativo) e isLiked vem false; com ele, o dono ve
-  as proprias postagens antes da aprovacao e o ADMIN ve todas. Filtre por
-  missionaryId ou pelo username do perfil publico. Sem token, cache de ate 30 s
-  (Cache-Control public, max-age=30; ADR-0045).
+  Pública e igual para todos (ADR-0049): só conteúdo de missionários aprovados e com a
+  conta ativa, em cache por até 30 s (ADR-0045). Ignora qualquer token.
+  Por cursor (ADR-0033): envie em `cursor` o meta.nextCursor da resposta anterior;
+  `limit` vai até 20.
 }

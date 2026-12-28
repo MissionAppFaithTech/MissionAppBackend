@@ -5,14 +5,11 @@ paths:
       tags: [user]
       summary: Cadastro de conta
       description: >-
-        Cria um novo usuário e emite o par de tokens de autenticação, sempre
-        no corpo da resposta — mesmo fluxo de entrega do login (ver ADR-0023).
+        Cria a conta de apoiador e a primeira sessão juntas (ADR-0049): sem a
+        sessão, a conta também não é criada. Mesma resposta do login.
       security: []
       parameters:
-        - $ref: '../auth/auth.openapi.yaml#/components/parameters/ClientType'
-        - $ref: '../auth/auth.openapi.yaml#/components/parameters/DeviceName'
-        - $ref: '../auth/auth.openapi.yaml#/components/parameters/DeviceId'
-        - $ref: '../auth/auth.openapi.yaml#/components/parameters/DeviceKind'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
       requestBody:
         required: true
         content:
@@ -20,12 +17,20 @@ paths:
             schema:
               $ref: '#/components/schemas/SignupRequest'
       responses:
-        '200':
+        '201':
           description: Conta criada com sucesso.
           content:
             application/json:
               schema:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/LoginResponse'
+        '400':
+          description: >-
+            Sem o vínculo do navegador, ou fora do formato: nenhuma conta foi
+            criada. Códigos: `E_MISSING_BROWSER_BINDING`.
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '422':
           description: >-
             Erro de validação (ex: email já em uso, senhas não conferem).
@@ -76,8 +81,6 @@ paths:
         o mesmo nome e cidade é reaproveitado). Qualquer falha desfaz tudo.
         O limite de cadastros por IP é o mesmo dos apoiadores (ADR-0047).
       security: []
-      parameters:
-        - $ref: '../auth/auth.openapi.yaml#/components/parameters/ClientType'
       requestBody:
         required: true
         content:
@@ -356,10 +359,8 @@ paths:
       tags: [user]
       summary: Troca de senha
       description: >-
-        Valida a senha atual, atualiza o hash e dispara revogação global:
-        incrementa o auth_version do usuário (invalidando todos os access
-        tokens ativos, incluindo o da própria requisição na próxima chamada)
-        e revoga todos os refresh tokens. Ver ADR-0023. Em seguida enfileira um
+        Valida a senha atual, grava a nova e encerra todas as sessões da conta,
+        inclusive a que fez o pedido (ADR-0049). Em seguida enfileira um
         aviso de segurança para o e-mail da conta (RF 15.4).
       security:
         - bearerAuth: []
@@ -375,7 +376,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '../auth/auth.openapi.yaml#/components/schemas/MessageResponse'
+                $ref: '#/components/schemas/ReauthRequiredResponse'
         '401':
           description: >-
             Access token ausente, inválido ou revogado. Códigos:
@@ -862,6 +863,21 @@ components:
         format: uuid
 
   schemas:
+    ReauthRequiredResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          description: Todas as sessões acabaram, inclusive a que fez o pedido.
+          required: [reauthRequired, reason]
+          properties:
+            reauthRequired:
+              type: boolean
+              enum: [true]
+            reason:
+              type: string
+              enum: [credentials_changed]
+
     SignupRequest:
       type: object
       required: [email, password, passwordConfirmation]

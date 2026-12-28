@@ -1,6 +1,7 @@
+import type User from '#models/user'
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import { Provider } from '#enums/media_asset/provider'
 import MediaAsset from '#models/media_asset'
-import db from '@adonisjs/lucid/services/db'
 
 type RegisterMediaAssetPayload = {
   provider?: Provider
@@ -14,8 +15,8 @@ type RegisterMediaAssetPayload = {
  * Registra um arquivo já armazenado no provider e retorna o asset persistido.
  */
 export class RegisterMediaAssetService {
-  async execute(payload: RegisterMediaAssetPayload): Promise<MediaAsset> {
-    return db.transaction(async (trx) => {
+  async execute(actor: User, payload: RegisterMediaAssetPayload): Promise<MediaAsset> {
+    return authorizedTransaction(actor, async (trx) => {
       const existing = await MediaAsset.query({ client: trx })
         .where('provider', payload.provider ?? Provider.S3)
         .where('bucket', payload.bucket)

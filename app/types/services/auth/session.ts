@@ -58,6 +58,9 @@ export type Principal = Readonly<{
   accessExpiresAt: number
 }>
 
+/** O mínimo para personalizar uma leitura, sem carregar a conta. */
+export type Reader = Pick<Principal, 'id' | 'role'>
+
 /** Dados que o access token carrega; nenhum é pessoal ou serve de credencial. */
 export type AccessTokenSubject = {
   userId: string
@@ -70,8 +73,8 @@ export type AccessTokenSubject = {
   absoluteExpiresAt: number
 }
 
-/** Por que um access token não vale: venceu, ou não é um token desta API. */
-export type AccessTokenRejection = 'expired' | 'invalid'
+/** Por que um access token não vale: venceu, é de outra tela, ou não é um token desta API. */
+export type AccessTokenRejection = 'expired' | 'context_changed' | 'invalid'
 
 /** Sessão entregue ao site. Horários em segundos UTC. */
 export type IssuedSession = {
@@ -82,6 +85,7 @@ export type IssuedSession = {
     sub: string
     fid: string
     contextId: string
+    role: UserRole
     generation: number
     loginAt: number
     accessExpiresAt: number
@@ -95,6 +99,8 @@ export type RefreshInput = {
   userId: string
   familyId: string
   contextId: string
+  /** Época em que o pacote foi emitido; outra época não renova mais. */
+  writerEpoch: string
   binding: Buffer
   generation: number
   refreshToken: string

@@ -94,8 +94,9 @@ export class AccessTokenService {
   ): Promise<AccessTokenVerification> {
     const { payload, expired } = await this.#decode(accessToken)
     // NOTE: um token vencido de outro navegador é inválido, e não um pedido de renovação
-    const principal = payload && this.#principalOf(payload, proof)
+    const principal = payload && this.#principalOf(payload, proof.binding)
     if (!principal) return { ok: false, reason: 'invalid' }
+    if (principal.contextId !== proof.contextId) return { ok: false, reason: 'context_changed' }
     return expired ? { ok: false, reason: 'expired' } : { ok: true, principal }
   }
 
@@ -123,26 +124,22 @@ export class AccessTokenService {
     return key
   }
 
-  #principalOf(
-    payload: JWTPayload,
-    proof: { binding: Buffer; contextId: string }
-  ): Principal | null {
+  #principalOf(payload: JWTPayload, binding: Buffer): Principal | null {
     const { sub, fid, ctx, bnd, jti, role, channel, writerEpoch, exp } = payload
     const checks = [
       [sub, fid, ctx, jti].every(isUuid),
       ROLES.has(role),
       channel === WEB_CHANNEL,
       writerEpoch === this.#config.writerEpoch,
-      ctx === proof.contextId,
       hasValidTimes(payload),
-      sameBinding(bnd, proof.binding),
+      sameBinding(bnd, binding),
     ]
     if (!checks.every(Boolean)) return null
     return {
       id: String(sub),
       role: role as UserRole,
       familyId: String(fid),
-      contextId: proof.contextId,
+      contextId: String(ctx),
       writerEpoch: this.#config.writerEpoch,
       accessExpiresAt: Number(exp),
     }

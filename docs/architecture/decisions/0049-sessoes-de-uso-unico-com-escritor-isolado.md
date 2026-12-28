@@ -123,7 +123,7 @@ Revogação imediata em tudo, ao custo de uma consulta também nas leituras de m
 - Mais um serviço para operar, com cerca de 0,5 KB por sessão e limite de 256 MB no ambiente local.
 - API e site precisam ser publicados juntos na troca.
 
-Este ADR substitui o [ADR-0035](./0035-rotacao-idempotente-de-refresh-token-com-janela-de-tolerancia.md), o [ADR-0038](./0038-uma-sessao-por-aparelho.md) e as seções de tokens, revogação e prazos do ADR-0023, e complementa o [ADR-0007](./0007-adocao-do-dragonfly-como-cache-e-armazenamento-temporario.md). A substituição vale a partir da entrega que liga o novo motor às rotas; até lá, as sessões atuais seguem os ADRs anteriores.
+Este ADR substitui o [ADR-0035](./0035-rotacao-idempotente-de-refresh-token-com-janela-de-tolerancia.md), o [ADR-0038](./0038-uma-sessao-por-aparelho.md) e as seções de tokens, revogação e prazos do ADR-0023, e complementa o [ADR-0007](./0007-adocao-do-dragonfly-como-cache-e-armazenamento-temporario.md).
 
 ## Referências
 

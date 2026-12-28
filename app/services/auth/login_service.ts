@@ -2,21 +2,18 @@ import { AuthenticationStatus } from '#enums/authentication_audit/authentication
 import LoginAttempted from '#events/auth/login_attempted'
 import AuthBusyException from '#exceptions/auth/auth_busy_exception'
 import type User from '#models/user'
-import { AuthRevocationService } from '#services/auth/auth_revocation_service'
 import { LoginAttemptService } from '#services/auth/login_attempt_service'
+import type { LoginOutcome, LoginReservation } from '#services/auth/login_attempt_service'
 import { PasswordHasherService } from '#services/auth/password_hasher_service'
-import { RefreshTokenService } from '#services/auth/refresh_token_service'
-import { TokenIssuanceService } from '#services/auth/token_issuance_service'
-import type { AuthContext } from '#types/http/context'
-import type { DeviceMetadata } from '#types/services/auth/refresh_token'
-import type { IssuedTokens } from '#types/services/auth/token_issuance'
-import { settleAll } from '#utils/settle_all'
+import { sessionEngine } from '#services/auth/session/session_engine'
+import type { IssuedSession } from '#types/services/auth/session'
 import { errors } from '@adonisjs/auth'
 
 type LoginInput = {
   login: string
   password: string
-  meta: DeviceMetadata
+  /** Vínculo com o navegador que está entrando (`browserBindingOrFail`). */
+  binding: Buffer
   /** Cancelamento (`clientGoneSignal`). */
   signal?: AbortSignal
 }
@@ -29,21 +26,23 @@ export class LoginService {
   #attempts = new LoginAttemptService()
 
   /**
-   * @param auth Guard da requisição, que assina o access token.
-   * @param input E-mail, senha, aparelho e cancelamento.
-   * @returns O usuário e os tokens da sessão nova.
+   * @param input E-mail, senha, vínculo do navegador e cancelamento.
+   * @returns O usuário e a sessão nova.
    * @throws {errors.E_INVALID_CREDENTIALS} Conta inexistente ou senha errada, sem distinção.
    * @throws {AccountLockedException} Conta bloqueada por excesso de tentativas.
    * @throws {AccountDeactivatedException} Senha certa, mas a conta foi desativada.
    * @throws {ApprovalPendingException} Senha certa, mas o cadastro ainda não foi aprovado.
    * @throws {AuthBusyException} Fila de senhas cheia: nada foi conferido nem contado.
+   * @throws {AuthUnavailableException} Escritor das sessões fora do ar.
    * @example
-   * const { user, tokens } = await new LoginService().execute(auth, { login, password, meta })
+   * const { user, issued } = await new LoginService().execute({ login, password, binding })
    */
-  async execute(
-    auth: AuthContext,
-    { login, password, meta, signal }: LoginInput
-  ): Promise<{ user: User; tokens: IssuedTokens }> {
+  async execute({
+    login,
+    password,
+    binding,
+    signal,
+  }: LoginInput): Promise<{ user: User; issued: IssuedSession }> {
     const reserved = await this.#attempts.reserve(login)
 
     if (reserved.kind === 'locked') {
@@ -59,18 +58,12 @@ export class LoginService {
 
     const { reservation } = reserved
     const valid = await this.#verify(reservation, password, signal)
-    const refreshTokens = new RefreshTokenService()
-    const outcome = await this.#attempts.finish(reservation, valid, (user, trx) =>
-      new TokenIssuanceService().issueWithin(auth, user, meta, refreshTokens, trx)
-    )
+    const outcome = await this.#finish(reservation, valid, binding)
 
     switch (outcome.kind) {
       case 'signed_in': {
-        const { tokens, replacedFamilies } = outcome.session
-        const revocation = new AuthRevocationService()
-        await settleAll(replacedFamilies.map((familyId) => revocation.blockFamily(familyId)))
         await LoginAttempted.dispatch(reservation.userId, AuthenticationStatus.SUCCESS)
-        return { user: outcome.user, tokens }
+        return { user: outcome.user, issued: outcome.session }
       }
       case 'wrong_password':
       case 'cancelled':
@@ -88,8 +81,25 @@ export class LoginService {
     }
   }
 
+  /** Abre a sessão na transação que conclui o login; sem ela, a tentativa não conta. */
+  async #finish(
+    reservation: LoginReservation,
+    valid: boolean,
+    binding: Buffer
+  ): Promise<LoginOutcome<IssuedSession>> {
+    const { sessions } = await sessionEngine()
+    try {
+      return await this.#attempts.finish(reservation, valid, (user, trx) =>
+        sessions.open(user, binding, trx)
+      )
+    } catch (error) {
+      await this.#attempts.abandon(reservation)
+      throw error
+    }
+  }
+
   async #verify(
-    reservation: { attemptId: string; userId: string; passwordHash: string },
+    reservation: LoginReservation,
     password: string,
     signal?: AbortSignal
   ): Promise<boolean> {

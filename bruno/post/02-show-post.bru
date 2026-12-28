@@ -7,15 +7,10 @@ meta {
 get {
   url: {{base_url}}/api/v1/posts/{{post_id}}
   body: none
-  auth: bearer
-}
-
-auth:bearer {
-  token: {{auth_token}}
+  auth: none
 }
 
 docs {
-  Exibe uma postagem com a galeria de imagens ordenada.
-  Publica, com a mesma visibilidade da listagem: o token e opcional; postagem fora
-  de um perfil publico responde 404 para quem nao e o dono nem ADMIN.
+  Pública e igual para todos (ADR-0049): só conteúdo de missionários aprovados e com a
+  conta ativa, em cache por até 30 s (ADR-0045). Ignora qualquer token.
 }

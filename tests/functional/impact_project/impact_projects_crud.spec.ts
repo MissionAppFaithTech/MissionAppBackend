@@ -22,6 +22,9 @@ import { test } from '@japa/runner'
 
 const url = {
   index: () => router.builder().make('v1.impact_projects.index')!,
+  viewerIndex: () => router.builder().make('v1.viewer_impact_projects.index')!,
+  viewerShow: (id: string) =>
+    router.builder().params({ id }).make('v1.viewer_impact_projects.show')!,
   store: () => router.builder().make('v1.impact_projects.store')!,
   show: (id: string) => router.builder().params({ id }).make('v1.impact_projects.show')!,
   update: (id: string) => router.builder().params({ id }).make('v1.impact_projects.update')!,
@@ -68,13 +71,13 @@ test.group('Impact projects - CRUD', (group) => {
     assert.equal(stored.videoUrl, YOUTUBE_EMBED)
     assert.notProperty(stored, 'videoAssetId')
 
-    const index = await client.get(url.index()).qs({ search: 'escola' }).bearerToken(token)
+    const index = await client.get(url.viewerIndex()).qs({ search: 'escola' }).bearerToken(token)
     index.assertStatus(200)
     const indexBody = index.body() as ApiBody
     assert.lengthOf(indexBody.data.impactProjects, 1)
     assert.deepEqual(indexBody.meta, { nextCursor: null, hasMore: false })
 
-    const show = await client.get(url.show(stored.id)).bearerToken(token)
+    const show = await client.get(url.viewerShow(stored.id)).bearerToken(token)
     show.assertStatus(200)
     assert.equal((show.body() as ApiBody).data.impactProject.title, 'Escola na Comunidade')
 
@@ -337,7 +340,7 @@ test.group('Impact projects - permissões', (group) => {
     const token = await loginAs(client, user, password)
     const missingId = '01900000-0000-7000-8000-000000000000'
 
-    const show = await client.get(url.show(missingId)).bearerToken(token)
+    const show = await client.get(url.viewerShow(missingId)).bearerToken(token)
     const update = await client.patch(url.update(missingId)).bearerToken(token).json({ title: 'X' })
     const destroy = await client.delete(url.destroy(missingId)).bearerToken(token)
 
@@ -429,7 +432,7 @@ test.group('Impact projects - leitura pública (RF 9.3)', (group) => {
     )
   })
 
-  test('não mostra a ninguém além do dono o projeto de quem não tem perfil público', async ({
+  test('não mostra a ninguém o projeto de quem não tem perfil público', async ({
     client,
     assert,
   }) => {
@@ -446,15 +449,14 @@ test.group('Impact projects - leitura pública (RF 9.3)', (group) => {
     assert.lengthOf((anonymous.body() as ApiBody).data.impactProjects, 0)
     anonymousDetail.assertStatus(404)
 
-    const stranger = await client.get(url.index()).qs(byOwner).bearerToken(otherToken)
-    const strangerDetail = await client.get(url.show(id)).bearerToken(otherToken)
+    const stranger = await client.get(url.viewerIndex()).qs(byOwner).bearerToken(otherToken)
+    const strangerDetail = await client.get(url.viewerShow(id)).bearerToken(otherToken)
     assert.lengthOf((stranger.body() as ApiBody).data.impactProjects, 0)
     strangerDetail.assertStatus(404)
 
-    const mine = await client.get(url.index()).qs(byOwner).bearerToken(token)
-    const mineDetail = await client.get(url.show(id)).bearerToken(token)
-    assert.lengthOf((mine.body() as ApiBody).data.impactProjects, 1)
-    mineDetail.assertStatus(200)
+    // Quem espera aprovação não usa nem uma sessão que ficou aberta (ADR-0049)
+    const mine = await client.get(url.viewerShow(id)).bearerToken(token)
+    mine.assertStatus(401)
   })
 
   test('só mostra o projeto de quem tem perfil público: aprovado, missionário e ativo', async ({
@@ -489,11 +491,6 @@ test.group('Impact projects - leitura pública (RF 9.3)', (group) => {
       anonymousDetail.assertStatus(404)
       assert.lengthOf((stranger.body() as ApiBody).data.impactProjects, 0)
     }
-
-    // O dono do perfil em análise continua vendo o próprio projeto.
-    const ownerToken = await loginAs(client, pendingApproval.user, pendingApproval.password)
-    const mine = await client.get(url.show(pendingId)).bearerToken(ownerToken)
-    mine.assertStatus(200)
   })
 
   test('o dono ainda pendente cria e edita o próprio projeto', async ({ client, assert }) => {
@@ -559,7 +556,7 @@ test.group('Impact projects - cache da leitura anônima (ADR-0045)', (group) => 
     assert.equal((cachedShow.body() as ApiBody).data.impactProject.title, 'Original')
     assert.deepEqual(titlesOf(cachedList), ['Original'])
 
-    const logged = await client.get(url.show(id)).bearerToken(token)
+    const logged = await client.get(url.viewerShow(id)).bearerToken(token)
     assert.equal((logged.body() as ApiBody).data.impactProject.title, 'Mudado no banco')
   })
 

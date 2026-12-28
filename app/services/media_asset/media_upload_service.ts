@@ -1,3 +1,4 @@
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import {
   MEDIA_ASSET_RULES,
   MEDIA_UPLOAD_URL_TTL_SECONDS,
@@ -14,7 +15,6 @@ import MediaAsset from '#models/media_asset'
 import type User from '#models/user'
 import { mediaStorageTarget } from '#utils/media_storage'
 import drive from '@adonisjs/drive/services/main'
-import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
 import { v7 as randomUUID } from 'uuid'
 
@@ -62,7 +62,7 @@ export class MediaUploadService {
 
     const target = mediaStorageTarget()
 
-    const mediaAsset = await db.transaction(async (trx) => {
+    const mediaAsset = await authorizedTransaction(actor, async (trx) => {
       return MediaAsset.create(
         {
           provider: target.provider,
@@ -115,7 +115,7 @@ export class MediaUploadService {
   }
 
   async complete(actor: User, id: string): Promise<MediaAsset> {
-    const mediaAsset = await db.transaction(async (trx) => {
+    const mediaAsset = await authorizedTransaction(actor, async (trx) => {
       const asset = await MediaAsset.query({ client: trx }).where('id', id).forUpdate().first()
       if (!asset) {
         throw new MediaAssetNotFoundException('Arquivo não encontrado')

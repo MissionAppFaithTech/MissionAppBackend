@@ -1,3 +1,4 @@
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import type { PasswordProof } from '#services/auth/current_password_service'
 import { DonationMethodStatus } from '#enums/financial_config/donation_method_status'
 import { MissionaryStatus } from '#enums/missionary/missionary_status'
@@ -21,7 +22,6 @@ import type {
   PixDetails,
 } from '#types/services/financial_config/donation_settings'
 import { fieldValidationError } from '#utils/field_validation_error'
-import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { CurrentPasswordService } from '#services/auth/current_password_service'
 import { settleAll } from '#utils/settle_all'
@@ -175,17 +175,20 @@ export class DonationSettingsService {
     // Antes da transação: a cifra pode depender do KMS remoto
     const patch = await this.encryptPatch(missionary.id, change)
     const { revision } = payload
-    await db.transaction((trx) =>
-      this.save(trx, {
-        actor,
-        missionaryId: missionary.id,
-        revision,
-        change,
-        sections,
-        proof,
-        patch,
-        context,
-      })
+    await authorizedTransaction(
+      actor,
+      (trx) =>
+        this.save(trx, {
+          actor,
+          missionaryId: missionary.id,
+          revision,
+          change,
+          sections,
+          proof,
+          patch,
+          context,
+        }),
+      { changesAccount: Boolean(proof) }
     )
 
     await missionary.refresh()

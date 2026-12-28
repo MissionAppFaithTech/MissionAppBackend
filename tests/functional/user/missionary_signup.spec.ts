@@ -1,6 +1,6 @@
 import { MissionaryStatus } from '#enums/missionary/missionary_status'
 import { MembershipStatus } from '#enums/user/membership_status'
-import RefreshToken from '#models/refresh_token'
+import AuthSession from '#models/auth_session'
 import { MISSIONARY_INDEXING_JOB_NAME } from '#constants/missionary_search'
 import { UserRole } from '#enums/user/user_role'
 import FaithCommunity from '#models/faith_community'
@@ -69,7 +69,7 @@ test.group('Conta - cadastro de missionário', (group) => {
     assert.equal(body.next, 'await_approval')
     assert.notProperty(body, 'accessToken')
     assert.notProperty(body, 'refreshToken')
-    assert.isEmpty(await RefreshToken.query().where('userId', body.user.id))
+    assert.isEmpty(await AuthSession.query().where('userId', body.user.id))
     assert.equal(body.user.role, UserRole.MISSIONARY)
     assert.equal(body.user.birthDate, '1990-05-17')
     assert.deepEqual(body.missionaryAgency, { id: agency.id, name: agency.name })

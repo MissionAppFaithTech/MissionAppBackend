@@ -15,6 +15,8 @@ const PRODUCTION_PACE = {
   public_donation: [24000, 200],
   catalog_faith_communities: [30000, 250],
   catalog_missionary_agencies: [30000, 250],
+  session_check: [30, 5],
+  refresh_session: [10, 3],
   user_read: [1200, 20],
   user_engagement: [180, 10],
   user_write: [120, 8],

@@ -1,10 +1,10 @@
+import { SessionRevocationReason } from '#enums/auth/session_revocation_reason'
 import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
 import type { SystemAction } from '#enums/user_action_audit/system_action_type'
 import User from '#models/user'
 import UserActionAudit from '#models/user_action_audit'
-import { AuthRevocationService } from '#services/auth/auth_revocation_service'
 import { LoginAttemptService } from '#services/auth/login_attempt_service'
-import { RefreshTokenService } from '#services/auth/refresh_token_service'
+import { sessionEngine } from '#services/auth/session/session_engine'
 import { SecurityNotificationsService } from '#services/security_notification/security_notifications_service'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
@@ -50,7 +50,8 @@ export class IdentityChangeService {
 
   /**
    * Encerra tudo que dava acesso à conta: logins em andamento, link de redefinição
-   * e sessões. Chame por último: a parte do Dragonfly não é desfeita pelo banco.
+   * e sessões. Chame por último: as chaves removidas do escritor não voltam se a
+   * transação for desfeita.
    *
    * @param user Conta travada por `trx`, com as mudanças já atribuídas.
    * @param trx Transação da mudança.
@@ -69,10 +70,7 @@ export class IdentityChangeService {
       SecurityNotificationType.PASSWORD_RESET_REQUESTED,
       trx
     )
-    await new AuthRevocationService().revokeAllSessionsWithin(
-      user.id,
-      new RefreshTokenService(),
-      trx
-    )
+    const { sessions } = await sessionEngine()
+    await sessions.end(user.id, { reason: SessionRevocationReason.IDENTITY_CHANGED }, trx)
   }
 }

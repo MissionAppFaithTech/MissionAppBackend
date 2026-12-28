@@ -12,6 +12,8 @@ import router from '@adonisjs/core/services/router'
 import testUtils from '@adonisjs/core/services/test_utils'
 import db from '@adonisjs/lucid/services/db'
 import type { ApiClient } from '@japa/api-client'
+import { newBrowserBinding } from '#tests/helpers/browser_helper'
+import { BROWSER_BINDING_HEADER } from '#utils/browser_binding'
 import { test } from '@japa/runner'
 import { createHash, randomBytes } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -196,7 +198,10 @@ test.group('Capacidade de senhas - fila cheia (ADR-0047)', (group) => {
       new URL(urlOf('v1.auth.access_tokens.store'), `http://${env.get('HOST')}:${env.get('PORT')}`),
       {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          [BROWSER_BINDING_HEADER]: newBrowserBinding(),
+        },
         body: JSON.stringify({ login: user.email, password }),
         signal: connection.signal,
       }
@@ -219,7 +224,7 @@ test.group('Capacidade de senhas - um cálculo por senha nova (ADR-0047)', (grou
 
     const hashes = await countNewHashes(async () => {
       const response = await client.post(urlOf('v1.account.store')).json(payload)
-      response.assertStatus(200)
+      response.assertStatus(201)
     })
 
     assert.equal(hashes, 1)

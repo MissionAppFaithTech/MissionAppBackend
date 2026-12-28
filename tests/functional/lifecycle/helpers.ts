@@ -1,9 +1,10 @@
 import { AppProcess, eventually, freePort } from '#tests/helpers/app_process'
 import { FaultProxy } from '#tests/helpers/fault_proxy'
+import { refreshWriterConnection } from '#config/redis'
 import env from '#start/env'
 
 /** Serviço externo, com as variáveis que levam o processo até o proxy dele. */
-export type Dependency = 'postgres' | 'dragonfly' | 'elasticsearch' | 'storage'
+type Dependency = 'postgres' | 'dragonfly' | 'writer' | 'elasticsearch' | 'storage'
 
 const PORTS = { http: 80, https: 443 }
 
@@ -26,6 +27,13 @@ const DEPENDENCIES: Record<
   dragonfly: {
     target: () => ({ host: env.get('REDIS_HOST'), port: env.get('REDIS_PORT') }),
     env: (port) => ({ REDIS_HOST: '127.0.0.1', REDIS_PORT: String(port) }),
+  },
+  writer: {
+    target: () => ({
+      host: String(refreshWriterConnection.host),
+      port: Number(refreshWriterConnection.port),
+    }),
+    env: (port) => ({ REFRESH_WRITER_HOST: '127.0.0.1', REFRESH_WRITER_PORT: String(port) }),
   },
   elasticsearch: {
     target: () => targetOf(env.get('ELASTIC_NODE')),
@@ -87,7 +95,7 @@ export async function unreachableKms(): Promise<Record<string, string>> {
   }
 }
 
-export type Health = { status: number; checks?: Record<string, 'up' | 'down'> } | null
+type Health = { status: number; checks?: Record<string, 'up' | 'down'> } | null
 
 /** Servidor HTTP real num processo próprio, encerrado no fim do teste. */
 export async function startServer(cleanup: Cleanup, extraEnv: Record<string, string> = {}) {

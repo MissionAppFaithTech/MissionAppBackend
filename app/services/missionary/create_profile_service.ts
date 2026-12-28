@@ -1,3 +1,4 @@
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import { MissionaryStatus } from '#enums/missionary/missionary_status'
 import { MembershipStatus } from '#enums/user/membership_status'
 import { UserRole } from '#enums/user/user_role'
@@ -11,7 +12,6 @@ import User from '#models/user'
 import UserActionAudit from '#models/user_action_audit'
 import { IdentityChangeService } from '#services/auth/identity_change_service'
 import { isUniqueViolation } from '#utils/postgres_errors'
-import db from '@adonisjs/lucid/services/db'
 
 type CreateMissionaryProfilePayload = {
   missionaryAgencyId: string
@@ -40,9 +40,7 @@ export class CreateMissionaryProfileService {
     payload: CreateMissionaryProfilePayload,
     context: ConversionContext
   ): Promise<Missionary> {
-    // NOTE: quem já é missionário com perfil recebe 409, não 403 — inclusive o
-    // pedido simultâneo que se autentica depois da conversão vencedora e antes
-    // da revogação das sessões, quando o role já chega como MISSIONARY
+    // NOTE: quem já é missionário com perfil recebe 409, não 403
     const existingProfile = await Missionary.findBy('userId', actor.id)
     if (existingProfile) throw this.alreadyExists()
 
@@ -71,37 +69,41 @@ export class CreateMissionaryProfileService {
     context: ConversionContext
   ): Promise<Missionary> {
     try {
-      return await db.transaction(async (trx) => {
-        const user = await User.query({ client: trx })
-          .where('id', actor.id)
-          .whereNull('deletedAt')
-          .forUpdate()
-          .firstOrFail()
-        const existing = await Missionary.query({ client: trx }).where('userId', actor.id).first()
-        if (existing) throw this.alreadyExists()
+      return await authorizedTransaction(
+        actor,
+        async (trx) => {
+          const user = await User.query({ client: trx })
+            .where('id', actor.id)
+            .whereNull('deletedAt')
+            .forUpdate()
+            .firstOrFail()
+          const existing = await Missionary.query({ client: trx }).where('userId', actor.id).first()
+          if (existing) throw this.alreadyExists()
 
-        const previousRole = user.role
-        user.role = UserRole.MISSIONARY
-        user.membershipStatus = MembershipStatus.PENDING_APPROVAL
-        await user.save()
-        const missionary = await Missionary.create(
-          { userId: user.id, status: MissionaryStatus.PENDING_APPROVAL, missionaryAgencyId },
-          { client: trx }
-        )
-        await UserActionAudit.create(
-          {
-            actionType: SystemAction.ROLE_CHANGED,
-            actorId: user.id,
-            targetId: user.id,
-            ipAddress: context.ipAddress,
-            metadata: { from: previousRole, to: user.role },
-          },
-          { client: trx }
-        )
+          const previousRole = user.role
+          user.role = UserRole.MISSIONARY
+          user.membershipStatus = MembershipStatus.PENDING_APPROVAL
+          await user.save()
+          const missionary = await Missionary.create(
+            { userId: user.id, status: MissionaryStatus.PENDING_APPROVAL, missionaryAgencyId },
+            { client: trx }
+          )
+          await UserActionAudit.create(
+            {
+              actionType: SystemAction.ROLE_CHANGED,
+              actorId: user.id,
+              targetId: user.id,
+              ipAddress: context.ipAddress,
+              metadata: { from: previousRole, to: user.role },
+            },
+            { client: trx }
+          )
 
-        await new IdentityChangeService().endAccess(user, trx)
-        return missionary
-      })
+          await new IdentityChangeService().endAccess(user, trx)
+          return missionary
+        },
+        { changesAccount: true }
+      )
     } catch (error) {
       if (isUniqueViolation(error, 'uq_missionaries_user_id')) throw this.alreadyExists()
       throw error

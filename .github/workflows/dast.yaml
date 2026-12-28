@@ -23,15 +23,23 @@ jobs:
         env:
           STAGING_TEST_EMAIL: ${{ secrets.STAGING_TEST_EMAIL }}
           STAGING_TEST_PASSWORD: ${{ secrets.STAGING_TEST_PASSWORD }}
+        # NOTE: age como o servidor do site: um access token só vale junto do vínculo do
+        # navegador e do contexto da sessão (ADR-0049).
         run: |
-          TOKEN=$(jq -n --arg email "$STAGING_TEST_EMAIL" --arg password "$STAGING_TEST_PASSWORD" \
-            '{email: $email, password: $password}' \
+          BINDING=$(openssl rand 32 | openssl dgst -sha256 -binary | basenc --base64url | tr -d '=')
+          SESSION=$(jq -n --arg login "$STAGING_TEST_EMAIL" --arg password "$STAGING_TEST_PASSWORD" \
+            '{login: $login, password: $password}' \
             | curl -sf -X POST https://staging.missionapp.com/api/v1/auth/login \
               -H "Content-Type: application/json" \
-              --data-binary @- \
-            | jq -r '.token')
+              -H "x-missionapp-browser-binding: $BINDING" \
+              --data-binary @-)
+          TOKEN=$(jq -r '.data.accessToken' <<<"$SESSION")
           echo "::add-mask::$TOKEN"
-          echo "token=$TOKEN" >> $GITHUB_OUTPUT
+          {
+            echo "token=$TOKEN"
+            echo "binding=$BINDING"
+            echo "context=$(jq -r '.data.session.contextId' <<<"$SESSION")"
+          } >> "$GITHUB_OUTPUT"
 
       - name: ZAP Scan
         uses: zaproxy/action-api-scan@v0.10.0
@@ -42,7 +50,7 @@ jobs:
           fail_action: true
           artifact_name: 'zap-dast-report-${{ github.run_id }}'
           # Injeta o token JWT obtido dinamicamente via ZAP Replacer.
-          # Token estático seria inviável — TTL de 15 min expiraria durante o scan.
+          # Token estático seria inviável: ele vale 90 minutos (ADR-0049).
           cmd_options: >-
             -z "
             -config replacer.full_list(0).description=Authorization
@@ -50,4 +58,14 @@ jobs:
             -config replacer.full_list(0).matchtype=REQ_HEADER
             -config replacer.full_list(0).matchstr=Authorization
             -config replacer.full_list(0).replacement=Bearer ${{ steps.auth.outputs.token }}
+            -config replacer.full_list(1).description=x-missionapp-browser-binding
+            -config replacer.full_list(1).enabled=true
+            -config replacer.full_list(1).matchtype=REQ_HEADER
+            -config replacer.full_list(1).matchstr=x-missionapp-browser-binding
+            -config replacer.full_list(1).replacement=${{ steps.auth.outputs.binding }}
+            -config replacer.full_list(2).description=x-missionapp-context
+            -config replacer.full_list(2).enabled=true
+            -config replacer.full_list(2).matchtype=REQ_HEADER
+            -config replacer.full_list(2).matchstr=x-missionapp-context
+            -config replacer.full_list(2).replacement=${{ steps.auth.outputs.context }}
             "

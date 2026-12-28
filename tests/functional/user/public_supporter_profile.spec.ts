@@ -52,7 +52,6 @@ test.group('Perfil público do apoiador', (group) => {
       },
     })
     response.assertHeader('cache-control', 'public, max-age=30, stale-while-revalidate=60')
-    assert.include(response.header('vary'), 'Authorization')
   })
 
   test('não distingue contas indisponíveis, outros papéis e usernames ausentes', async ({
@@ -82,7 +81,10 @@ test.group('Perfil público do apoiador', (group) => {
     invalid.assertHeader('cache-control', 'no-store')
   })
 
-  test('perfil logado é privado e só traz URL de foto pronta', async ({ client, assert }) => {
+  test('um token não muda a resposta, que só traz URL de foto pronta', async ({
+    client,
+    assert,
+  }) => {
     const { user, password } = await createActiveUser()
     const token = await loginAs(client, user, password)
     const picture = await createTestMediaAsset(user, MediaAssetPurpose.PROFILE_PICTURE)
@@ -91,7 +93,7 @@ test.group('Perfil público do apoiador', (group) => {
     const read = () => client.get(profileUrl(user.username)).bearerToken(token)
     const ready = await read()
     ready.assertStatus(200)
-    ready.assertHeader('cache-control', 'private, no-store')
+    ready.assertHeader('cache-control', 'public, max-age=30, stale-while-revalidate=60')
     ready.assertBodyContains({ data: { supporter: { biography: null, faithCommunity: null } } })
     assert.include(JSON.stringify(ready.body()), picture.fileKey)
     for (const status of [MediaAssetStatus.PROCESSING, MediaAssetStatus.FAILED]) {

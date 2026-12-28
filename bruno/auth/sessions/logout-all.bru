@@ -1,7 +1,7 @@
 meta {
-  name: Logout (todos os dispositivos)
+  name: Encerrar todas as sessões
   type: http
-  seq: 3
+  seq: 2
 }
 
 delete {
@@ -15,9 +15,6 @@ auth:bearer {
 }
 
 docs {
-  Encerra todas as sessões do usuário de uma vez — incrementa o
-  `auth_version` (invalida instantaneamente todos os access tokens ativos,
-  de todos os dispositivos) e revoga todos os refresh tokens no PostgreSQL.
-  Ação explícita do usuário ("sair de todos os dispositivos"), distinta do
-  logout comum que afeta só a sessão corrente. Ver ADR-0023.
+  Encerra todas as sessões da conta, inclusive esta, cancela os logins em andamento e
+  registra na auditoria (ADR-0049). Responde 204.
 }

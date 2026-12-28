@@ -281,6 +281,58 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/post/feeds_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'v1.viewer_posts.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/viewer/posts'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/post/list_posts').listPostsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/post/viewer_posts_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/post/viewer_posts_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/post/viewer_posts_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'v1.viewer_posts.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/viewer/posts/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/post/post_id').postIdValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/post/viewer_posts_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/post/viewer_posts_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/post/viewer_posts_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'v1.viewer_impact_projects.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/viewer/impact-projects'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/impact_project/list_impact_projects').listImpactProjectsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/impact_project/viewer_impact_projects_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/impact_project/viewer_impact_projects_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/impact_project/viewer_impact_projects_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'v1.viewer_impact_projects.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/viewer/impact-projects/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/impact_project/impact_project_id').impactProjectIdValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/impact_project/viewer_impact_projects_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/impact_project/viewer_impact_projects_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/impact_project/viewer_impact_projects_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'v1.missionary_agencies.index': {
     methods: ["GET","HEAD"]
     pattern: '/api/v1/missionary-agencies'
@@ -467,10 +519,10 @@ export interface Registry {
     methods: ["DELETE"]
     pattern: '/api/v1/auth/logout'
     types: {
-      body: ExtractBody<InferInput<(typeof import('#validators/user/refresh').refreshValidator)>>
+      body: ExtractBody<InferInput<(typeof import('#validators/user/logout').logoutValidator)>>
       paramsTuple: []
       params: {}
-      query: ExtractQuery<InferInput<(typeof import('#validators/user/refresh').refreshValidator)>>
+      query: ExtractQuery<InferInput<(typeof import('#validators/user/logout').logoutValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/auth/access_tokens_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/auth/access_tokens_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/auth/access_tokens_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
@@ -480,10 +532,10 @@ export interface Registry {
     methods: ["POST"]
     pattern: '/api/v1/auth/refresh'
     types: {
-      body: ExtractBody<InferInput<(typeof import('#validators/user/refresh').refreshValidator)>>
+      body: ExtractBody<InferInput<(typeof import('#validators/user/refresh_session').refreshSessionValidator)>>
       paramsTuple: []
       params: {}
-      query: ExtractQuery<InferInput<(typeof import('#validators/user/refresh').refreshValidator)>>
+      query: ExtractQuery<InferInput<(typeof import('#validators/user/refresh_session').refreshSessionValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/auth/refresh_tokens_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/auth/refresh_tokens_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/auth/refresh_tokens_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
@@ -515,17 +567,17 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/auth/reset_password_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
-  'v1.auth.sessions.index': {
+  'v1.auth.session.show': {
     methods: ["GET","HEAD"]
-    pattern: '/api/v1/auth/sessions'
+    pattern: '/api/v1/auth/session'
     types: {
       body: {}
       paramsTuple: []
       params: {}
       query: {}
-      response: ExtractResponse<Awaited<ReturnType<import('#controllers/auth/sessions_controller').default['index']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/auth/sessions_controller').default['index']>>>
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/auth/sessions_controller').default['index']>>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/auth/sessions_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/auth/sessions_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/auth/sessions_controller').default['show']>>>
     }
   }
   'v1.auth.all_sessions.destroy': {
@@ -539,19 +591,6 @@ export interface Registry {
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/auth/all_sessions_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/auth/all_sessions_controller').default['destroy']>>>
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/auth/all_sessions_controller').default['destroy']>>>
-    }
-  }
-  'v1.auth.sessions.destroy': {
-    methods: ["DELETE"]
-    pattern: '/api/v1/auth/sessions/:familyId'
-    types: {
-      body: ExtractBody<InferInput<(typeof import('#validators/user/session').sessionValidator)>>
-      paramsTuple: [ParamValue]
-      params: { familyId: ParamValue }
-      query: ExtractQuery<InferInput<(typeof import('#validators/user/session').sessionValidator)>>
-      response: ExtractResponse<Awaited<ReturnType<import('#controllers/auth/sessions_controller').default['destroy']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/auth/sessions_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/auth/sessions_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'v1.internal.auth.browser_admission.store': {

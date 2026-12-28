@@ -6,3 +6,7 @@ paths:
     $ref: './impact_project.openapi.yaml#/paths/~1impact-projects'
   /impact-projects/{id}:
     $ref: './impact_project.openapi.yaml#/paths/~1impact-projects~1{id}'
+  /viewer/impact-projects:
+    $ref: './impact_project.openapi.yaml#/paths/~1viewer~1impact-projects'
+  /viewer/impact-projects/{id}:
+    $ref: './impact_project.openapi.yaml#/paths/~1viewer~1impact-projects~1{id}'

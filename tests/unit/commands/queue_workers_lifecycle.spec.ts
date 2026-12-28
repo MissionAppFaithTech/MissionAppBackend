@@ -1,5 +1,5 @@
 import QueueCountersSync from '../../../commands/queue_counters_sync.ts'
-import QueueRefreshTokensCleanup from '../../../commands/queue_refresh_tokens_cleanup.ts'
+import QueueAuthCleanup from '../../../commands/queue_auth_cleanup.ts'
 import QueueSecurityNotifications from '../../../commands/queue_security_notifications.ts'
 import QueueWorkers from '../../../commands/queue_workers.ts'
 import { test } from '@japa/runner'
@@ -46,7 +46,7 @@ test.group('workers BullMQ — ciclo de vida', () => {
   test('{title} inicia a aplicação (Lucid, Env e DI disponíveis)')
     .with([
       { title: 'queue:workers', command: QueueWorkers },
-      { title: 'queue:refresh-tokens-cleanup', command: QueueRefreshTokensCleanup },
+      { title: 'queue:auth-cleanup', command: QueueAuthCleanup },
       { title: 'queue:counters-sync', command: QueueCountersSync },
       { title: 'queue:security-notifications', command: QueueSecurityNotifications },
     ])
@@ -57,7 +57,7 @@ test.group('workers BullMQ — ciclo de vida', () => {
   test('{$self} encerra com sucesso ao receber SIGTERM')
     .with([
       'queue:workers',
-      'queue:refresh-tokens-cleanup',
+      'queue:auth-cleanup',
       'queue:counters-sync',
       'queue:security-notifications',
     ])

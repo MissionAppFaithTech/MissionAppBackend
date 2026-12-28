@@ -4,7 +4,7 @@ import { MembershipStatus } from '#enums/user/membership_status'
 import { UserRole } from '#enums/user/user_role'
 import Missionary from '#models/missionary'
 import Post from '#models/post'
-import type User from '#models/user'
+import type { Reader } from '#types/services/auth/session'
 import { paginateByCursor } from '#utils/cursor_pagination'
 import db from '@adonisjs/lucid/services/db'
 
@@ -19,9 +19,10 @@ type FeedFilters = {
  * para o missionário, as próprias. Mais recentes primeiro, por cursor (ADR-0033).
  */
 export class FeedService {
-  async list(actor: User, filters: FeedFilters = {}) {
+  async list(reader: Reader, filters: FeedFilters = {}) {
     const scope = filters.scope ?? FeedScope.ALL
-    const ownMissionaryId = scope !== FeedScope.FOLLOWING ? await this.ownMissionaryId(actor) : null
+    const ownMissionaryId =
+      scope !== FeedScope.FOLLOWING ? await this.ownMissionaryId(reader) : null
     const includeFollowing = scope !== FeedScope.OWN
 
     const query = Post.query()
@@ -36,7 +37,7 @@ export class FeedService {
     } else {
       query.where((where) => {
         if (includeFollowing) {
-          where.whereIn('missionaryId', this.followedMissionaryIds(actor.id))
+          where.whereIn('missionaryId', this.followedMissionaryIds(reader.id))
         }
         if (ownMissionaryId) {
           where.orWhere('missionaryId', ownMissionaryId)
@@ -47,12 +48,12 @@ export class FeedService {
     return paginateByCursor(query, filters)
   }
 
-  private async ownMissionaryId(actor: User): Promise<string | null> {
-    if (actor.role !== UserRole.MISSIONARY) {
+  private async ownMissionaryId(reader: Reader): Promise<string | null> {
+    if (reader.role !== UserRole.MISSIONARY) {
       return null
     }
 
-    const missionary = await Missionary.findBy('userId', actor.id)
+    const missionary = await Missionary.findBy('userId', reader.id)
     return missionary?.id ?? null
   }
 

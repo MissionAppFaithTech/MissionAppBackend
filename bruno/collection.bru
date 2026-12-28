@@ -1,0 +1,13 @@
+headers {
+  x-missionapp-browser-binding: {{browser_binding}}
+  x-missionapp-context: {{session_context}}
+}
+
+docs {
+  Todo pedido leva o vínculo do navegador e o contexto da sessão (ADR-0049). As rotas
+  públicas ignoram os dois.
+
+  O Login preenche sozinho as variáveis `auth_token`, `refresh_token` e `session_*`.
+  `browser_binding` é o SHA-256, em base64url, de uma prova qualquer; o valor de
+  exemplo é o de um texto vazio e só serve para testes locais.
+}
