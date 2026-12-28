@@ -26,4 +26,16 @@ test.group('sendWelcomeEmail (job)', (group) => {
       return true
     })
   })
+
+  test('só o missionário lê que o cadastro será analisado', async ({ assert }) => {
+    for (const role of [UserRole.MISSIONARY, UserRole.SUPPORTER]) {
+      await sendWelcomeEmail({ id: uuidv7(), fullName: 'Pessoa', email: 'a@example.com', role })
+    }
+
+    const [missionary, supporter] = fakeMailer.messages.sent()
+    const notice =
+      'Nossa equipe vai analisar seu cadastro. Você receberá outro e-mail quando o acesso for liberado.'
+    missionary.assertHtmlIncludes(notice)
+    assert.throws(() => supporter.assertHtmlIncludes(notice))
+  })
 })

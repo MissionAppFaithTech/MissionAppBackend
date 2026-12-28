@@ -163,5 +163,13 @@ export interface ApiDefinition {
         }
       }
     }
+    admin: {
+      missionaryRegistrations: {
+        index: typeof routes['v1.admin.missionary_registrations.index']
+      }
+      missionaryApprovals: {
+        store: typeof routes['v1.admin.missionary_approvals.store']
+      }
+    }
   }
 }

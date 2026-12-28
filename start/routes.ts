@@ -346,6 +346,20 @@ router
       .prefix('missionaries/:id')
       .as('missionary.admin')
       .use(middleware.auth())
+
+    // Análise de cadastros (RF 1.3, ADR-0048): só administradores, pela policy
+    router
+      .group(() => {
+        router
+          .get('missionaries', [controllers.admin.MissionaryRegistrations, 'index'])
+          .as('missionary_registrations.index')
+        router
+          .post('missionaries/:id/approve', [controllers.admin.MissionaryApprovals, 'store'])
+          .as('missionary_approvals.store')
+      })
+      .prefix('admin')
+      .as('admin')
+      .use(middleware.auth())
   })
   .prefix('/api/v1')
   .as('v1')

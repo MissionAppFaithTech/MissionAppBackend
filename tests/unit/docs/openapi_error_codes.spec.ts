@@ -26,6 +26,7 @@ const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const
 const FRAMEWORK_CODES = [
   'E_VALIDATION_ERROR',
   'E_UNAUTHORIZED_ACCESS',
+  'E_AUTHORIZATION_FAILURE',
   'E_INVALID_CREDENTIALS',
   'E_ROW_NOT_FOUND',
   'E_ROUTE_NOT_FOUND',

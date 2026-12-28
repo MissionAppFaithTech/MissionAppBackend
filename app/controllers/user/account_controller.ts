@@ -1,3 +1,4 @@
+import { MembershipStatus } from '#enums/user/membership_status'
 import UserRegistered from '#events/user/user_registered'
 import User from '#models/user'
 import { AuthRevocationService } from '#services/auth/auth_revocation_service'
@@ -11,6 +12,7 @@ import { toDeviceMetadata } from '#utils/client_metadata'
 import { closeAccountValidator } from '#validators/user/close_account'
 import { signupValidator } from '#validators/user/signup'
 import type { HttpContext } from '@adonisjs/core/http'
+import { DateTime } from 'luxon'
 import { sanitizeConfidentialResponse } from '#services/shared/crypto/confidential_response_sealer'
 import UserTransformer from '#transformers/user_transformer'
 
@@ -34,6 +36,9 @@ export default class AccountController {
       gender: validated.gender,
       email: validated.email,
       passwordHash: prepared.asColumn(),
+      // Apoiador usa o app assim que se cadastra (ADR-0048)
+      membershipStatus: MembershipStatus.ACTIVE,
+      activedAt: DateTime.now(),
     })
     // NOTE: `create` não relê os defaults do banco (`role`, `biography`...). Sem o
     // refresh, o JWT sai sem o claim `role`, o evento leva `role` indefinido e a

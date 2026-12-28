@@ -892,6 +892,32 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/financial_config/donation_settings_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'v1.admin.missionary_registrations.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/admin/missionaries'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/admin/list_registrations').listRegistrationsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/missionary_registrations_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/missionary_registrations_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/missionary_registrations_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'v1.admin.missionary_approvals.store': {
+    methods: ["POST"]
+    pattern: '/api/v1/admin/missionaries/:id/approve'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/admin/approve_missionary').approveMissionaryValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/admin/approve_missionary').approveMissionaryValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/missionary_approvals_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/missionary_approvals_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/missionary_approvals_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
 }
 
 export namespace Route {

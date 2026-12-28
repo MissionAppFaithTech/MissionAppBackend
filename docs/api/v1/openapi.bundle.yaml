@@ -60,10 +60,11 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Senha correta, mas a conta foi desativada pelo titular (encerramento
-            de conta de missionário). A mensagem é "Conta desativada. Fale com o
-            suporte para reativá-la.". Com senha errada a resposta continua 400.
-            Códigos: `E_ACCOUNT_DEACTIVATED`.
+            Senha correta, mas a conta não pode entrar: foi desativada
+            (`E_ACCOUNT_DEACTIVATED`) ou o cadastro de missionário ainda está em
+            análise (`E_APPROVAL_PENDING`, ADR-0048). Com senha errada a
+            resposta continua 400. Códigos: `E_ACCOUNT_DEACTIVATED`,
+            `E_APPROVAL_PENDING`.
           content:
             application/json:
               schema:
@@ -262,8 +263,9 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            A conta dona do refresh token foi desativada pelo titular; a sessão
-            é revogada. Códigos: `E_ACCOUNT_DEACTIVATED`.
+            A conta dona do refresh token foi desativada ou voltou a esperar
+            aprovação; a sessão é revogada. Códigos: `E_ACCOUNT_DEACTIVATED`,
+            `E_APPROVAL_PENDING`.
           content:
             application/json:
               schema:
@@ -509,19 +511,17 @@ paths:
       tags: [user]
       summary: Cadastro de missionário
       description: >-
-        Cria, numa única transação, a conta já com role MISSIONARY e o perfil
-        missionário, com os dados das três etapas do cadastro. Agência e
+        Cria, numa única transação, a conta e o perfil missionário, com os dados
+        das três etapas do cadastro. Os dois ficam aguardando aprovação: não há
+        tokens na resposta e o login responde 403 `E_APPROVAL_PENDING` até um
+        administrador liberar o acesso (ADR-0048). Agência e
         comunidade de fé chegam como id de um item do catálogo ou como objeto
         para cadastrar um novo (registrado em nome do novo usuário; um item com
         o mesmo nome e cidade é reaproveitado). Qualquer falha desfaz tudo.
-        Emite o par de tokens como o login (ADR-0023); o access token já sai
-        com o role MISSIONARY. O limite de cadastros por IP é o mesmo dos apoiadores (ADR-0047).
+        O limite de cadastros por IP é o mesmo dos apoiadores (ADR-0047).
       security: []
       parameters:
         - $ref: '#/components/parameters/ClientType'
-        - $ref: '#/components/parameters/DeviceName'
-        - $ref: '#/components/parameters/DeviceId'
-        - $ref: '#/components/parameters/DeviceKind'
       requestBody:
         required: true
         content:
@@ -529,8 +529,8 @@ paths:
             schema:
               $ref: '#/components/schemas/MissionarySignupRequest'
       responses:
-        '200':
-          description: Conta e perfil missionário criados.
+        '201':
+          description: Conta e perfil criados, aguardando aprovação.
           content:
             application/json:
               schema:
@@ -1892,7 +1892,11 @@ paths:
       tags:
         - missionary
       summary: Converte usuário autenticado para missionário
-      description: Cria o perfil missionário para o usuário autenticado e altera seu role para MISSIONARY. Requer nova autenticação após a conversão para que os novos claims de role sejam refletidos no JWT.
+      description: >-
+        Cria o perfil missionário do apoiador autenticado. O acesso para na
+        hora: conta e perfil passam a esperar aprovação e todas as sessões são
+        encerradas (ADR-0048). Uma tela que use esta rota precisa avisar isso
+        antes da confirmação.
       security:
         - bearerAuth: []
       requestBody:
@@ -1903,12 +1907,15 @@ paths:
               $ref: '#/components/schemas/CreateMissionaryProfileRequest'
       responses:
         '200':
-          description: Perfil missionário criado com sucesso.
+          description: Perfil criado, aguardando aprovação; sessões encerradas.
           content:
             application/json:
               schema:
                 type: object
                 properties:
+                  next:
+                    type: string
+                    const: await_approval
                   missionary:
                     $ref: '#/components/schemas/MissionaryResponse'
                   message:
@@ -3732,6 +3739,128 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /admin/missionaries:
+    get:
+      operationId: adminMissionaryRegistrationsIndex
+      tags: [missionary]
+      summary: Cadastros de missionário aguardando aprovação
+      description: >-
+        Só para administradores (ADR-0048). Do mais recente ao mais antigo, por
+        cursor (ADR-0033). Não traz e-mail, telefone nem documento.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          description: Único filtro disponível por enquanto; é também o padrão.
+          schema:
+            type: string
+            enum: [pending]
+        - name: cursor
+          in: query
+          description: Valor de `meta.nextCursor` da página anterior.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 20
+      responses:
+        '200':
+          description: Página de cadastros. `Cache-Control` é `private, no-store`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PendingMissionariesResponse'
+        '400':
+          description: >-
+            Cursor inválido. Códigos: `E_INVALID_CURSOR`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: >-
+            Access token ausente, inválido ou revogado. Códigos: `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            O usuário não é administrador. Códigos: `E_AUTHORIZATION_FAILURE`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: >-
+            Filtro ou limite inválido. Códigos: `E_VALIDATION_ERROR`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+  /admin/missionaries/{id}/approve:
+    post:
+      operationId: adminMissionaryApprovalStore
+      tags: [missionary]
+      summary: Aprova o cadastro de um missionário
+      description: >-
+        Só para administradores, e nunca para o próprio cadastro (ADR-0048).
+        Libera o acesso, publica o perfil e avisa o titular por e-mail. Repetir
+        a chamada não muda nada.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do perfil missionário (`missionaries[].id` da lista).
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Cadastro aprovado, agora ou antes.
+        '401':
+          description: >-
+            Access token ausente, inválido ou revogado. Códigos: `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            O usuário não é administrador, ou é o dono do cadastro. Códigos: `E_AUTHORIZATION_FAILURE`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: >-
+            Cadastro não encontrado. Códigos: `E_MISSIONARY_PROFILE_NOT_FOUND`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            A conta está desativada; a aprovação não a reativa. Códigos: `E_MISSIONARY_NOT_APPROVABLE`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: >-
+            ID em formato inválido. Códigos: `E_VALIDATION_ERROR`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3851,6 +3980,48 @@ components:
         type: string
         format: uuid
   schemas:
+    PendingMissionariesResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [missionaries]
+          properties:
+            missionaries:
+              type: array
+              items:
+                type: object
+                required: [id, fullName, username, agency, createdAt]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  fullName:
+                    type: string
+                  username:
+                    type: string
+                  agency:
+                    type: object
+                    required: [id, name]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      name:
+                        type: string
+                  createdAt:
+                    type: string
+                    format: date-time
+        meta:
+          type: object
+          required: [nextCursor, hasMore]
+          properties:
+            nextCursor:
+              type: [string, 'null']
+            hasMore:
+              type: boolean
+
     CursorPaginationMeta:
       type: object
       description: >-
@@ -4223,6 +4394,10 @@ components:
         data:
           type: object
           properties:
+            next:
+              type: string
+              const: await_approval
+              description: O que acontece agora; a tela mostra a espera, sem sessão.
             user:
               $ref: '#/components/schemas/UserSummary'
             missionary:
@@ -4236,10 +4411,6 @@ components:
               oneOf:
                 - $ref: '#/components/schemas/CatalogReference'
                 - type: 'null'
-            accessToken:
-              type: string
-            refreshToken:
-              type: string
     AccountProfileResponse:
       type: object
       properties:

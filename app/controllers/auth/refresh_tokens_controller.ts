@@ -1,6 +1,5 @@
-import { ACCOUNT_DEACTIVATED_MESSAGE } from '#constants/user'
-import AccountDeactivatedException from '#exceptions/auth/account_deactivated_exception'
 import User from '#models/user'
+import { assertAccountCanSignIn } from '#services/auth/account_access'
 import { AuthRevocationService } from '#services/auth/auth_revocation_service'
 import { RefreshTokenService } from '#services/auth/refresh_token_service'
 import { TokenIssuanceService } from '#services/auth/token_issuance_service'
@@ -21,11 +20,13 @@ export default class RefreshTokensController {
     )
 
     const user = await User.findOrFail(userId)
-    // NOTE: o encerramento já revoga todos os refresh tokens; isto só fecha a
-    // janela de um refresh concorrente com o encerramento
-    if (user.deletedAt) {
+    // NOTE: encerrar a conta ou voltar a esperar aprovação já revoga todos os
+    // refresh tokens; isto só fecha a janela de um refresh concorrente
+    try {
+      assertAccountCanSignIn(user)
+    } catch (error) {
       await refreshTokenService.revokeFamily(familyId, userId)
-      throw new AccountDeactivatedException(ACCOUNT_DEACTIVATED_MESSAGE)
+      throw error
     }
 
     const tokens = await new TokenIssuanceService().deliver(auth, user, newRaw, familyId)

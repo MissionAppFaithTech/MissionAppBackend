@@ -35,16 +35,9 @@ body:json {
   }
 }
 
-script:post-response {
-  if (res.getStatus() === 200) {
-    bru.setEnvVar("auth_token", res.getBody().data.accessToken);
-    bru.setEnvVar("refresh_token", res.getBody().data.refreshToken);
-  }
-}
-
 docs {
-  Cadastro de missionario em uma unica transacao: conta com role MISSIONARY,
-  perfil missionario e, se necessario, agencia/comunidade novas. Informe a
+  Cadastro de missionario em uma unica transacao: conta e perfil aguardando
+  aprovacao (201, sem tokens; ADR-0048) e, se necessario, agencia/comunidade novas. Informe a
   agencia por `missionaryAgencyId` ou `missionaryAgency` (exatamente um) e a
   comunidade por `faithCommunityId` ou `faithCommunity` (opcional). Rate limit
   (ADR-0047): por IP, somado ao cadastro de apoiador; 3 por e-mail em 30 min.

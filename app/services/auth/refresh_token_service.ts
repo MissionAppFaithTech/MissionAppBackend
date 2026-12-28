@@ -465,12 +465,13 @@ export class RefreshTokenService {
    * global, troca de senha, suspensão.
    *
    * @param userId Usuário alvo.
+   * @param trx Transação da mudança que encerra as sessões, quando houver.
    * @returns Nada — efeito colateral (`UPDATE` em massa no Postgres).
    * @example
    * await service.revokeAllForUser(user.id)
    */
-  async revokeAllForUser(userId: string) {
-    await RefreshToken.query()
+  async revokeAllForUser(userId: string, trx?: TransactionClientContract) {
+    await RefreshToken.query({ client: trx })
       .where('userId', userId)
       .whereNull('revokedAt')
       .update({ revokedAt: DateTime.now() })
