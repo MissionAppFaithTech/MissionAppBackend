@@ -1,12 +1,11 @@
 import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
+import { SystemAction } from '#enums/user_action_audit/system_action_type'
 import type User from '#models/user'
-import { AuthRevocationService } from '#services/auth/auth_revocation_service'
 import { CurrentPasswordService } from '#services/auth/current_password_service'
-import { LoginAttemptService } from '#services/auth/login_attempt_service'
+import { IdentityChangeService } from '#services/auth/identity_change_service'
 import { PasswordHasherService } from '#services/auth/password_hasher_service'
-import { RefreshTokenService } from '#services/auth/refresh_token_service'
 import { SecurityNotificationsService } from '#services/security_notification/security_notifications_service'
-import { settleAll } from '#utils/settle_all'
+import type { IdentityChangeContext } from '#types/services/auth/identity_change'
 import db from '@adonisjs/lucid/services/db'
 
 type ChangePasswordPayload = {
@@ -17,37 +16,46 @@ type ChangePasswordPayload = {
 /** Troca de senha autenticada (RF 15.4): confirma a atual e encerra todas as sessões. */
 export class ChangePasswordService {
   /**
-   * @param user Usuário autenticado.
+   * @param actor Usuário autenticado.
    * @param payload Senha atual e nova, em texto plano.
-   * @param signal Cancelamento (`clientGoneSignal`).
+   * @param context IP de origem e cancelamento.
    * @returns Nada.
    * @throws {errors.E_VALIDATION_ERROR} Senha atual incorreta (campo `currentPassword`).
+   * @throws {PasswordConfirmationLimitException} Confirmações demais na conta.
    * @throws {AuthBusyException} Fila de senhas cheia; nada mudou.
    * @example
-   * await new ChangePasswordService().execute(user, { currentPassword, newPassword }, signal)
+   * await new ChangePasswordService().execute(user, { currentPassword, newPassword }, context)
    */
-  async execute(user: User, payload: ChangePasswordPayload, signal?: AbortSignal): Promise<void> {
-    await new CurrentPasswordService().confirm(user, payload.currentPassword, signal)
+  async execute(
+    actor: User,
+    payload: ChangePasswordPayload,
+    context: IdentityChangeContext
+  ): Promise<void> {
+    const proof = await new CurrentPasswordService().confirm(
+      actor,
+      payload.currentPassword,
+      context.signal
+    )
     const prepared = await new PasswordHasherService().prepare(
       'sensitive',
       payload.newPassword,
-      signal
+      context.signal
     )
 
+    const identity = new IdentityChangeService()
     await db.transaction(async (trx) => {
-      user.useTransaction(trx)
+      const user = await identity.lock(actor.id, trx)
+      CurrentPasswordService.assertCurrent(proof, user)
+
       user.passwordHash = prepared.asColumn()
-      await user.save()
+      user.loginAttempts = 0
+      await identity.audit(SystemAction.PASSWORD_CHANGED, user, context.ipAddress, trx)
       await new SecurityNotificationsService().record(
         SecurityNotificationType.PASSWORD_CHANGED,
         { userId: user.id, data: { fullName: user.fullName, email: user.email } },
         trx
       )
+      await identity.endAccess(user, trx)
     })
-
-    await settleAll([
-      new AuthRevocationService().revokeAllSessions(user.id, new RefreshTokenService()),
-      new LoginAttemptService().recordSuccess(user),
-    ])
   }
 }

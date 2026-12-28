@@ -1,3 +1,5 @@
+import { CredentialAttemptStatus } from '#enums/auth/credential_attempt_status'
+import AuthLoginAttempt from '#models/auth_login_attempt'
 import User from '#models/user'
 import { passwordWork } from '#services/auth/password_work'
 import { createTestUser, randomPassword } from '#tests/functional/auth/helpers'
@@ -146,6 +148,8 @@ test.group('Capacidade de senhas - fila cheia (ADR-0047)', (group) => {
     await user.refresh()
     assert.equal(user.loginAttempts, 0)
     assert.isNull(user.lockedAt)
+    const attempt = await AuthLoginAttempt.findByOrFail('userId', user.id)
+    assert.equal(attempt.status, CredentialAttemptStatus.CANCELLED)
   }).timeout(10_000)
 
   test('cadastro de missionário espera a vaga sem abrir a transação', async ({

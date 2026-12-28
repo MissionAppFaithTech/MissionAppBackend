@@ -4,6 +4,7 @@ import type { RefreshTokenService } from '#services/auth/refresh_token_service'
 import type { AuthContext } from '#types/http/context'
 import type { DeviceMetadata } from '#types/services/auth/refresh_token'
 import type { IssuedTokens } from '#types/services/auth/token_issuance'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
  * Emite o par access+refresh token e sempre os retorna no corpo da resposta.
@@ -18,7 +19,7 @@ import type { IssuedTokens } from '#types/services/auth/token_issuance'
 export class TokenIssuanceService {
   /**
    * Abre a sessão (uma por aparelho, ADR-0038) e entrega o par.
-   * Usado por login e signup.
+   * Usado pelo cadastro; o login usa `issueWithin`.
    *
    * @param auth Guard de autenticação — usado para gerar o access token JWT.
    * @param user Usuário autenticado/criado.
@@ -41,6 +42,32 @@ export class TokenIssuanceService {
   ): Promise<IssuedTokens> {
     const { raw, familyId } = await refreshTokenService.startSession(user.id, meta, revocation)
     return this.deliver(auth, user, raw, familyId)
+  }
+
+  /**
+   * Abre a sessão de um login na transação que o conclui. O access token também é
+   * assinado aqui, com a conta travada: uma troca de senha simultânea ou vem antes
+   * e cancela o login, ou vem depois e encerra esta sessão.
+   *
+   * @param auth Guard de autenticação.
+   * @param user Usuário com a linha travada por `trx`.
+   * @param meta Metadados de dispositivo do request atual.
+   * @param refreshTokenService Injetado pelo mesmo motivo de `issue`.
+   * @param trx Transação do login.
+   * @returns Os tokens e as famílias substituídas, a bloquear depois do commit.
+   * @example
+   * const { tokens } = await service.issueWithin(auth, user, meta, new RefreshTokenService(), trx)
+   */
+  async issueWithin(
+    auth: AuthContext,
+    user: User,
+    meta: DeviceMetadata,
+    refreshTokenService: RefreshTokenService,
+    trx: TransactionClientContract
+  ): Promise<{ tokens: IssuedTokens; replacedFamilies: string[] }> {
+    const session = await refreshTokenService.openSession(user.id, meta, trx)
+    const tokens = await this.deliver(auth, user, session.raw, session.familyId)
+    return { tokens, replacedFamilies: session.replacedFamilies }
   }
 
   /**

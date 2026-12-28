@@ -1,8 +1,7 @@
-import User from '#models/user'
 import { AuthRevocationService } from '#services/auth/auth_revocation_service'
+import { LoginService } from '#services/auth/login_service'
 import { RefreshTokenService } from '#services/auth/refresh_token_service'
 import { sanitizeConfidentialResponse } from '#services/shared/crypto/confidential_response_sealer'
-import { TokenIssuanceService } from '#services/auth/token_issuance_service'
 import UserTransformer from '#transformers/user_transformer'
 import { clientGoneSignal } from '#utils/client_gone_signal'
 import { toDeviceMetadata } from '#utils/client_metadata'
@@ -18,19 +17,12 @@ export default class AccessTokensController {
     // tentativa (bloqueio da conta) e grava auditoria.
     const meta = await toDeviceMetadata(request)
 
-    const user = await User.verifyCredentials(
-      validated.login,
-      validated.password,
-      clientGoneSignal(ctx)
-    )
-
-    const tokens = await new TokenIssuanceService().issue(
-      auth,
-      user,
+    const { user, tokens } = await new LoginService().execute(auth, {
+      login: validated.login,
+      password: validated.password,
       meta,
-      new RefreshTokenService(),
-      new AuthRevocationService()
-    )
+      signal: clientGoneSignal(ctx),
+    })
 
     await user.load('profilePicture')
 

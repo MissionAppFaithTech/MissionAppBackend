@@ -8,9 +8,8 @@ import AccountClosureForbiddenException from '#exceptions/user/account_closure_f
 import MediaAsset from '#models/media_asset'
 import User from '#models/user'
 import UserActionAudit from '#models/user_action_audit'
-import { AuthRevocationService } from '#services/auth/auth_revocation_service'
 import { CurrentPasswordService } from '#services/auth/current_password_service'
-import { RefreshTokenService } from '#services/auth/refresh_token_service'
+import { IdentityChangeService } from '#services/auth/identity_change_service'
 import { SecurityNotificationsService } from '#services/security_notification/security_notifications_service'
 import { CounterBufferService } from '#services/shared/counter/counter_buffer_service'
 import type { CounterDelta } from '#types/services/shared/counter_buffer'
@@ -66,7 +65,11 @@ export class CloseAccountService {
     // Recusa cedo pelo papel autenticado, antes de qualquer lock ou senha.
     assertClosable(actor.role)
 
-    await new CurrentPasswordService().confirm(actor, payload.currentPassword, context.signal)
+    const proof = await new CurrentPasswordService().confirm(
+      actor,
+      payload.currentPassword,
+      context.signal
+    )
 
     const { closure, role, discarded } = await this.counters.withCompensatedDeltas((record) =>
       db.transaction(async (trx) => {
@@ -77,11 +80,7 @@ export class CloseAccountService {
         // O papel vale como está na linha bloqueada: uma conversão concorrente de
         // apoiador para missionário não pode levar à exclusão definitiva.
         assertClosable(user.role)
-        await new SecurityNotificationsService().cancelPending(
-          user.id,
-          SecurityNotificationType.PASSWORD_RESET_REQUESTED,
-          trx
-        )
+        CurrentPasswordService.assertCurrent(proof, user)
 
         return user.role === UserRole.MISSIONARY
           ? { closure: await this.deactivate(user, context, trx), role: user.role, discarded: [] }
@@ -89,9 +88,6 @@ export class CloseAccountService {
       })
     )
 
-    if (closure === AccountClosure.DEACTIVATED) {
-      await new AuthRevocationService().revokeAllSessions(actor.id, new RefreshTokenService())
-    }
     if (discarded.length > 0) {
       await MediaAssetsDiscarded.dispatch(discarded)
     }
@@ -107,11 +103,6 @@ export class CloseAccountService {
     trx: TransactionClientContract
   ): Promise<AccountClosure> {
     user.deletedAt = DateTime.now()
-    // NOTE: um link de redefinição já enviado não pode reabrir a conta
-    user.recoveryPasswordToken = null
-    user.recoveryPasswordTokenExpiresAt = null
-    await user.save()
-
     await this.audit(
       SystemAction.ACCOUNT_INACTIVATED,
       user,
@@ -119,6 +110,8 @@ export class CloseAccountService {
       context,
       trx
     )
+    // Inclui o link de redefinição já enviado, que não pode reabrir a conta
+    await new IdentityChangeService().endAccess(user, trx)
 
     return AccountClosure.DEACTIVATED
   }
@@ -130,6 +123,11 @@ export class CloseAccountService {
     recordDeltas: (deltas: CounterDelta[]) => Promise<void>
   ): Promise<{ closure: AccountClosure; discarded: string[] }> {
     await this.audit(SystemAction.ACCOUNT_DELETED, user, AccountClosure.DELETED, context, trx)
+    await new SecurityNotificationsService().cancelPending(
+      user.id,
+      SecurityNotificationType.PASSWORD_RESET_REQUESTED,
+      trx
+    )
 
     // NOTE: remove `followers` e `likes` explicitamente com `RETURNING` em vez
     // de esperar pelo `ON DELETE CASCADE`, para gravar no buffer de contadores

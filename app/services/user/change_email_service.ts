@@ -1,6 +1,9 @@
 import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
 import User from '#models/user'
+import { SystemAction } from '#enums/user_action_audit/system_action_type'
 import { CurrentPasswordService } from '#services/auth/current_password_service'
+import { IdentityChangeService } from '#services/auth/identity_change_service'
+import type { IdentityChangeContext } from '#types/services/auth/identity_change'
 import { BlindIndex } from '#services/shared/crypto/blind_index'
 import { SecurityNotificationsService } from '#services/security_notification/security_notifications_service'
 import { emailMask } from '#utils/email_mask'
@@ -20,18 +23,27 @@ type ChangeEmailPayload = {
 export class ChangeEmailService {
   /**
    * Confirma a senha atual do usuário e altera seu e-mail de acesso. O aviso ao
-   * endereço anterior é gravado na mesma transação (ADR-0048).
+   * endereço anterior, a auditoria e o fim de todas as sessões vão na mesma
+   * transação (ADR-0048).
    *
    * @param actor Usuário autenticado que solicita a troca.
    * @param payload Novo e-mail normalizado e senha atual em texto plano.
-   * @param signal Cancelamento (`clientGoneSignal`).
+   * @param context IP de origem e cancelamento.
    * @returns O usuário atualizado com a relação `profilePicture` carregada.
    * @throws {errors.E_VALIDATION_ERROR} Senha atual incorreta, novo e-mail igual ao atual ou já utilizado por outra conta.
    * @example
-   * const updated = await new ChangeEmailService().execute(user, { email: 'novo@exemplo.com', currentPassword: 'Senha@123' })
+   * const updated = await new ChangeEmailService().execute(user, { email: 'novo@exemplo.com', currentPassword }, context)
    */
-  async execute(actor: User, payload: ChangeEmailPayload, signal?: AbortSignal): Promise<User> {
-    await new CurrentPasswordService().confirm(actor, payload.currentPassword, signal)
+  async execute(
+    actor: User,
+    payload: ChangeEmailPayload,
+    context: IdentityChangeContext
+  ): Promise<User> {
+    const proof = await new CurrentPasswordService().confirm(
+      actor,
+      payload.currentPassword,
+      context.signal
+    )
 
     if (payload.email === actor.email) {
       throw fieldValidationError(
@@ -50,15 +62,14 @@ export class ChangeEmailService {
       throw fieldValidationError('email', 'database.unique', 'Este e-mail já está em uso.')
     }
 
+    const identity = new IdentityChangeService()
     try {
       await db.transaction(async (trx) => {
         // NOTE: o endereço anterior vem da linha bloqueada, não do snapshot da
         // autenticação: em duas trocas simultâneas (A→B e B→C) cada aviso vai
         // para o endereço que a troca de fato substituiu
-        const locked = await User.query({ client: trx })
-          .where('id', actor.id)
-          .forUpdate()
-          .firstOrFail()
+        const locked = await identity.lock(actor.id, trx)
+        CurrentPasswordService.assertCurrent(proof, locked)
         if (payload.email === locked.email) {
           throw fieldValidationError(
             'email',
@@ -68,7 +79,9 @@ export class ChangeEmailService {
         }
         const previousEmail = locked.email
         locked.email = payload.email
+        // Já aqui: o índice único decide antes de o Dragonfly encerrar as sessões
         await locked.save()
+        await identity.audit(SystemAction.EMAIL_CHANGED, locked, context.ipAddress, trx)
         await new SecurityNotificationsService().record(
           SecurityNotificationType.EMAIL_CHANGED,
           {
@@ -81,6 +94,7 @@ export class ChangeEmailService {
           },
           trx
         )
+        await identity.endAccess(locked, trx)
       })
     } catch (error) {
       throw uniqueViolationFieldError(error) ?? error

@@ -1,3 +1,4 @@
+import type { PasswordProof } from '#services/auth/current_password_service'
 import { DonationMethodStatus } from '#enums/financial_config/donation_method_status'
 import { MissionaryStatus } from '#enums/missionary/missionary_status'
 import { MembershipStatus } from '#enums/user/membership_status'
@@ -101,6 +102,7 @@ export class DonationSettingsService {
     const changesFinancialMethods = changedSections.length > 0
     const changedByAdmin = actor.role === UserRole.ADMIN
 
+    let proof: PasswordProof | null = null
     // NOTE: alterar apenas `donationMessage` não exige reautenticação;
     // alterações em chave PIX ou transferência exigem `currentPassword` do titular.
     if (changesFinancialMethods && !changedByAdmin) {
@@ -111,12 +113,24 @@ export class DonationSettingsService {
           'Informe sua senha atual para alterar os dados de doação.'
         )
       }
-      await new CurrentPasswordService().confirm(actor, payload.currentPassword, context.signal)
+      proof = await new CurrentPasswordService().confirm(
+        actor,
+        payload.currentPassword,
+        context.signal
+      )
     }
 
     const cipher = new FinancialDataCipher(missionary.id)
 
     await db.transaction(async (trx) => {
+      if (proof) {
+        // A conta antes do perfil: a mesma ordem das demais mudanças
+        const locked = await User.query({ client: trx })
+          .where('id', actor.id)
+          .forUpdate()
+          .firstOrFail()
+        CurrentPasswordService.assertCurrent(proof, locked)
+      }
       await this.persistDonationTransaction({
         trx,
         actor,

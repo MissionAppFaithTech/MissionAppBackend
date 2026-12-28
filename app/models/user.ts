@@ -1,17 +1,10 @@
 // fallow-ignore-file circular-dependency -- relacionamento Lucid com lazy loading via callback; ciclo inexistente em runtime
-import { AUTH_UIDS } from '#constants/user'
 import { UserSchema } from '#database/schema'
-import { AuthenticationStatus } from '#enums/authentication_audit/authentication_status'
 import { Gender } from '#enums/user/gender'
 import { MissionaryStatus } from '#enums/missionary/missionary_status'
 import { MembershipStatus } from '#enums/user/membership_status'
 import { UserRole } from '#enums/user/user_role'
-import LoginAttempted from '#events/auth/login_attempted'
-import { assertAccountCanSignIn } from '#services/auth/account_access'
-import { LoginAttemptService } from '#services/auth/login_attempt_service'
-import { PasswordHasherService } from '#services/auth/password_hasher_service'
 import { BlindIndex } from '#services/shared/crypto/blind_index'
-import { errors } from '@adonisjs/auth'
 import { compose } from '@adonisjs/core/helpers'
 import { belongsTo, hasMany, scope } from '@adonisjs/lucid/orm'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
@@ -42,23 +35,8 @@ const WithEncryptedUserPii = withEncryptedPii({
   },
 })
 
-// TS2417 nessa declaração: `verifyCredentials()` sobrescrito abaixo com
-// assinatura concreta (`Promise<User>`), mas o mixin `AuthFinder`
-// (`@adonisjs/auth/mixins/lucid`) declara o original como
-// `verifyCredentials<T extends UserWithUserFinderClass>(this: T, ...): Promise<InstanceType<T>>`
-// — genérico e polimórfico em `this`. `UserWithUserFinderClass` não é
-// exportado pelo pacote, então não dá pra usar o tipo real como constraint
-// aqui. JÁ TESTADO (2026-07): recriar esse tipo localmente (via
-// `NormalizeConstructor` + shape estrutural equivalente) e usar como
-// constraint genérico do override ATÉ elimina esse erro, mas troca 1
-// diretiva bem localizada por 3-4 casts espalhados (`as User`, um por
-// chamada ao `LoginAttemptService`) — porque `InstanceType<T>` genérico não
-// carrega os campos concretos do `User` (lockedAt, lockCount etc, ausentes
-// do shape genérico do mixin). Pior custo/benefício: mais superfície de
-// cast, mais um tipo interno de terceiro duplicado localmente (drift
-// silencioso se `@adonisjs/auth` mudar o shape). Mantendo `@ts-expect-error`
-// — se o mixin algum dia exportar esse tipo ou aceitar override concreto,
-// isso aqui vira erro "unused directive" e avisa sozinho.
+// TS2417: `verifyCredentials()` é sobrescrito de propósito com outra assinatura, só para
+// recusar o uso (ver o método). O tipo original do mixin não é exportado.
 // @ts-expect-error
 export default class User extends compose(
   UserSchema,
@@ -139,74 +117,12 @@ export default class User extends compose(
   }
 
   /**
-   * Sobrescreve `verifyCredentials()` do mixin `AuthFinder` para impor
-   * bloqueio por força bruta (`LoginAttemptService`) e passar o cálculo pela
-   * fila de senhas (`PasswordHasherService`, ADR-0047), que também gasta o
-   * mesmo tempo quando a conta não existe. Mantém o nome do método original de
-   * propósito: é o único ponto de entrada de verificação de credenciais da
-   * aplicação, então qualquer chamador já ganha as duas proteções.
+   * Desliga o `verifyCredentials()` do mixin `AuthFinder`: ele confere a senha sem
+   * bloqueio por tentativas, sem a fila de senhas e sem auditoria.
    *
-   * @param uid Email do usuário.
-   * @param password Senha em texto plano.
-   * @param signal Cancelamento (`clientGoneSignal`).
-   * @returns Usuário autenticado.
-   * @throws {AccountLockedException} Conta bloqueada por excesso de tentativas.
-   * @throws {errors.E_INVALID_CREDENTIALS} Credenciais inválidas.
-   * @throws {AuthBusyException} Fila de senhas cheia: nada foi conferido nem contado.
-   * @throws {AccountDeactivatedException} Senha certa, mas a conta foi desativada.
-   * @throws {ApprovalPendingException} Senha certa, mas o cadastro ainda não foi aprovado.
-   * @example
-   * const user = await User.verifyCredentials(email, password)
+   * @throws {Error} Sempre: use `LoginService` ou `CurrentPasswordService`.
    */
-  static async verifyCredentials(
-    uid: string,
-    password: string,
-    signal?: AbortSignal
-  ): Promise<User> {
-    const loginAttemptService = new LoginAttemptService()
-
-    const user = await this.findForAuth([...AUTH_UIDS], uid)
-
-    if (user) {
-      try {
-        await loginAttemptService.assertNotLocked(user)
-      } catch (error) {
-        await LoginAttempted.dispatch(user.id, AuthenticationStatus.BLOCKED)
-        throw error
-      }
-    }
-
-    const valid = await new PasswordHasherService().matches(
-      'login',
-      user?.passwordHash ?? null,
-      password,
-      signal
-    )
-
-    if (!user || !valid) {
-      if (user) await loginAttemptService.recordFailure(user)
-
-      await LoginAttempted.dispatch(
-        user?.id ?? null,
-        user ? AuthenticationStatus.INCORRECT_PASSWORD : AuthenticationStatus.USER_NOT_EXISTS
-      )
-
-      throw new errors.E_INVALID_CREDENTIALS('Invalid user credentials')
-    }
-
-    // NOTE: só depois da senha certa — com senha errada a resposta continua a
-    // mesma de credenciais inválidas, sem revelar o estado da conta
-    try {
-      assertAccountCanSignIn(user)
-    } catch (error) {
-      await LoginAttempted.dispatch(user.id, AuthenticationStatus.BLOCKED)
-      throw error
-    }
-
-    await loginAttemptService.recordSuccess(user)
-
-    await LoginAttempted.dispatch(user.id, AuthenticationStatus.SUCCESS)
-
-    return user
+  static verifyCredentials(): never {
+    throw new Error('Use LoginService ou CurrentPasswordService para conferir senhas')
   }
 }

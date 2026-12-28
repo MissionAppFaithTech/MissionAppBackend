@@ -9,8 +9,7 @@ import Missionary from '#models/missionary'
 import MissionaryAgency from '#models/missionary_agency'
 import User from '#models/user'
 import UserActionAudit from '#models/user_action_audit'
-import { AuthRevocationService } from '#services/auth/auth_revocation_service'
-import { RefreshTokenService } from '#services/auth/refresh_token_service'
+import { IdentityChangeService } from '#services/auth/identity_change_service'
 import { isUniqueViolation } from '#utils/postgres_errors'
 import db from '@adonisjs/lucid/services/db'
 
@@ -100,11 +99,7 @@ export class CreateMissionaryProfileService {
           { client: trx }
         )
 
-        await new AuthRevocationService().revokeAllSessionsWithin(
-          user.id,
-          new RefreshTokenService(),
-          trx
-        )
+        await new IdentityChangeService().endAccess(user, trx)
         return missionary
       })
     } catch (error) {
