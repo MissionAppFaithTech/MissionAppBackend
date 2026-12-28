@@ -65,7 +65,7 @@ test.group('Ciclo de vida - servidor HTTP', (group) => {
     socket.write(body.slice(5))
     const stopped = await stopping
 
-    assert.match(response, /^HTTP\/1\.1 200 /)
+    assert.equal(response.split('\r\n')[0], 'HTTP/1.1 200 OK')
     assert.equal(stopped.code, 0)
   })
 
