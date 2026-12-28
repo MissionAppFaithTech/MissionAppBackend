@@ -1,5 +1,8 @@
-import { PASSWORD_CHANGED_EMAIL_JOB_NAME } from '#constants/security_notification'
-import { findEncryptedEmailJob } from '#tests/helpers/email_queue_helper'
+import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
+import {
+  findSecurityNotification,
+  refuseNotifications,
+} from '#tests/helpers/security_notification_helper'
 import { createTestUser, randomPassword } from '#tests/functional/auth/helpers'
 import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
@@ -9,16 +12,12 @@ type TokensBody = { data: { accessToken: string } }
 
 const NEW_PASSWORD = randomPassword()
 
-/**
- * O envio roda no worker; aqui só conferimos que a troca enfileirou o aviso de
- * segurança. Cobertura do envio: `tests/unit/jobs/auth/send_password_changed_email_job.spec.ts`.
- */
-async function findPasswordChangedJob(email: string) {
-  const match = await findEncryptedEmailJob(
-    PASSWORD_CHANGED_EMAIL_JOB_NAME,
-    (payload) => payload.email === email
+/** O envio roda no worker; aqui só conferimos o aviso gravado junto com a troca. */
+async function findPasswordChanged(email: string) {
+  return findSecurityNotification(
+    SecurityNotificationType.PASSWORD_CHANGED,
+    (data) => data.email === email
   )
-  return match ? { data: match.data, remove: () => match.job.remove() } : null
 }
 
 test.group('Auth - troca de senha', (group) => {
@@ -74,10 +73,10 @@ test.group('Auth - troca de senha', (group) => {
       })
 
     response.assertStatus(422)
-    assert.isNull(await findPasswordChangedJob(user.email))
+    assert.isNull(await findPasswordChanged(user.email))
   })
 
-  test('enfileira o aviso de segurança para o e-mail da conta, sem mudar a resposta', async ({
+  test('grava o aviso de segurança para o e-mail da conta, sem mudar a resposta', async ({
     client,
     assert,
   }) => {
@@ -101,10 +100,32 @@ test.group('Auth - troca de senha', (group) => {
     response.assertStatus(200)
     assert.deepEqual(response.body(), { message: 'Password changed successfully' })
 
-    const job = await findPasswordChangedJob(user.email)
-    assert.isNotNull(job)
-    assert.equal(job?.data.fullName, user.fullName)
-    await job?.remove()
+    const notification = await findPasswordChanged(user.email)
+    assert.equal(notification?.data.fullName, user.fullName)
+  })
+
+  test('sem conseguir gravar o aviso, a senha não muda', async ({ client }) => {
+    const { user, password } = await createTestUser()
+    const login = await client
+      .post(router.builder().make('v1.auth.access_tokens.store')!)
+      .json({ login: user.email, password })
+    const accessToken = (login.body() as TokensBody).data.accessToken
+    await refuseNotifications()
+
+    const response = await client
+      .patch(router.builder().make('v1.account_password.update')!)
+      .header('Authorization', `Bearer ${accessToken}`)
+      .json({
+        currentPassword: password,
+        newPassword: NEW_PASSWORD,
+        newPasswordConfirmation: NEW_PASSWORD,
+      })
+    response.assertStatus(500)
+
+    const oldPassword = await client
+      .post(router.builder().make('v1.auth.access_tokens.store')!)
+      .json({ login: user.email, password })
+    oldPassword.assertStatus(200)
   })
 
   test('login com a senha nova funciona após a troca', async ({ client }) => {

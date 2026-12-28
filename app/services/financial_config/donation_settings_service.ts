@@ -2,15 +2,16 @@ import { DonationMethodStatus } from '#enums/financial_config/donation_method_st
 import { MissionaryStatus } from '#enums/missionary/missionary_status'
 import { MembershipStatus } from '#enums/user/membership_status'
 import { UserRole } from '#enums/user/user_role'
+import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
 import { SystemAction } from '#enums/user_action_audit/system_action_type'
-import DonationSettingsUpdated from '#events/financial_config/donation_settings_updated'
 import MissionaryProfileNotFoundException from '#exceptions/missionary/missionary_profile_not_found_exception'
 import FinancialConfig from '#models/financial_config'
 import Missionary from '#models/missionary'
-import type User from '#models/user'
+import User from '#models/user'
 import UserActionAudit from '#models/user_action_audit'
 import { ResolveMissionaryService } from '#services/missionary/resolve_missionary_service'
-import type { DonationChangedSection } from '#types/events/financial_config/donation_settings_updated'
+import { SecurityNotificationsService } from '#services/security_notification/security_notifications_service'
+import type { DonationChangedSection } from '#types/services/security_notification/security_notification'
 import type {
   BankTransferDetails,
   DonationSettings,
@@ -43,7 +44,8 @@ type UpdateDonationSettingsContext = {
  *
  * Integridade: alterações de PIX ou transferência bancária exigem confirmação
  * de senha atual pelo titular, gravam trilha de auditoria (`UserActionAudit`)
- * sem dados bancários em claro e disparam alerta de segurança por e-mail.
+ * sem dados bancários em claro e um alerta de segurança por e-mail, tudo na
+ * mesma transação (ADR-0048).
  */
 export class DonationSettingsService {
   /**
@@ -126,16 +128,6 @@ export class DonationSettingsService {
       })
     })
 
-    if (changesFinancialMethods) {
-      await missionary.load('user')
-      await DonationSettingsUpdated.dispatch(
-        missionary.user.fullName,
-        missionary.user.email,
-        changedSections,
-        changedByAdmin
-      )
-    }
-
     return this.read(missionary)
   }
 
@@ -191,6 +183,18 @@ export class DonationSettingsService {
       changedByAdmin,
       config,
     })
+
+    const owner = await User.query({ client: trx })
+      .where('id', lockedMissionary.userId)
+      .firstOrFail()
+    await new SecurityNotificationsService().record(
+      SecurityNotificationType.DONATION_SETTINGS_UPDATED,
+      {
+        userId: owner.id,
+        data: { fullName: owner.fullName, email: owner.email, changedSections, changedByAdmin },
+      },
+      trx
+    )
   }
 
   private async applyPixPatch(

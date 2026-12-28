@@ -1,4 +1,5 @@
-import type { DonationSettingsUpdatedPayload } from '#types/events/financial_config/donation_settings_updated'
+import type { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
+import type { SecurityNotificationData } from '#types/services/security_notification/security_notification'
 import mail from '@adonisjs/mail/services/main'
 
 /**
@@ -6,7 +7,7 @@ import mail from '@adonisjs/mail/services/main'
  * bancários são alterados — nunca inclui os dados bancários no corpo do e-mail.
  */
 export async function sendDonationSettingsUpdatedEmail(
-  payload: DonationSettingsUpdatedPayload
+  payload: SecurityNotificationData[SecurityNotificationType.DONATION_SETTINGS_UPDATED]
 ): Promise<void> {
   const sectionsLabel = payload.changedSections
     .map((section) => (section === 'pix' ? 'Chave Pix' : 'Transferência Bancária'))

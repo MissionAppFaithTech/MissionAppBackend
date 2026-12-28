@@ -1,11 +1,14 @@
-import { DONATION_SETTINGS_UPDATED_EMAIL_JOB_NAME } from '#constants/security_notification'
+import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
 import { UserRole } from '#enums/user/user_role'
 import { SystemAction } from '#enums/user_action_audit/system_action_type'
 import FinancialConfig from '#models/financial_config'
 import Missionary from '#models/missionary'
 import User from '#models/user'
 import UserActionAudit from '#models/user_action_audit'
-import { findEncryptedEmailJob } from '#tests/helpers/email_queue_helper'
+import {
+  findSecurityNotification,
+  refuseNotifications,
+} from '#tests/helpers/security_notification_helper'
 import { createActiveMissionary, createActiveSupporter } from '#tests/functional/follower/helpers'
 import { loginAs } from '#tests/functional/media_asset/helpers'
 import type { ApiBody } from '#tests/functional/media_asset/helpers'
@@ -35,12 +38,11 @@ const bankTransfer = {
   holderDocument: '123.456.789-09',
 }
 
-async function findDonationAlertJob(email: string) {
-  const match = await findEncryptedEmailJob(
-    DONATION_SETTINGS_UPDATED_EMAIL_JOB_NAME,
-    (payload) => payload.email === email
+async function findDonationAlert(email: string) {
+  return findSecurityNotification(
+    SecurityNotificationType.DONATION_SETTINGS_UPDATED,
+    (data) => data.email === email
   )
-  return match ? { data: match.data, remove: () => match.job.remove() } : null
 }
 
 test.group('Área de doação', (group) => {
@@ -112,7 +114,22 @@ test.group('Área de doação', (group) => {
     )
   })
 
-  test('configura Pix e transferência com KMS envelope, registra auditoria sem segredos e enfileira alerta de segurança', async ({
+  test('sem conseguir gravar o alerta, o Pix não muda', async ({ client, assert }) => {
+    const { user, password } = await createActiveMissionary()
+    const token = await loginAs(client, user, password)
+    await refuseNotifications()
+
+    const response = await client
+      .patch(url.ownUpdate())
+      .bearerToken(token)
+      .json({ currentPassword: password, pix: { keyType: 'EMAIL', key: 'pix@missao.org' } })
+    response.assertStatus(500)
+
+    const current = await client.get(url.own()).bearerToken(token)
+    assert.equal((current.body() as ApiBody).data.donationSettings.pix.status, 'PENDING')
+  })
+
+  test('configura Pix e transferência com KMS envelope, registra auditoria sem segredos e grava alerta de segurança', async ({
     client,
     assert,
   }) => {
@@ -160,9 +177,8 @@ test.group('Área de doação', (group) => {
     assert.notInclude(JSON.stringify(audit.metadata), '12345-6')
 
     // Alerta de segurança enfileirado para o missionário
-    const job = await findDonationAlertJob(user.email)
-    assert.isNotNull(job)
-    assert.isFalse((job!.data as unknown as { changedByAdmin: boolean }).changedByAdmin)
+    const alert = await findDonationAlert(user.email)
+    assert.isFalse(alert?.data.changedByAdmin)
 
     const again = await client.get(url.own()).bearerToken(token)
     assert.deepEqual((again.body() as ApiBody).data.donationSettings, settings)
@@ -327,9 +343,8 @@ test.group('Área de doação', (group) => {
       .firstOrFail()
     assert.equal(audit.actorId, admin.id)
 
-    const job = await findDonationAlertJob(missionaryUser.email)
-    assert.isNotNull(job)
-    assert.isTrue((job!.data as unknown as { changedByAdmin: boolean }).changedByAdmin)
+    const alert = await findDonationAlert(missionaryUser.email)
+    assert.isTrue(alert?.data.changedByAdmin)
 
     const show = await client.get(url.admin(missionary.id)).bearerToken(token)
     assert.equal((show.body() as ApiBody).data.donationSettings.missionaryId, missionary.id)

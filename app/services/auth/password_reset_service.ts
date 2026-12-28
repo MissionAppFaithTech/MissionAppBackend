@@ -1,12 +1,14 @@
 import { RESET_TOKEN_BYTES, RESET_TOKEN_TTL_MINUTES } from '#constants/password_reset'
-import PasswordResetRequested from '#events/auth/password_reset_requested'
+import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
 import InvalidPasswordResetTokenException from '#exceptions/auth/invalid_password_reset_token_exception'
 import User from '#models/user'
 import type { AuthRevocationService } from '#services/auth/auth_revocation_service'
 import { LoginAttemptService } from '#services/auth/login_attempt_service'
 import { PasswordHasherService } from '#services/auth/password_hasher_service'
 import type { RefreshTokenService } from '#services/auth/refresh_token_service'
+import { SecurityNotificationsService } from '#services/security_notification/security_notifications_service'
 import env from '#start/env'
+import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
 import { createHash, randomBytes } from 'node:crypto'
 
@@ -26,9 +28,8 @@ export class PasswordResetService {
    * — nunca revela se um email está cadastrado (evita user enumeration).
    *
    * @param login Email informado pelo usuário no formulário de "esqueci minha senha".
-   * @returns Nada — efeito colateral (persistência do token + evento que
-   *          dispara o envio de email de forma assíncrona, ver
-   *          `PasswordResetRequested`).
+   * @returns Nada — efeito colateral (token e aviso gravados juntos; o envio é
+   *          assíncrono, ver `SecurityNotificationsService`).
    * @example
    * await service.requestReset(validated.login)
    */
@@ -39,21 +40,38 @@ export class PasswordResetService {
     if (!user || user.deletedAt) return
 
     const raw = randomBytes(RESET_TOKEN_BYTES).toString('hex')
-
-    user.recoveryPasswordToken = this.#hashToken(raw)
-    user.recoveryPasswordTokenExpiresAt = DateTime.now().plus({ minutes: RESET_TOKEN_TTL_MINUTES })
-
-    await user.save()
-
+    const expiresAt = DateTime.now().plus({ minutes: RESET_TOKEN_TTL_MINUTES })
     const resetUrl = new URL('/reset-password', env.get('FRONTEND_URL'))
     resetUrl.searchParams.set('token', raw)
 
-    await PasswordResetRequested.dispatch(
-      user.fullName,
-      user.email,
-      resetUrl.href,
-      RESET_TOKEN_TTL_MINUTES
-    )
+    await db.transaction(async (trx) => {
+      user.useTransaction(trx)
+      user.recoveryPasswordToken = this.#hashToken(raw)
+      user.recoveryPasswordTokenExpiresAt = expiresAt
+      await user.save()
+
+      const notifications = new SecurityNotificationsService()
+      // O link anterior deixou de valer: um envio atrasado dele só confundiria
+      await notifications.cancelPending(
+        user.id,
+        SecurityNotificationType.PASSWORD_RESET_REQUESTED,
+        trx
+      )
+      await notifications.record(
+        SecurityNotificationType.PASSWORD_RESET_REQUESTED,
+        {
+          userId: user.id,
+          expiresAt,
+          data: {
+            fullName: user.fullName,
+            email: user.email,
+            resetUrl: resetUrl.href,
+            expiresInMinutes: RESET_TOKEN_TTL_MINUTES,
+          },
+        },
+        trx
+      )
+    })
   }
 
   /**
@@ -93,11 +111,18 @@ export class PasswordResetService {
     }
 
     const prepared = await new PasswordHasherService().prepare('sensitive', newPassword, signal)
-    user.passwordHash = prepared.asColumn()
-    user.recoveryPasswordToken = null
-    user.recoveryPasswordTokenExpiresAt = null
-
-    await user.save()
+    await db.transaction(async (trx) => {
+      user.useTransaction(trx)
+      user.passwordHash = prepared.asColumn()
+      user.recoveryPasswordToken = null
+      user.recoveryPasswordTokenExpiresAt = null
+      await user.save()
+      await new SecurityNotificationsService().cancelPending(
+        user.id,
+        SecurityNotificationType.PASSWORD_RESET_REQUESTED,
+        trx
+      )
+    })
 
     const loginAttemptService = new LoginAttemptService()
 

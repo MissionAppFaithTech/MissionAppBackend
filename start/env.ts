@@ -174,6 +174,7 @@ export default await Env.create(new URL('../', import.meta.url), {
   MAIL_FROM_NAME: Env.schema.string(),
   MAIL_FROM_ADDRESS: Env.schema.string(),
   RESEND_API_KEY: Env.schema.string(),
+  RESEND_BASE_URL: Env.schema.string.optional({ format: 'url', tld: false }),
 
   // NOTE: base do BFF (Next.js), usada para montar links de email
   // transacional (ex: recuperação de senha) — ver ADR-0023.

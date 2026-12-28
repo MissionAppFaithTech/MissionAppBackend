@@ -1,5 +1,6 @@
 import { AccountClosure } from '#enums/user/account_closure'
 import { UserRole } from '#enums/user/user_role'
+import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
 import { SystemAction } from '#enums/user_action_audit/system_action_type'
 import MediaAssetsDiscarded from '#events/media_asset/media_assets_discarded'
 import AccountClosed from '#events/user/account_closed'
@@ -10,6 +11,7 @@ import UserActionAudit from '#models/user_action_audit'
 import { AuthRevocationService } from '#services/auth/auth_revocation_service'
 import { CurrentPasswordService } from '#services/auth/current_password_service'
 import { RefreshTokenService } from '#services/auth/refresh_token_service'
+import { SecurityNotificationsService } from '#services/security_notification/security_notifications_service'
 import { CounterBufferService } from '#services/shared/counter/counter_buffer_service'
 import type { CounterDelta } from '#types/services/shared/counter_buffer'
 import db from '@adonisjs/lucid/services/db'
@@ -75,6 +77,11 @@ export class CloseAccountService {
         // O papel vale como está na linha bloqueada: uma conversão concorrente de
         // apoiador para missionário não pode levar à exclusão definitiva.
         assertClosable(user.role)
+        await new SecurityNotificationsService().cancelPending(
+          user.id,
+          SecurityNotificationType.PASSWORD_RESET_REQUESTED,
+          trx
+        )
 
         return user.role === UserRole.MISSIONARY
           ? { closure: await this.deactivate(user, context, trx), role: user.role, discarded: [] }
