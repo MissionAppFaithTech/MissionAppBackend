@@ -1,4 +1,4 @@
-/** Nome do índice Elasticsearch de missionários (busca por nome). */
+/** Índice de missionários (busca por nome), sem o prefixo do ambiente (`searchIndexName`). */
 export const MISSIONARY_SEARCH_INDEX = 'missionaries'
 
 /** Nome do job dentro da fila única de indexação (`SEARCH_INDEXING_QUEUE_NAME`, ver `#constants/search`). */
