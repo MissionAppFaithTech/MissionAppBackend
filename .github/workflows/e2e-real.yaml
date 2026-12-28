@@ -1,0 +1,71 @@
+name: E2E do site
+
+# Testes do site no navegador contra esta API e o banco reais (`pnpm test:e2e:real`, no
+# repositório do site), com o `main` do site. Não é um check obrigatório: uma mudança de
+# contrato falha aqui até o PR correspondente do site entrar.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-real-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e-real:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      MISSIONAPP_BACKEND_DIR: ${{ github.workspace }}/api
+      E2E_PG_CONTAINER: e2e-postgres
+      E2E_REDIS_CONTAINER: e2e-dragonfly
+      PW_BUNDLED_CHROMIUM: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: api
+      - uses: actions/checkout@v7
+        with:
+          repository: MissionAppFaithTech/MissionAppFrontend
+          path: site
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: api/.node-version
+      - run: corepack enable
+
+      # NOTE: o script vive no site, junto da suíte, e grava o .env com segredos aleatórios.
+      - name: Sobe os serviços da API
+        working-directory: api
+        run: bash "$GITHUB_WORKSPACE/site/e2e-real/support/start-ci-services.sh"
+      - name: Prepara a API
+        working-directory: api
+        run: |
+          pnpm install --frozen-lockfile
+          node ace storage:setup
+
+      - name: Prepara o site
+        working-directory: site
+        env:
+          # A API de teste gera a própria chave a cada início (ADR-0046).
+          NEXT_PUBLIC_SECURITY_ENVELOPE_ALLOW_UNPINNED: 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm exec playwright install --with-deps chromium
+
+      - name: Testes no navegador contra a API real
+        working-directory: site
+        run: pnpm test:e2e:real
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-real
+          path: site/playwright-report-real
+          retention-days: 7
