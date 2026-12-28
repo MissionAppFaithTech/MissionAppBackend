@@ -28,6 +28,22 @@ export const failFastConnection: RedisOptions = {
 }
 
 /**
+ * Conexão exclusiva do escritor das sessões (ADR-0049), em outra instância do
+ * Dragonfly. Falha rápido e nunca reenvia: uma troca de resultado incerto, se
+ * repetida, pareceria o uso de um token roubado.
+ */
+export const refreshWriterConnection: RedisOptions = {
+  host: env.get('REFRESH_WRITER_HOST'),
+  port: env.get('REFRESH_WRITER_PORT'),
+  password: env.get('REFRESH_WRITER_PASSWORD')?.release(),
+  enableOfflineQueue: false,
+  autoResendUnfulfilledCommands: false,
+  maxRetriesPerRequest: 0,
+  connectTimeout: 1000,
+  commandTimeout: 500,
+}
+
+/**
  * BullMQ exige maxRetriesPerRequest: null nas conexões que usa internamente —
  * caso contrário comandos bloqueantes (ex: BRPOPLPUSH) falham após o limite
  * padrão de retries do ioredis.

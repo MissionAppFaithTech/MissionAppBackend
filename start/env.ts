@@ -100,6 +100,15 @@ export default await Env.create(new URL('../', import.meta.url), {
   // que workers/cache de desenvolvimento não disputem filas e chaves dos testes.
   REDIS_DB: Env.schema.number.optional(),
 
+  // NOTE: escritor das sessões (ADR-0049), um Dragonfly separado do de filas e cache.
+  // REFRESH_WRITER_EPOCH identifica o estado atual dele e só muda quando esse estado se perde.
+  REFRESH_WRITER_HOST: Env.schema.string.optional({ format: 'host' }),
+  REFRESH_WRITER_PORT: Env.schema.number.optional(),
+  REFRESH_WRITER_PASSWORD: Env.schema.secret.optional(),
+  REFRESH_WRITER_EPOCH: Env.schema.string.optional(),
+  // NOTE: chave HMAC que esconde o titular no nome das chaves do escritor
+  REFRESH_ROUTING_KEY: Env.schema.secret.optional(),
+
   /*
   |----------------------------------------------------------
   | Storage de objetos (@adonisjs/drive) — ADR-0008 e ADR-0013
@@ -129,6 +138,13 @@ export default await Env.create(new URL('../', import.meta.url), {
   ELASTIC_INDEX_PREFIX: Env.schema.string.optional(),
 
   JWT_SECRET: Env.schema.string(),
+
+  // NOTE: chaves de assinatura do access token (ADR-0049): `{"<kid>":"<32 bytes em base64url>"}`.
+  // Todas verificam; só a de JWT_ACTIVE_KID assina, para trocar de chave sem derrubar sessões.
+  JWT_KEYS_JSON: Env.schema.secret.optional(),
+  JWT_ACTIVE_KID: Env.schema.string.optional(),
+  JWT_ISSUER: Env.schema.string.optional(),
+  JWT_AUDIENCE: Env.schema.string.optional(),
 
   // NOTE: segredo compartilhado com o BFF (Next.js) para confiar no IP do usuário
   // que ele repassa nos rate limits (ADR-0032). Obrigatório em produção (ADR-0047).

@@ -56,6 +56,35 @@ services:
       retries: 5
       start_period: 5s
 
+  # Escritor das sessões (ADR-0049): guarda só qual refresh ainda vale. Instância própria,
+  # sem disco, sem despejo e sem scripts com chaves não declaradas; perder os dados
+  # apenas pede um novo login, e um snapshot antigo poderia reviver um refresh já usado.
+  dragonfly-auth:
+    image: docker.dragonflydb.io/dragonflydb/dragonfly:v1.39.0
+    container_name: ${REFRESH_WRITER_CONTAINER_NAME:-missionapp-dragonfly-auth}
+    command:
+      - '--requirepass=${REFRESH_WRITER_PASSWORD}'
+      - '--maxmemory=256m'
+      - '--proactor_threads=1'
+      - '--dbfilename='
+    environment:
+      - REFRESH_WRITER_PASSWORD=${REFRESH_WRITER_PASSWORD}
+    ports:
+      - '${REFRESH_WRITER_HOST:-127.0.0.1}:${REFRESH_WRITER_PORT:-6380}:6379'
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    stop_grace_period: 10s
+    networks:
+      - app-network
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "$$REFRESH_WRITER_PASSWORD" ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
   minio:
     image: pgsty/minio:RELEASE.2026-04-17T00-00-00Z
     container_name: ${MINIO_CONTAINER_NAME:-missionapp-minio}
