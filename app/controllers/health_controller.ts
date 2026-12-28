@@ -1,3 +1,4 @@
+import { sessionEngine } from '#services/auth/session/session_engine'
 import optionalCache from '#services/shared/cache/optional_cache'
 import { getKeyManagementProvider } from '#services/shared/crypto/kms/kms_factory'
 import { settleAll } from '#utils/settle_all'
@@ -27,6 +28,16 @@ async function checkKmsHealth(): Promise<boolean> {
   }
 }
 
+async function checkSessionWriter(): Promise<boolean> {
+  try {
+    const { writer } = await sessionEngine()
+    await writer.ping()
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
  * Probes de liveness e readiness para deploy em VPS (Docker healthcheck) e
  * clusters multi-réplica Kubernetes / VKS (ADR-0046).
@@ -40,7 +51,7 @@ export default class HealthController {
   async ready({ response }: HttpContext) {
     response.header('Cache-Control', 'no-store')
 
-    const [database, redis, kms] = await settleAll([
+    const [database, redis, kms, sessionWriter] = await settleAll([
       db
         .rawQuery('SELECT 1')
         .timeout(HEALTH_CHECK_TIMEOUT_MS)
@@ -50,14 +61,18 @@ export default class HealthController {
       // ficaria sem resposta justamente quando precisa avisar
       optionalCache.ping().catch(() => false),
       checkKmsHealth(),
+      checkSessionWriter(),
     ])
 
     const checks = {
       database: database ? 'up' : 'down',
       redis: redis ? 'up' : 'down',
       kms: kms ? 'up' : 'down',
+      sessionWriter: sessionWriter ? 'up' : 'down',
     }
 
+    // NOTE: sem o escritor só o login e a renovação param (ADR-0049): tirar a réplica do
+    // ar derrubaria também quem já entrou e as páginas públicas. O estado sai no corpo.
     if (database && redis && kms) {
       return response.ok({ status: 'ok', checks })
     }

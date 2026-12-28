@@ -7,14 +7,10 @@ meta {
 get {
   url: {{base_url}}/api/v1/impact-projects/{{impact_project_id}}
   body: none
-  auth: bearer
-}
-
-auth:bearer {
-  token: {{auth_token}}
+  auth: none
 }
 
 docs {
-  Exibe um projeto de impacto com a capa e o link de video (videoUrl, embed do
-  YouTube ou do Vimeo; null quando nao ha video).
+  Pública e igual para todos (ADR-0049): só conteúdo de missionários aprovados e com a
+  conta ativa, em cache por até 30 s (ADR-0045). Ignora qualquer token.
 }

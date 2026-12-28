@@ -1,3 +1,4 @@
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import { POST_IMAGES_PER_MISSIONARY_LIMIT, POST_SLUG_CONTENT_LENGTH } from '#constants/post'
 import { MediaAssetPurpose } from '#enums/media_asset/media_asset_purpose'
 import { UserRole } from '#enums/user/user_role'
@@ -16,7 +17,6 @@ import { ResolveMissionaryService } from '#services/missionary/resolve_missionar
 import { PublicReadCache } from '#services/shared/cache/public_read_cache'
 import { paginateByCursor } from '#utils/cursor_pagination'
 import string from '@adonisjs/core/helpers/string'
-import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 import { DateTime } from 'luxon'
@@ -105,7 +105,7 @@ export class PostsService {
     const missionary = await new ResolveMissionaryService().execute(actor, payload.missionaryId)
     const imageAssetIds = payload.imageAssetIds ?? []
 
-    const { post, discarded } = await db.transaction(async (trx) => {
+    const { post, discarded } = await authorizedTransaction(actor, async (trx) => {
       await this.lockMissionary(missionary.id, trx)
       await this.assertImagesAttachable(actor, imageAssetIds, trx)
 
@@ -137,7 +137,7 @@ export class PostsService {
   }
 
   async update(actor: User, id: string, payload: UpdatePostPayload): Promise<Post> {
-    const discarded = await db.transaction(async (trx) => {
+    const discarded = await authorizedTransaction(actor, async (trx) => {
       const post = await this.findForWrite(actor, id, trx)
 
       post.merge({ content: payload.content, highlightLink: payload.highlightLink })
@@ -199,7 +199,7 @@ export class PostsService {
   }
 
   async destroy(actor: User, id: string): Promise<void> {
-    const discarded = await db.transaction(async (trx) => {
+    const discarded = await authorizedTransaction(actor, async (trx) => {
       const post = await this.findForWrite(actor, id, trx)
       const images = await PostImage.query({ client: trx }).where('postId', post.id)
 

@@ -4,6 +4,7 @@ import AuthenticationAudit from '#models/authentication_audit'
 import User from '#models/user'
 import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
+import { BROWSER_BINDING_HEADER } from '#utils/browser_binding'
 import { test } from '@japa/runner'
 import { randomBytes } from 'node:crypto'
 
@@ -84,7 +85,7 @@ test.group('Auth - login', (group) => {
     assert.isNull(audit.userId)
   })
 
-  test('header de cliente inválido responde 422 sem contar tentativa nem auditar', async ({
+  test('sem a identificação do navegador responde 400 sem contar tentativa nem auditar', async ({
     client,
     assert,
   }) => {
@@ -92,10 +93,11 @@ test.group('Auth - login', (group) => {
 
     const response = await client
       .post(router.builder().make('v1.auth.access_tokens.store')!)
-      .header('x-client-type', 'geladeira')
+      .header(BROWSER_BINDING_HEADER, 'invalido')
       .json({ login: user.email, password: randomBytes(12).toString('base64url') })
 
-    response.assertStatus(422)
+    response.assertStatus(400)
+    response.assertBodyContains({ code: 'E_MISSING_BROWSER_BINDING' })
     const reloaded = await User.findOrFail(user.id)
     assert.equal(reloaded.loginAttempts, 0)
     assert.isNull(await AuthenticationAudit.query().where('userId', user.id).first())

@@ -1,0 +1,27 @@
+meta {
+  name: List Posts (logado)
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{base_url}}/api/v1/viewer/posts
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~missionaryId: 
+  ~username: 
+  ~cursor: 
+  ~limit: 20
+}
+
+auth:bearer {
+  token: {{auth_token}}
+}
+
+docs {
+  O mesmo formato da leitura pública, como a conta logada a vê (ADR-0049): `isLiked` é
+  o da conta, e o ADMIN vê também o que ainda não é público.
+}

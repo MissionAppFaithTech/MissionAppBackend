@@ -1,3 +1,4 @@
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
 import { SystemAction } from '#enums/user_action_audit/system_action_type'
 import type User from '#models/user'
@@ -6,7 +7,6 @@ import { IdentityChangeService } from '#services/auth/identity_change_service'
 import { PasswordHasherService } from '#services/auth/password_hasher_service'
 import { SecurityNotificationsService } from '#services/security_notification/security_notifications_service'
 import type { IdentityChangeContext } from '#types/services/auth/identity_change'
-import db from '@adonisjs/lucid/services/db'
 
 type ChangePasswordPayload = {
   currentPassword: string
@@ -43,19 +43,23 @@ export class ChangePasswordService {
     )
 
     const identity = new IdentityChangeService()
-    await db.transaction(async (trx) => {
-      const user = await identity.lock(actor.id, trx)
-      CurrentPasswordService.assertCurrent(proof, user)
+    await authorizedTransaction(
+      actor,
+      async (trx) => {
+        const user = await identity.lock(actor.id, trx)
+        CurrentPasswordService.assertCurrent(proof, user)
 
-      user.passwordHash = prepared.asColumn()
-      user.loginAttempts = 0
-      await identity.audit(SystemAction.PASSWORD_CHANGED, user, context.ipAddress, trx)
-      await new SecurityNotificationsService().record(
-        SecurityNotificationType.PASSWORD_CHANGED,
-        { userId: user.id, data: { fullName: user.fullName, email: user.email } },
-        trx
-      )
-      await identity.endAccess(user, trx)
-    })
+        user.passwordHash = prepared.asColumn()
+        user.loginAttempts = 0
+        await identity.audit(SystemAction.PASSWORD_CHANGED, user, context.ipAddress, trx)
+        await new SecurityNotificationsService().record(
+          SecurityNotificationType.PASSWORD_CHANGED,
+          { userId: user.id, data: { fullName: user.fullName, email: user.email } },
+          trx
+        )
+        await identity.endAccess(user, trx)
+      },
+      { changesAccount: true }
+    )
   }
 }

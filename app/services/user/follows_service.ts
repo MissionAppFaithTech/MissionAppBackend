@@ -1,3 +1,4 @@
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import { UserRole } from '#enums/user/user_role'
 import CannotFollowSelfException from '#exceptions/user/cannot_follow_self_exception'
 import FollowForbiddenException from '#exceptions/user/follow_forbidden_exception'
@@ -9,7 +10,6 @@ import {
   withPendingDelta,
 } from '#services/shared/counter/counter_buffer_service'
 import type { FollowState } from '#types/services/user/follow'
-import db from '@adonisjs/lucid/services/db'
 import { v7 as uuidv7 } from 'uuid'
 
 const CAN_FOLLOW = new Set<string>([UserRole.MISSIONARY, UserRole.SUPPORTER])
@@ -69,7 +69,7 @@ export class FollowsService {
     const target = await this.findFollowable(targetId)
 
     await this.#counters.withCompensatedDeltas(async (record) => {
-      await db.transaction(async (trx) => {
+      await authorizedTransaction(actor, async (trx) => {
         const inserted = await trx
           .knexQuery()
           .table('followers')
@@ -126,7 +126,7 @@ export class FollowsService {
     }
 
     await this.#counters.withCompensatedDeltas(async (record) => {
-      await db.transaction(async (trx) => {
+      await authorizedTransaction(actor, async (trx) => {
         const deleted = await trx
           .knexQuery()
           .from('followers')

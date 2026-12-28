@@ -1,7 +1,9 @@
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import PostNotFoundException from '#exceptions/post/post_not_found_exception'
 import Like from '#models/like'
 import Post from '#models/post'
 import type User from '#models/user'
+import type { Reader } from '#types/services/auth/session'
 import { whereMissionaryVisibleTo } from '#services/missionary/missionary_visibility'
 import {
   CounterBufferService,
@@ -9,7 +11,6 @@ import {
 } from '#services/shared/counter/counter_buffer_service'
 import type { LikeState, PostEngagement } from '#types/services/post/post_engagement'
 import { settleAll } from '#utils/settle_all'
-import db from '@adonisjs/lucid/services/db'
 import { v7 as uuidv7 } from 'uuid'
 
 /**
@@ -57,7 +58,7 @@ export class PostLikesService {
    */
   private async setLiked(actor: User, post: Post, liked: boolean): Promise<LikeState> {
     await this.#counters.withCompensatedDeltas(async (record) => {
-      await db.transaction(async (trx) => {
+      await authorizedTransaction(actor, async (trx) => {
         const changed = liked
           ? await trx
               .knexQuery()
@@ -94,7 +95,7 @@ export class PostLikesService {
    * @param posts Posts da página.
    * @returns Posts curtidos pelo usuário e deltas pendentes de curtidas.
    */
-  async viewerState(viewer: User | null, posts: Post[]): Promise<PostEngagement> {
+  async viewerState(viewer: Reader | null, posts: Post[]): Promise<PostEngagement> {
     const ids = posts.map((post) => post.id)
     if (ids.length === 0) {
       return { likedPostIds: new Set(), likesOverlay: new Map() }

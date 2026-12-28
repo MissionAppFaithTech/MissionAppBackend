@@ -25,6 +25,10 @@ export type ScannedRoutes = {
     'v1.posts.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.posts.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.feeds.index': { paramsTuple?: []; params?: {} }
+    'v1.viewer_posts.index': { paramsTuple?: []; params?: {} }
+    'v1.viewer_posts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'v1.viewer_impact_projects.index': { paramsTuple?: []; params?: {} }
+    'v1.viewer_impact_projects.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.missionary_agencies.index': { paramsTuple?: []; params?: {} }
     'v1.missionary_agencies.store': { paramsTuple?: []; params?: {} }
     'v1.missionary_agencies.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -43,9 +47,8 @@ export type ScannedRoutes = {
     'v1.auth.refresh_tokens.store': { paramsTuple?: []; params?: {} }
     'v1.auth.forgot_password.store': { paramsTuple?: []; params?: {} }
     'v1.auth.reset_password.update': { paramsTuple?: []; params?: {} }
-    'v1.auth.sessions.index': { paramsTuple?: []; params?: {} }
+    'v1.auth.session.show': { paramsTuple?: []; params?: {} }
     'v1.auth.all_sessions.destroy': { paramsTuple?: []; params?: {} }
-    'v1.auth.sessions.destroy': { paramsTuple: [ParamValue]; params: {'familyId': ParamValue} }
     'v1.internal.auth.browser_admission.store': { paramsTuple?: []; params?: {} }
     'v1.profile.show': { paramsTuple?: []; params?: {} }
     'v1.profile.update': { paramsTuple?: []; params?: {} }
@@ -86,6 +89,10 @@ export type ScannedRoutes = {
     'v1.posts.index': { paramsTuple?: []; params?: {} }
     'v1.posts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.feeds.index': { paramsTuple?: []; params?: {} }
+    'v1.viewer_posts.index': { paramsTuple?: []; params?: {} }
+    'v1.viewer_posts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'v1.viewer_impact_projects.index': { paramsTuple?: []; params?: {} }
+    'v1.viewer_impact_projects.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.missionary_agencies.index': { paramsTuple?: []; params?: {} }
     'v1.missionary_agencies.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.faith_communities.index': { paramsTuple?: []; params?: {} }
@@ -93,7 +100,7 @@ export type ScannedRoutes = {
     'v1.public.missionaries.show': { paramsTuple: [ParamValue]; params: {'username': ParamValue} }
     'v1.public.supporters.show': { paramsTuple: [ParamValue]; params: {'username': ParamValue} }
     'v1.public.missionaries.donation': { paramsTuple: [ParamValue]; params: {'username': ParamValue} }
-    'v1.auth.sessions.index': { paramsTuple?: []; params?: {} }
+    'v1.auth.session.show': { paramsTuple?: []; params?: {} }
     'v1.profile.show': { paramsTuple?: []; params?: {} }
     'v1.user_follows.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.followers.index': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -113,6 +120,10 @@ export type ScannedRoutes = {
     'v1.posts.index': { paramsTuple?: []; params?: {} }
     'v1.posts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.feeds.index': { paramsTuple?: []; params?: {} }
+    'v1.viewer_posts.index': { paramsTuple?: []; params?: {} }
+    'v1.viewer_posts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'v1.viewer_impact_projects.index': { paramsTuple?: []; params?: {} }
+    'v1.viewer_impact_projects.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.missionary_agencies.index': { paramsTuple?: []; params?: {} }
     'v1.missionary_agencies.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.faith_communities.index': { paramsTuple?: []; params?: {} }
@@ -120,7 +131,7 @@ export type ScannedRoutes = {
     'v1.public.missionaries.show': { paramsTuple: [ParamValue]; params: {'username': ParamValue} }
     'v1.public.supporters.show': { paramsTuple: [ParamValue]; params: {'username': ParamValue} }
     'v1.public.missionaries.donation': { paramsTuple: [ParamValue]; params: {'username': ParamValue} }
-    'v1.auth.sessions.index': { paramsTuple?: []; params?: {} }
+    'v1.auth.session.show': { paramsTuple?: []; params?: {} }
     'v1.profile.show': { paramsTuple?: []; params?: {} }
     'v1.user_follows.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.followers.index': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -181,7 +192,6 @@ export type ScannedRoutes = {
     'v1.faith_communities.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.auth.access_tokens.destroy': { paramsTuple?: []; params?: {} }
     'v1.auth.all_sessions.destroy': { paramsTuple?: []; params?: {} }
-    'v1.auth.sessions.destroy': { paramsTuple: [ParamValue]; params: {'familyId': ParamValue} }
     'v1.account.destroy': { paramsTuple?: []; params?: {} }
     'v1.user_follows.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.post_likes.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

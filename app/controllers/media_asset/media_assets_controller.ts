@@ -18,9 +18,9 @@ export default class MediaAssetsController {
     })
   }
 
-  async store({ request, serialize }: HttpContext) {
+  async store({ auth, request, serialize }: HttpContext) {
     const payload = await request.validateUsing(registerMediaAssetValidator)
-    const mediaAsset = await new RegisterMediaAssetService().execute(payload)
+    const mediaAsset = await new RegisterMediaAssetService().execute(auth.getUserOrFail(), payload)
 
     return serialize({
       mediaAsset: MediaAssetTransformer.transform(mediaAsset),

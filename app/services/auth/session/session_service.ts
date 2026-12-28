@@ -114,7 +114,9 @@ export class SessionService {
   async refresh(input: RefreshInput): Promise<IssuedSession> {
     const { userId, familyId, contextId, binding, generation } = input
     const secretDigest = refreshDigest(input.refreshToken)
-    if (!secretDigest) throw new SessionEndedException()
+    if (!secretDigest || input.writerEpoch !== this.#engine.writerEpoch) {
+      throw new SessionEndedException()
+    }
 
     const refreshToken = newRefreshSecret()
     const outcome = await this.#engine.writer.rotate({
@@ -219,6 +221,7 @@ export class SessionService {
         sub: subject.userId,
         fid: subject.familyId,
         contextId: subject.contextId,
+        role: subject.role,
         generation,
         loginAt: subject.loginAt,
         accessExpiresAt,

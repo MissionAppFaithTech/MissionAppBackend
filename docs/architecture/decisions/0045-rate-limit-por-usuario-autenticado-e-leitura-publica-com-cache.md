@@ -1,6 +1,6 @@
 # ADR-0045: Rate Limit por Usuário Autenticado e Leitura Pública com Teto Alto por IP e Cache
 
-- **Status:** 🟢 Aceito (os limites das seções 1, 2 e 4 foram substituídos pelo [ADR-0047](./0047-limites-de-producao-e-capacidade-de-senha.md); o cache da seção 3 continua)
+- **Status:** 🟢 Aceito (os limites das seções 1, 2 e 4 foram substituídos pelo [ADR-0047](./0047-limites-de-producao-e-capacidade-de-senha.md); o cache da seção 3 continua, agora só nas rotas públicas, que ignoram tokens: a leitura logada tem rotas próprias, [ADR-0049](./0049-sessoes-de-uso-unico-com-escritor-isolado.md))
 - **Data:** 2026-12-20
 - **Proponentes:** Equipe MissionApp Backend
 

@@ -1,3 +1,4 @@
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import MissionaryAgencyForbiddenException from '#exceptions/missionary/missionary_agency_forbidden_exception'
 import MissionaryAgencyInUseException from '#exceptions/missionary/missionary_agency_in_use_exception'
 import MissionaryAgencyNotFoundException from '#exceptions/missionary/missionary_agency_not_found_exception'
@@ -15,7 +16,6 @@ import { searchCatalog } from '#services/shared/search_catalog'
 import { syncCatalogSearchAfterCommit } from '#services/shared/sync_catalog_search'
 import { isForeignKeyViolation } from '#utils/postgres_errors'
 import type { CatalogPage, SearchFilters } from '#services/shared/apply_search_filters'
-import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 type CreateMissionaryAgencyPayload = CatalogAddress & {
@@ -59,7 +59,7 @@ export class MissionaryAgenciesService {
     payload: CreateMissionaryAgencyPayload,
     trx?: TransactionClientContract
   ): Promise<MissionaryAgency> {
-    return withCatalogTransaction(trx, (client) => this.createWithin(actor, payload, client))
+    return withCatalogTransaction(actor, trx, (client) => this.createWithin(actor, payload, client))
   }
 
   private async createWithin(
@@ -93,7 +93,7 @@ export class MissionaryAgenciesService {
 
     this.assertCanManage(actor, agency.userId)
 
-    return db.transaction(async (trx) => {
+    return authorizedTransaction(actor, async (trx) => {
       agency.useTransaction(trx)
       agency.merge({
         name: payload.name,
@@ -118,7 +118,7 @@ export class MissionaryAgenciesService {
     this.assertCanManage(actor, agency.userId)
 
     try {
-      await db.transaction(async (trx) => {
+      await authorizedTransaction(actor, async (trx) => {
         const linked = await Missionary.query({ client: trx })
           .where('missionaryAgencyId', agency.id)
           .first()

@@ -1,64 +1,32 @@
-import { MembershipStatus } from '#enums/user/membership_status'
 import UserRegistered from '#events/user/user_registered'
-import User from '#models/user'
-import { AuthRevocationService } from '#services/auth/auth_revocation_service'
-import { PasswordHasherService } from '#services/auth/password_hasher_service'
-import { RefreshTokenService } from '#services/auth/refresh_token_service'
-import { TokenIssuanceService } from '#services/auth/token_issuance_service'
+import { sanitizeConfidentialResponse } from '#services/shared/crypto/confidential_response_sealer'
 import { CloseAccountService } from '#services/user/close_account_service'
+import { SupporterSignupService } from '#services/user/supporter_signup_service'
+import UserTransformer from '#transformers/user_transformer'
+import { browserBindingOrFail } from '#utils/browser_binding'
 import { clientGoneSignal } from '#utils/client_gone_signal'
 import { resolveClientIp } from '#utils/client_ip'
-import { toDeviceMetadata } from '#utils/client_metadata'
 import { closeAccountValidator } from '#validators/user/close_account'
 import { signupValidator } from '#validators/user/signup'
 import type { HttpContext } from '@adonisjs/core/http'
-import { DateTime } from 'luxon'
-import { sanitizeConfidentialResponse } from '#services/shared/crypto/confidential_response_sealer'
-import UserTransformer from '#transformers/user_transformer'
 
 export default class AccountController {
   async store(ctx: HttpContext) {
-    const { request, serialize, auth } = ctx
-    const validated = await request.validateUsing(signupValidator)
-    // NOTE: headers inválidos respondem 422 antes de criar a conta; depois disso
-    // a nova tentativa falharia com "e-mail já em uso".
-    const meta = await toDeviceMetadata(request)
+    const { request, response, serialize } = ctx
+    response.header('Cache-Control', 'private, no-store')
+    const payload = await request.validateUsing(signupValidator)
+    // NOTE: sem o vínculo responde 400 antes de criar a conta; depois disso a nova
+    // tentativa falharia com "e-mail já em uso".
+    const binding = browserBindingOrFail(request)
 
-    const prepared = await new PasswordHasherService().prepare(
-      'signup',
-      validated.password,
-      clientGoneSignal(ctx)
-    )
-    const user = await User.create({
-      fullName: validated.fullName,
-      username: validated.username,
-      phoneNumber: validated.phoneNumber,
-      gender: validated.gender,
-      email: validated.email,
-      passwordHash: prepared.asColumn(),
-      // Apoiador usa o app assim que se cadastra (ADR-0048)
-      membershipStatus: MembershipStatus.ACTIVE,
-      activedAt: DateTime.now(),
+    const { user, issued } = await new SupporterSignupService().execute(payload, {
+      binding,
+      signal: clientGoneSignal(ctx),
     })
-    // NOTE: `create` não relê os defaults do banco (`role`, `biography`...). Sem o
-    // refresh, o JWT sai sem o claim `role`, o evento leva `role` indefinido e a
-    // resposta omite esses campos.
-    await user.refresh()
-    const tokens = await new TokenIssuanceService().issue(
-      auth,
-      user,
-      meta,
-      new RefreshTokenService(),
-      new AuthRevocationService()
-    )
-
     await UserRegistered.dispatch(user.id, user.fullName, user.email, user.role)
 
-    const serialized = await serialize({
-      user: UserTransformer.transform(user),
-      ...tokens,
-    })
-
+    const serialized = await serialize({ ...issued, user: UserTransformer.transform(user) })
+    response.status(201)
     return sanitizeConfidentialResponse(ctx, serialized)
   }
 

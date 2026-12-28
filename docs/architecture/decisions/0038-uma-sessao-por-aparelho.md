@@ -2,7 +2,7 @@
 
 ## Dados
 
-- **Status:** 🟢 Aceito
+- **Status:** 🟠 Substituído pelo [ADR-0049](./0049-sessoes-de-uso-unico-com-escritor-isolado.md)
 - **Data:** 2026-11-03
 - **Proponentes:** [@Amaro-peter](https://github.com/Amaro-peter)
 

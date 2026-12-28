@@ -1,0 +1,20 @@
+meta {
+  name: Show Impact Project (logado)
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{base_url}}/api/v1/viewer/impact-projects/{{impact_project_id}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{auth_token}}
+}
+
+docs {
+  O mesmo formato da leitura pública, como a conta logada a vê (ADR-0049): o ADMIN
+  vê também o que ainda não é público.
+}

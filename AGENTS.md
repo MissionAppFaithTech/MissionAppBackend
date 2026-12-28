@@ -37,7 +37,7 @@ node ace test --files=tests/path/foo.spec.ts
 ```
 HTTP Request
   → server middleware (force_json_response, container_bindings, cors)
-  → router middleware (bodyparser, session, shield, auth init, silent_auth)
+  → router middleware (bodyparser, session, shield, auth init)
   → Controller  — validate input (VineJS), call Service, return serialize()
   → Service     — business logic, DB transaction, emit domain event
   → Listener    — receive event, enqueue BullMQ Job only (< 1ms, no logic)
@@ -50,8 +50,7 @@ HTTP Request
 ```
 app/
   auth/
-    guards/       custom Lucid guards (e.g. JwtGuard)
-    providers/    custom Lucid user providers
+    guards/       SessionGuard: access token + browser proof (ADR-0049)
   controllers/    thin HTTP handlers — validate, delegate, serialize; organized by domain subdirectory once a domain has more than one controller (e.g. controllers/auth/, controllers/user/ — see ADR-0025 §7)
   services/       business logic and relational transactions; domain subdirectory is mandatory from the first file, no exceptions (e.g. services/auth/) — a service that isn't domain-specific goes in services/shared/, never at the root — see ADR-0003
   listeners/      event routers — emit → enqueue job, nothing else
@@ -573,7 +572,7 @@ The table below lists only the ADRs that directly affect daily code decisions �
 | Migration conventions | ADR-0020 (ordering, comments, types)                                |
 | Primary key strategy  | ADR-0021 (UUID v7, all tables without exception)                    |
 | Model mixin pattern   | ADR-0022 (compose(), never @column on Model)                        |
-| Authentication        | ADR-0023 (JWT hybrid + DragonflyDB revocation)                      |
+| Authentication        | ADR-0049 (single-use sessions; every route declares `access`)       |
 | JSDoc convention      | ADR-0024 (selective, why-focused documentation)                     |
 | Controller & routing  | ADR-0025 (5 standard methods, dedicated controllers, nesting rules) |
 | Query filters         | ADR-0026 (adonis-lucid-filter, filter class per model)              |

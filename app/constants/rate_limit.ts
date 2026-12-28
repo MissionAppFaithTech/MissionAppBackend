@@ -93,6 +93,20 @@ export const PACE_POLICIES = {
     fallback: 'local',
     message: CATALOG_MESSAGE,
   },
+  session_check: {
+    perMinute: 30,
+    burst: 5,
+    subject: 'user',
+    fallback: 'local',
+    message: USER_MESSAGE,
+  },
+  refresh_session: {
+    perMinute: 10,
+    burst: 3,
+    subject: 'session',
+    fallback: 'deny',
+    message: 'Muitas renovações em sequência. Tente novamente em instantes.',
+  },
   user_read: {
     perMinute: 1_200,
     burst: 20,
@@ -270,6 +284,7 @@ export type PublicReadPolicyName = Extract<PacePolicyName, `public_${string}` | 
  * `start/routes.ts`, e não desconta também das escritas comuns.
  */
 export const USER_POLICY_BY_ROUTE: Readonly<Record<string, PacePolicyName | null>> = {
+  'v1.auth.session.show': 'session_check',
   'v1.user_follows.store': 'user_engagement',
   'v1.user_follows.destroy': 'user_engagement',
   'v1.post_likes.store': 'user_engagement',

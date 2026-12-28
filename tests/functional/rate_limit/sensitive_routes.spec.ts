@@ -1,3 +1,4 @@
+import { v7 as uuidv7 } from 'uuid'
 import type { WindowPolicyName } from '#constants/rate_limit'
 import User from '#models/user'
 import env from '#start/env'
@@ -17,6 +18,7 @@ import { BROWSER_ID_HEADER } from '#utils/rate_limit_subject'
 import router from '@adonisjs/core/services/router'
 import testUtils from '@adonisjs/core/services/test_utils'
 import type { ApiClient } from '@japa/api-client'
+import { siteHeaders } from '#tests/helpers/browser_helper'
 import { test } from '@japa/runner'
 import { randomBytes } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -253,11 +255,18 @@ test.group('Rate limit - por e-mail, código e sessão (ADR-0047)', (group) => {
     const token = await loginAs(client, user, password)
 
     await withWindowLimit('logout_session', 1, async () => {
-      await expectStatus(client.delete(url.logout()).bearerToken(token).json({}), 422)
-      await expectStatus(client.delete(url.logout()).bearerToken(token).json({}), 429)
+      // Uma sessão desconhecida também conta
+      const fid = uuidv7()
+      const logout = () =>
+        client
+          .delete(url.logout())
+          .headers(siteHeaders({ session: { contextId: fid } }))
+          .json({ fid })
+      await expectStatus(logout(), 401)
+      await expectStatus(logout(), 429)
     })
     await withWindowLimit('logout_all_user', 1, async () => {
-      await expectStatus(client.delete(url.logoutAll()).bearerToken(token), 200)
+      await expectStatus(client.delete(url.logoutAll()).bearerToken(token), 204)
 
       const again = await loginAs(client, user, password)
       await expectStatus(client.delete(url.logoutAll()).bearerToken(again), 429)
@@ -326,7 +335,7 @@ test.group('Rate limit - Dragonfly do limitador fora do ar (ADR-0047)', (group) 
     const token = await loginAs(client, user, password)
 
     await withLimiterDown(async () => {
-      await expectStatus(client.delete(url.logoutAll()).bearerToken(token), 200)
+      await expectStatus(client.delete(url.logoutAll()).bearerToken(token), 204)
     })
   })
 

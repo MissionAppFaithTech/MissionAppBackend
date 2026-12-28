@@ -98,7 +98,9 @@ test.group('Auth - troca de senha', (group) => {
       })
 
     response.assertStatus(200)
-    assert.deepEqual(response.body(), { message: 'Password changed successfully' })
+    assert.deepEqual(response.body(), {
+      data: { reauthRequired: true, reason: 'credentials_changed' },
+    })
 
     const notification = await findPasswordChanged(user.email)
     assert.equal(notification?.data.fullName, user.fullName)

@@ -1,10 +1,10 @@
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import FaithCommunity from '#models/faith_community'
 import type Missionary from '#models/missionary'
 import MissionaryAgency from '#models/missionary_agency'
 import type User from '#models/user'
 import { fieldValidationError } from '#utils/field_validation_error'
 import { omitUndefined } from '#utils/omit_undefined'
-import db from '@adonisjs/lucid/services/db'
 import { ResolveMissionaryService } from './resolve_missionary_service.ts'
 import { UpsertMissionaryWorkAddressService } from './upsert_work_address_service.ts'
 import type { UpsertMissionaryWorkAddressPayload } from './upsert_work_address_service.ts'
@@ -51,7 +51,7 @@ export class UpdateMissionaryAboutService {
       )
     }
 
-    await db.transaction(async (trx) => {
+    await authorizedTransaction(actor, async (trx) => {
       missionary.useTransaction(trx)
       missionary.merge(
         omitUndefined({

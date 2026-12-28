@@ -1,3 +1,5 @@
+import { MissionaryStatus } from '#enums/missionary/missionary_status'
+import Missionary from '#models/missionary'
 import { MembershipStatus } from '#enums/user/membership_status'
 import MissionaryAgency from '#models/missionary_agency'
 import User from '#models/user'
@@ -395,7 +397,7 @@ test.group(
       ready.assertStatus(200)
       assert.deepEqual(ready.body(), {
         status: 'ok',
-        checks: { database: 'up', redis: 'up', kms: 'up' },
+        checks: { database: 'up', redis: 'up', kms: 'up', sessionWriter: 'up' },
       })
     })
 
@@ -521,6 +523,9 @@ test.group(
       await User.query()
         .where('id', signupBody.data.user.id)
         .update({ membershipStatus: MembershipStatus.ACTIVE })
+      await Missionary.query()
+        .where('userId', signupBody.data.user.id)
+        .update({ status: MissionaryStatus.APPROVED })
       const loginRes = await client
         .post(router.builder().make('v1.auth.access_tokens.store')!)
         .header('x-client-type', 'web')

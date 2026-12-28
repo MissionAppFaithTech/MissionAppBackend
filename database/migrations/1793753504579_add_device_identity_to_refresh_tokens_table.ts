@@ -1,6 +1,7 @@
-import { DEVICE_ID_HASH_LENGTH, DEVICE_KIND_MAX_LENGTH } from '#constants/refresh_token'
-import { DeviceKind } from '#enums/refresh_token/device_kind'
 import { BaseSchema } from '@adonisjs/lucid/schema'
+
+// NOTE: valores fixos, não o enum, que já não existe
+const DEVICE_KINDS = ['desktop', 'mobile', 'tablet', 'unknown']
 
 /**
  * Uma sessão por aparelho (ADR-0038): identifica o aparelho de cada família de
@@ -14,23 +15,21 @@ export default class extends BaseSchema {
   async up() {
     this.schema.alterTable(this.tableName, (table) => {
       table
-        .string('device_id', DEVICE_ID_HASH_LENGTH)
+        .string('device_id', 64)
         .nullable()
         .comment(
           'SHA-256 (hex) do identificador aleatório do aparelho enviado em x-device-id; nunca o valor bruto. Nulo para clientes que não o enviam'
         )
       table
-        .string('device_kind', DEVICE_KIND_MAX_LENGTH)
+        .string('device_kind', 16)
         .notNullable()
-        .defaultTo(DeviceKind.UNKNOWN)
+        .defaultTo('unknown')
         .comment(
           "Tipo de aparelho da sessão ('desktop', 'mobile', 'tablet' ou 'unknown'), informado em x-device-kind; usado só para exibição"
         )
 
-      // NOTE: DDL não aceita parâmetros ($1...); os valores são as constantes do enum.
-      const kinds = Object.values(DeviceKind)
-        .map((kind) => `'${kind}'`)
-        .join(', ')
+      // NOTE: DDL não aceita parâmetros ($1...); os valores são constantes.
+      const kinds = DEVICE_KINDS.map((kind) => `'${kind}'`).join(', ')
       table.check(`device_kind in (${kinds})`, [], 'chk_refresh_tokens_device_kind')
     })
 

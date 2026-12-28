@@ -31,7 +31,7 @@ export default class RequestLoggerMiddleware {
       status: ctx.response.getStatus(),
       durationMs: Math.round(durationMs * 100) / 100,
       ip: ctx.request.ip(),
-      userId: ctx.auth?.user?.id ?? null,
+      userId: ctx.auth?.use('session').principal?.id ?? null,
     })
   }
 }

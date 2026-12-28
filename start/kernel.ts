@@ -38,10 +38,6 @@ router.use([
   () => import('@adonisjs/session/session_middleware'),
   () => import('@adonisjs/shield/shield_middleware'),
   () => import('@adonisjs/auth/initialize_auth_middleware'),
-  () => import('#middleware/silent_auth_middleware'),
-  // NOTE: depois do silent auth — limites por userId para quem está logado
-  // (ADR-0047); anônimos seguem só os limites por IP de cada rota
-  () => import('#middleware/user_rate_limit_middleware'),
   () => import('#middleware/initialize_bouncer_middleware'),
 ])
 
@@ -50,7 +46,7 @@ router.use([
  * rotas ou ao grupo de rotas.
  */
 export const middleware = router.named({
-  auth: () => import('#middleware/auth_middleware'),
+  access: () => import('#middleware/access_middleware'),
   bffOnly: () => import('#middleware/bff_only_middleware'),
   publicRead: () => import('#middleware/public_read_middleware'),
   rateLimit: () => import('#middleware/rate_limit_middleware'),

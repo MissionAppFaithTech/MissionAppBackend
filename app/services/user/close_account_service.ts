@@ -1,3 +1,6 @@
+import { SessionRevocationReason } from '#enums/auth/session_revocation_reason'
+import { sessionEngine } from '#services/auth/session/session_engine'
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import { AccountClosure } from '#enums/user/account_closure'
 import { UserRole } from '#enums/user/user_role'
 import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
@@ -13,7 +16,6 @@ import { IdentityChangeService } from '#services/auth/identity_change_service'
 import { SecurityNotificationsService } from '#services/security_notification/security_notifications_service'
 import { CounterBufferService } from '#services/shared/counter/counter_buffer_service'
 import type { CounterDelta } from '#types/services/shared/counter_buffer'
-import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { DateTime } from 'luxon'
 
@@ -72,20 +74,24 @@ export class CloseAccountService {
     )
 
     const { closure, role, discarded } = await this.counters.withCompensatedDeltas((record) =>
-      db.transaction(async (trx) => {
-        // NOTE: tranca a linha de `users` primeiro para barrar novos `INSERT`
-        // concorrentes em `followers`/`likes` (FK `FOR KEY SHARE`); depois a
-        // exclusão com `RETURNING` captura o conjunto exato de vínculos removidos.
-        const user = await this.lock(actor.id, trx)
-        // O papel vale como está na linha bloqueada: uma conversão concorrente de
-        // apoiador para missionário não pode levar à exclusão definitiva.
-        assertClosable(user.role)
-        CurrentPasswordService.assertCurrent(proof, user)
+      authorizedTransaction(
+        actor,
+        async (trx) => {
+          // NOTE: tranca a linha de `users` primeiro para barrar novos `INSERT`
+          // concorrentes em `followers`/`likes` (FK `FOR KEY SHARE`); depois a
+          // exclusão com `RETURNING` captura o conjunto exato de vínculos removidos.
+          const user = await this.lock(actor.id, trx)
+          // O papel vale como está na linha bloqueada: uma conversão concorrente de
+          // apoiador para missionário não pode levar à exclusão definitiva.
+          assertClosable(user.role)
+          CurrentPasswordService.assertCurrent(proof, user)
 
-        return user.role === UserRole.MISSIONARY
-          ? { closure: await this.deactivate(user, context, trx), role: user.role, discarded: [] }
-          : { ...(await this.delete(user, context, trx, record)), role: user.role }
-      })
+          return user.role === UserRole.MISSIONARY
+            ? { closure: await this.deactivate(user, context, trx), role: user.role, discarded: [] }
+            : { ...(await this.delete(user, context, trx, record)), role: user.role }
+        },
+        { changesAccount: true }
+      )
     )
 
     if (discarded.length > 0) {
@@ -147,6 +153,9 @@ export class CloseAccountService {
     const assetIds = new Set(assets.map((asset) => asset.id))
     if (user.profilePictureId) assetIds.add(user.profilePictureId)
 
+    // As linhas somem com a conta; o que precisa sair são as chaves de renovação
+    const { sessions } = await sessionEngine()
+    await sessions.end(user.id, { reason: SessionRevocationReason.IDENTITY_CHANGED }, trx)
     await user.delete()
 
     const deltas: CounterDelta[] = [

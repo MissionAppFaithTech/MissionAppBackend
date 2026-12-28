@@ -126,20 +126,20 @@ test.group('Posts - likes', (group) => {
 
     // GET /posts/:id reflete o estado de quem está vendo
     const showForSupporter = await client
-      .get(router.builder().params({ id: postId }).make('v1.posts.show')!)
+      .get(router.builder().params({ id: postId }).make('v1.viewer_posts.show')!)
       .bearerToken(supporterToken)
     showForSupporter.assertStatus(200)
     showForSupporter.assertBodyContains({ data: { post: { likesCount: 1, isLiked: true } } })
 
     const showForOther = await client
-      .get(router.builder().params({ id: postId }).make('v1.posts.show')!)
+      .get(router.builder().params({ id: postId }).make('v1.viewer_posts.show')!)
       .bearerToken(otherToken)
     showForOther.assertStatus(200)
     showForOther.assertBodyContains({ data: { post: { likesCount: 1, isLiked: false } } })
 
     // GET /posts (listagem)
     const listForSupporter = await client
-      .get(router.builder().make('v1.posts.index')!)
+      .get(router.builder().make('v1.viewer_posts.index')!)
       .qs({ missionaryId: missionary.id })
       .bearerToken(supporterToken)
     listForSupporter.assertStatus(200)
@@ -248,7 +248,7 @@ test.group('Posts - likes', (group) => {
     assert.lengthOf(await Like.query().where('postId', post.id), 0)
   })
 
-  test('curtir segue a visibilidade da leitura: perfil em análise só para dono e admin', async ({
+  test('curtir segue a visibilidade da leitura: perfil em análise só para o admin', async ({
     client,
     assert,
   }) => {
@@ -270,7 +270,6 @@ test.group('Posts - likes', (group) => {
     })
     const supporterToken = await loginAs(client, supporter, supporterPassword)
     const adminToken = await loginAs(client, admin, adminPassword)
-    const ownerToken = await loginAs(client, pending.user, pending.password)
 
     // Apoiador curte o post de perfil público
     const approvedLike = await client
@@ -290,15 +289,10 @@ test.group('Posts - likes', (group) => {
     hiddenUnlike.assertBodyContains({ data: { like: { liked: false, likesCount: 0 } } })
     assert.lengthOf(await Like.query().where('postId', pendingPost.id), 0)
 
-    // O dono curte o próprio post antes da aprovação, e o admin também
-    const ownerLike = await client.post(likeUrl.store(pendingPost.id)).bearerToken(ownerToken)
-    ownerLike.assertStatus(200)
+    // O admin vê e curte
     const adminLike = await client.post(likeUrl.store(pendingPost.id)).bearerToken(adminToken)
     adminLike.assertStatus(200)
-    adminLike.assertBodyContains({ data: { like: { liked: true, likesCount: 2 } } })
-    const ownerUnlike = await client.delete(likeUrl.destroy(pendingPost.id)).bearerToken(ownerToken)
-    ownerUnlike.assertStatus(200)
-    ownerUnlike.assertBodyContains({ data: { like: { liked: false, likesCount: 1 } } })
+    adminLike.assertBodyContains({ data: { like: { liked: true, likesCount: 1 } } })
   })
 
   test('curtir divide com seguir o mesmo limite por usuário (429)', async ({ client }) => {

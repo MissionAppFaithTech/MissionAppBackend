@@ -1,13 +1,11 @@
-import { AuthRevocationService } from '#services/auth/auth_revocation_service'
-import { RefreshTokenService } from '#services/auth/refresh_token_service'
+import { EndAllSessionsService } from '#services/auth/end_all_sessions_service'
+import { resolveClientIp } from '#utils/client_ip'
 import type { HttpContext } from '@adonisjs/core/http'
 
 export default class AllSessionsController {
-  async destroy({ auth }: HttpContext) {
-    const user = auth.use('jwt').getUserOrFail()
+  async destroy({ auth, request, response }: HttpContext) {
+    await new EndAllSessionsService().execute(auth.getUserOrFail(), resolveClientIp(request))
 
-    await new AuthRevocationService().revokeAllSessions(user.id, new RefreshTokenService())
-
-    return { message: 'Todas as sessões foram encerradas' }
+    return response.noContent()
   }
 }

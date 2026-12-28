@@ -8,8 +8,12 @@ info:
     arquivo referencia cada domínio via $ref. Critério de domínio: o que o
     endpoint faz (mecanismo de sessão vs. atributo de recurso), não a tabela
     onde o dado é persistido. Ver seção "Critério de separação por domínio"
-    na ADR-0027. Rate limit (ADR-0047): toda requisição com token válido conta
-    por userId, nunca por IP: 1.200 leituras (reserva de 20) e 120 escritas
+    na ADR-0027. Acesso (ADR-0049): toda rota com `bearerAuth` exige também os
+    headers `x-missionapp-browser-binding` e `x-missionapp-context`, e pode
+    responder 401 `E_INVALID_TOKEN`, `E_ACCESS_EXPIRED` ou `E_SESSION_ENDED`, 409
+    `E_CONTEXT_CHANGED` e 503 `E_AUTHORITY_UNAVAILABLE`. As rotas públicas ignoram
+    qualquer token. Rate limit (ADR-0047): toda requisição a uma rota privada conta
+    por conta, nunca por IP: 1.200 leituras (reserva de 20) e 120 escritas
     (reserva de 8) por minuto. Ao exceder, qualquer rota responde 429
     `E_TOO_MANY_REQUESTS` com a espera real em `Retry-After`. Sem os limites
     disponíveis, as escritas respondem 503 `E_AUTH_UNAVAILABLE` e as leituras
@@ -64,10 +68,10 @@ paths:
     $ref: './auth/openapi.yaml#/paths/~1auth~1refresh'
   /auth/logout:
     $ref: './auth/openapi.yaml#/paths/~1auth~1logout'
+  /auth/session:
+    $ref: './auth/openapi.yaml#/paths/~1auth~1session'
   /auth/sessions:
     $ref: './auth/openapi.yaml#/paths/~1auth~1sessions'
-  /auth/sessions/{familyId}:
-    $ref: './auth/openapi.yaml#/paths/~1auth~1sessions~1{familyId}'
   /internal/auth/browser-admission:
     $ref: './auth/openapi.yaml#/paths/~1internal~1auth~1browser-admission'
   /security/envelope-key:
@@ -106,10 +110,18 @@ paths:
     $ref: './impact_project/openapi.yaml#/paths/~1impact-projects'
   /impact-projects/{id}:
     $ref: './impact_project/openapi.yaml#/paths/~1impact-projects~1{id}'
+  /viewer/impact-projects:
+    $ref: './impact_project/openapi.yaml#/paths/~1viewer~1impact-projects'
+  /viewer/impact-projects/{id}:
+    $ref: './impact_project/openapi.yaml#/paths/~1viewer~1impact-projects~1{id}'
   /posts:
     $ref: './post/openapi.yaml#/paths/~1posts'
   /posts/{id}:
     $ref: './post/openapi.yaml#/paths/~1posts~1{id}'
+  /viewer/posts:
+    $ref: './post/openapi.yaml#/paths/~1viewer~1posts'
+  /viewer/posts/{id}:
+    $ref: './post/openapi.yaml#/paths/~1viewer~1posts~1{id}'
   /posts/{id}/like:
     $ref: './post/openapi.yaml#/paths/~1posts~1{id}~1like'
   /feed:
@@ -157,4 +169,4 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Access token JWT de curta duração (15 min), emitido no login/refresh.
+      description: Access token JWT de 90 minutos (ADR-0049). Só vale junto dos headers `x-missionapp-browser-binding` e `x-missionapp-context` da mesma sessão.

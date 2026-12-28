@@ -1,6 +1,6 @@
 import { UserRole } from '#enums/user/user_role'
 import type User from '#models/user'
-import db from '@adonisjs/lucid/services/db'
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -42,8 +42,9 @@ export function canManageCatalog(actor: User, ownerId: string | null): boolean {
  * cadastro de missionário cria o item dentro da transação da conta.
  */
 export function withCatalogTransaction<Result>(
+  actor: User,
   trx: TransactionClientContract | undefined,
   work: (trx: TransactionClientContract) => Promise<Result>
 ): Promise<Result> {
-  return trx ? work(trx) : db.transaction(work)
+  return trx ? work(trx) : authorizedTransaction(actor, work)
 }

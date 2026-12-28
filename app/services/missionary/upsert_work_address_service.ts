@@ -1,6 +1,6 @@
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import MissionaryWorkAddress from '#models/missionary_work_address'
 import type User from '#models/user'
-import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { ResolveMissionaryService } from './resolve_missionary_service.ts'
 
@@ -23,7 +23,7 @@ export class UpsertMissionaryWorkAddressService {
   ): Promise<MissionaryWorkAddress> {
     const missionary = await new ResolveMissionaryService().execute(actor, targetMissionaryId)
 
-    return db.transaction((trx) => this.upsert(missionary.id, payload, trx))
+    return authorizedTransaction(actor, (trx) => this.upsert(missionary.id, payload, trx))
   }
 
   /**

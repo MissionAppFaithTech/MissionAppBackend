@@ -1,7 +1,7 @@
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import Missionary from '#models/missionary'
 import type User from '#models/user'
 import { omitUndefined } from '#utils/omit_undefined'
-import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { ResolveMissionaryService } from './resolve_missionary_service.ts'
 
@@ -23,7 +23,7 @@ export class UpdateMissionaryProfileService {
   ): Promise<Missionary> {
     const missionary = await new ResolveMissionaryService().execute(actor, targetMissionaryId)
 
-    return db.transaction(async (trx) => {
+    return authorizedTransaction(actor, async (trx) => {
       missionary.useTransaction(trx)
       await this.bumpDonationRevision(missionary, payload.donationMessage, trx)
       missionary.merge(

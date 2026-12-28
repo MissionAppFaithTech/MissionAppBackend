@@ -1,3 +1,4 @@
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import FaithCommunityForbiddenException from '#exceptions/missionary/faith_community_forbidden_exception'
 import FaithCommunityNotFoundException from '#exceptions/missionary/faith_community_not_found_exception'
 import FaithCommunity from '#models/faith_community'
@@ -16,7 +17,6 @@ import { syncCatalogSearchAfterCommit } from '#services/shared/sync_catalog_sear
 import type { CatalogPage, SearchFilters } from '#services/shared/apply_search_filters'
 import { fieldValidationError } from '#utils/field_validation_error'
 import { omitUndefined } from '#utils/omit_undefined'
-import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { HasManyQueryBuilderContract } from '@adonisjs/lucid/types/relations'
 
@@ -76,7 +76,7 @@ export class FaithCommunitiesService {
     payload: CreateFaithCommunityPayload,
     trx?: TransactionClientContract
   ): Promise<FaithCommunity> {
-    return withCatalogTransaction(trx, (client) => this.createWithin(actor, payload, client))
+    return withCatalogTransaction(actor, trx, (client) => this.createWithin(actor, payload, client))
   }
 
   private async createWithin(
@@ -114,7 +114,7 @@ export class FaithCommunitiesService {
 
     await this.assertCanUpdate(actor, community)
 
-    return db.transaction(async (trx) => {
+    return authorizedTransaction(actor, async (trx) => {
       community.useTransaction(trx)
       community.merge(
         omitUndefined({
@@ -135,7 +135,7 @@ export class FaithCommunitiesService {
 
     this.assertCanManage(actor, community.userId)
 
-    await db.transaction(async (trx) => {
+    await authorizedTransaction(actor, async (trx) => {
       community.useTransaction(trx)
       await community.delete()
       syncCatalogSearchAfterCommit(trx, 'faith_communities', { removedId: community.id })
