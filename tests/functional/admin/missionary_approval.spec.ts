@@ -10,7 +10,7 @@ import User from '#models/user'
 import UserActionAudit from '#models/user_action_audit'
 import { searchIndexingQueue } from '#queues/search_indexing_queue'
 import { adminUrl, createAdmin, createPendingMissionary } from '#tests/functional/admin/helpers'
-import { createTestUser } from '#tests/functional/auth/helpers'
+import { createTestUser, randomPassword } from '#tests/functional/auth/helpers'
 import { loginAs } from '#tests/functional/media_asset/helpers'
 import { createMissionaryTestUser } from '#tests/functional/missionary/helpers'
 import {
@@ -112,10 +112,11 @@ test.group('Administração - aprovação de missionário', (group) => {
   }) => {
     const { user } = await createPendingMissionary()
 
-    const pending = await client.post(loginUrl()).json({ login: user.email, password: 'errada-1' })
+    const password = randomPassword()
+    const pending = await client.post(loginUrl()).json({ login: user.email, password })
     const unknown = await client
       .post(loginUrl())
-      .json({ login: `ninguem_${uuidv7()}@example.com`, password: 'errada-1' })
+      .json({ login: `ninguem_${uuidv7()}@example.com`, password })
 
     assert.equal(pending.status(), unknown.status())
     assert.deepEqual(pending.body(), unknown.body())
@@ -209,7 +210,7 @@ test.group('Administração - aprovação de missionário', (group) => {
       (data) => data.email === user.email
     )
     const token = new URL(reset!.data.resetUrl).searchParams.get('token')
-    const password = 'nova-senha-123'
+    const password = randomPassword()
 
     const changed = await client
       .patch(router.builder().make('v1.auth.reset_password.update')!)
