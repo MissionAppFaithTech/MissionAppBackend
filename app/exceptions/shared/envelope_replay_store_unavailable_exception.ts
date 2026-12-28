@@ -1,7 +1,7 @@
 import { Exception } from '@adonisjs/core/exceptions'
 
 /**
- * Armazenamento anti-replay (`jti` no DragonflyDB) indisponível em produção.
+ * O uso único do formulário cifrado não pôde ser gravado (ADR-0048).
  * Falha fechado com 503 em vez de aceitar envelopes sem proteção contra replay (ADR-0046).
  */
 export default class EnvelopeReplayStoreUnavailableException extends Exception {

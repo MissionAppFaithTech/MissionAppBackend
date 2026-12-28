@@ -24,6 +24,8 @@ export type BankTransferDetails = {
  */
 export type DonationSettings = {
   missionaryId: string
+  /** Versão exibida; quem salva a devolve (ADR-0048). */
+  revision: number
   donationMessage: string | null
   pix: PixDetails | null
   bankTransfer: BankTransferDetails | null

@@ -5,6 +5,8 @@ import { MembershipStatus } from '#enums/user/membership_status'
 import { UserRole } from '#enums/user/user_role'
 import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
 import { SystemAction } from '#enums/user_action_audit/system_action_type'
+import DonationMethodsForbiddenException from '#exceptions/financial_config/donation_methods_forbidden_exception'
+import DonationSettingsStaleException from '#exceptions/financial_config/donation_settings_stale_exception'
 import MissionaryProfileNotFoundException from '#exceptions/missionary/missionary_profile_not_found_exception'
 import FinancialConfig from '#models/financial_config'
 import Missionary from '#models/missionary'
@@ -26,6 +28,8 @@ import { settleAll } from '#utils/settle_all'
 import { FinancialDataCipher } from './financial_data_cipher.ts'
 
 type UpdateDonationSettingsPayload = {
+  /** Versão que a tela carregou. */
+  revision: number
   currentPassword?: string
   donationMessage?: string | null
   pix?: PixDetails | null
@@ -38,16 +42,67 @@ type UpdateDonationSettingsContext = {
   signal?: AbortSignal
 }
 
+/** Colunas de `financial_configs` já cifradas, prontas para gravar. */
+type FinancialPatch = Partial<
+  Pick<
+    FinancialConfig,
+    | 'pixKeyType'
+    | 'pixKey'
+    | 'bankName'
+    | 'bankNumber'
+    | 'accountType'
+    | 'agency'
+    | 'accountNumber'
+    | 'holderName'
+    | 'holderDocument'
+  >
+>
+
+/** O que de fato muda em relação ao que está salvo; `undefined` fica como está. */
+type DonationChange = Pick<
+  UpdateDonationSettingsPayload,
+  'donationMessage' | 'pix' | 'bankTransfer'
+>
+
+/** Mudança pronta para gravar, com o que a autoriza. */
+type PreparedChange = {
+  actor: User
+  missionaryId: string
+  revision: number
+  change: DonationChange
+  sections: DonationChangedSection[]
+  proof: PasswordProof | null
+  patch: FinancialPatch
+  context: UpdateDonationSettingsContext
+}
+
+/** Compara os valores em claro: duas cifras do mesmo valor são diferentes. */
+function sameDetails<Details extends object>(
+  current: Details | null,
+  next: Details | null
+): boolean {
+  if (current === null || next === null) return current === next
+  const keys = Object.keys(current) as (keyof Details)[]
+  return keys.every((key) => current[key] === next[key])
+}
+
+function ifDifferent<Details extends object>(
+  current: Details | null,
+  next: Details | null | undefined
+): Details | null | undefined {
+  return next !== undefined && sameDetails(current, next) ? undefined : next
+}
+
 /**
  * Área de doação do missionário (RF 12): mensagem aos apoiadores, Pix só com
  * a chave (ADR-0039) e transferência bancária. O pagamento acontece fora do
  * app (RF 12.3); aqui só se guardam, cifrados via KMS Envelope Encryption
  * (ADR-0043), os dados para o apoiador copiar.
  *
- * Integridade: alterações de PIX ou transferência bancária exigem confirmação
- * de senha atual pelo titular, gravam trilha de auditoria (`UserActionAudit`)
- * sem dados bancários em claro e um alerta de segurança por e-mail, tudo na
- * mesma transação (ADR-0048).
+ * Integridade (ADR-0048): só o titular altera Pix e transferência, com a senha
+ * atual, e cada mudança grava auditoria (`UserActionAudit`) sem dados bancários
+ * em claro e um alerta por e-mail na mesma transação. A revisão impede que uma
+ * tela desatualizada sobrescreva outra.
  */
 export class DonationSettingsService {
   /**
@@ -66,7 +121,7 @@ export class DonationSettingsService {
    */
   async readPublicByUsername(username: string): Promise<DonationSettings> {
     const missionary = await Missionary.query()
-      .select('id', 'donationMessage')
+      .select('id', 'donationMessage', 'donationSettingsRevision')
       .where('status', MissionaryStatus.APPROVED)
       .whereHas('user', (user) => {
         user
@@ -86,7 +141,20 @@ export class DonationSettingsService {
 
   /**
    * Atualiza parcialmente: campo omitido fica como está, `null` limpa o método
-   * (volta a pendente) e objeto substitui o método inteiro.
+   * (volta a pendente) e objeto substitui o método inteiro. Só o que difere do
+   * que está salvo conta como mudança; sem diferença, nada é gravado.
+   *
+   * @param actor Missionário titular, ou administrador (só a mensagem).
+   * @param payload Versão carregada, senha atual e campos a mudar, já validados.
+   * @param context IP de origem e cancelamento.
+   * @param targetMissionaryId Missionário editado por um administrador.
+   * @returns A área de doação como ficou salva, com a nova versão.
+   * @throws {DonationMethodsForbiddenException} Administrador enviou Pix ou transferência.
+   * @throws {DonationSettingsStaleException} A versão informada não é a atual.
+   * @throws {errors.E_VALIDATION_ERROR} Senha atual ausente ou incorreta.
+   * @throws {PasswordConfirmationLimitException} Confirmações demais na conta.
+   * @example
+   * await service.update(user, { revision: 3, currentPassword, pix }, { ipAddress, signal })
    */
   async update(
     actor: User,
@@ -94,151 +162,199 @@ export class DonationSettingsService {
     context: UpdateDonationSettingsContext = { ipAddress: null },
     targetMissionaryId?: string
   ): Promise<DonationSettings> {
+    this.assertMayChangeMethods(actor, payload)
     const missionary = await new ResolveMissionaryService().execute(actor, targetMissionaryId)
-    const changedSections: DonationChangedSection[] = []
-    if (payload.pix !== undefined) changedSections.push('pix')
-    if (payload.bankTransfer !== undefined) changedSections.push('bankTransfer')
+    const current = await this.read(missionary)
+    if (payload.revision !== current.revision) throw new DonationSettingsStaleException()
 
-    const changesFinancialMethods = changedSections.length > 0
-    const changedByAdmin = actor.role === UserRole.ADMIN
+    const change = this.changeOf(current, payload)
+    if (Object.values(change).every((value) => value === undefined)) return current
 
-    let proof: PasswordProof | null = null
-    // NOTE: alterar apenas `donationMessage` não exige reautenticação;
-    // alterações em chave PIX ou transferência exigem `currentPassword` do titular.
-    if (changesFinancialMethods && !changedByAdmin) {
-      if (!payload.currentPassword) {
-        throw fieldValidationError(
-          'currentPassword',
-          'required',
-          'Informe sua senha atual para alterar os dados de doação.'
-        )
-      }
-      proof = await new CurrentPasswordService().confirm(
+    const sections = this.sectionsOf(change)
+    const proof = sections.length > 0 ? await this.confirmPassword(actor, payload, context) : null
+    // Antes da transação: a cifra pode depender do KMS remoto
+    const patch = await this.encryptPatch(missionary.id, change)
+    const { revision } = payload
+    await db.transaction((trx) =>
+      this.save(trx, {
         actor,
-        payload.currentPassword,
-        context.signal
-      )
-    }
-
-    const cipher = new FinancialDataCipher(missionary.id)
-
-    await db.transaction(async (trx) => {
-      if (proof) {
-        // A conta antes do perfil: a mesma ordem das demais mudanças
-        const locked = await User.query({ client: trx })
-          .where('id', actor.id)
-          .forUpdate()
-          .firstOrFail()
-        CurrentPasswordService.assertCurrent(proof, locked)
-      }
-      await this.persistDonationTransaction({
-        trx,
-        actor,
-        missionary,
-        payload,
+        missionaryId: missionary.id,
+        revision,
+        change,
+        sections,
+        proof,
+        patch,
         context,
-        cipher,
-        changedSections,
-        changedByAdmin,
       })
-    })
+    )
 
+    await missionary.refresh()
     return this.read(missionary)
   }
 
-  private async persistDonationTransaction(params: {
-    trx: TransactionClientContract
-    actor: User
-    missionary: Missionary
-    payload: UpdateDonationSettingsPayload
-    context: UpdateDonationSettingsContext
-    cipher: FinancialDataCipher
-    changedSections: DonationChangedSection[]
-    changedByAdmin: boolean
-  }): Promise<void> {
-    const { trx, actor, missionary, payload, context, cipher, changedSections, changedByAdmin } =
-      params
+  private async save(trx: TransactionClientContract, prepared: PreparedChange): Promise<void> {
+    const { actor, change, proof, sections } = prepared
+    // A conta antes do perfil: a mesma ordem das demais mudanças
+    if (proof) await this.recheckPassword(trx, actor, proof)
+    const missionary = await this.lockCurrent(trx, prepared)
 
-    // NOTE: tranca a linha pai em `missionaries` primeiro — `SELECT ... FOR UPDATE`
-    // em `financial_configs` não tranca nada quando a linha 1:1 ainda não existe,
-    // causando unique violation 23505 em dois salvamentos iniciais simultâneos.
-    const lockedMissionary = await Missionary.query({ client: trx })
-      .where('id', missionary.id)
+    if (change.donationMessage !== undefined) missionary.donationMessage = change.donationMessage
+    missionary.donationSettingsRevision += 1
+    await missionary.save()
+    if (sections.length > 0) await this.saveMethods(trx, missionary, prepared)
+  }
+
+  private async recheckPassword(
+    trx: TransactionClientContract,
+    actor: User,
+    proof: PasswordProof
+  ): Promise<void> {
+    const account = await User.query({ client: trx })
+      .where('id', actor.id)
       .forUpdate()
       .firstOrFail()
+    CurrentPasswordService.assertCurrent(proof, account)
+  }
 
-    if (payload.donationMessage !== undefined) {
-      lockedMissionary.useTransaction(trx)
-      lockedMissionary.donationMessage = payload.donationMessage
-      await lockedMissionary.save()
-      missionary.donationMessage = payload.donationMessage
+  /**
+   * Trava o missionário e confirma que a comparação feita antes ainda vale: toda
+   * gravação sobe a versão.
+   */
+  private async lockCurrent(
+    trx: TransactionClientContract,
+    { missionaryId, revision }: PreparedChange
+  ): Promise<Missionary> {
+    // NOTE: a linha de `missionaries` existe antes do primeiro Pix, então travá-la
+    // também serializa dois salvamentos iniciais em `financial_configs`
+    const missionary = await Missionary.query({ client: trx })
+      .where('id', missionaryId)
+      .forUpdate()
+      .firstOrFail()
+    if (missionary.donationSettingsRevision !== revision) throw new DonationSettingsStaleException()
+    return missionary
+  }
+
+  /** Recusa o pedido inteiro, mesmo com a mensagem junto. */
+  private assertMayChangeMethods(actor: User, payload: UpdateDonationSettingsPayload): void {
+    const sendsMethods = payload.pix !== undefined || payload.bankTransfer !== undefined
+    if (actor.role === UserRole.ADMIN && sendsMethods) {
+      throw new DonationMethodsForbiddenException()
     }
+  }
 
-    if (changedSections.length === 0) {
-      return
+  private changeOf(
+    current: DonationSettings,
+    payload: UpdateDonationSettingsPayload
+  ): DonationChange {
+    const { donationMessage } = payload
+    return {
+      pix: ifDifferent(current.pix, payload.pix),
+      bankTransfer: ifDifferent(current.bankTransfer, payload.bankTransfer),
+      donationMessage: donationMessage === current.donationMessage ? undefined : donationMessage,
     }
+  }
 
+  private sectionsOf(change: DonationChange): DonationChangedSection[] {
+    const sections: DonationChangedSection[] = ['pix', 'bankTransfer']
+    return sections.filter((section) => change[section] !== undefined)
+  }
+
+  private async confirmPassword(
+    actor: User,
+    payload: UpdateDonationSettingsPayload,
+    context: UpdateDonationSettingsContext
+  ): Promise<PasswordProof> {
+    if (!payload.currentPassword) {
+      throw fieldValidationError(
+        'currentPassword',
+        'required',
+        'Informe sua senha atual para alterar os dados de doação.'
+      )
+    }
+    return new CurrentPasswordService().confirm(actor, payload.currentPassword, context.signal)
+  }
+
+  private async encryptPatch(
+    missionaryId: string,
+    { pix, bankTransfer }: DonationChange
+  ): Promise<FinancialPatch> {
+    const cipher = new FinancialDataCipher(missionaryId)
+    return {
+      ...(pix === undefined ? {} : await this.pixPatch(cipher, pix)),
+      ...(bankTransfer === undefined ? {} : await this.bankTransferPatch(cipher, bankTransfer)),
+    }
+  }
+
+  private async pixPatch(
+    cipher: FinancialDataCipher,
+    pix: PixDetails | null
+  ): Promise<FinancialPatch> {
+    if (!pix) return { pixKeyType: null, pixKey: null }
+    return { pixKeyType: pix.keyType, pixKey: await cipher.encrypt('pixKey', pix.key) }
+  }
+
+  private async bankTransferPatch(
+    cipher: FinancialDataCipher,
+    transfer: BankTransferDetails | null
+  ): Promise<FinancialPatch> {
+    if (!transfer) {
+      return {
+        bankName: null,
+        bankNumber: null,
+        accountType: null,
+        agency: null,
+        accountNumber: null,
+        holderName: null,
+        holderDocument: null,
+      }
+    }
+    return {
+      bankName: transfer.bankName,
+      bankNumber: transfer.bankNumber,
+      accountType: transfer.accountType,
+      agency: await cipher.encrypt('agency', transfer.agency),
+      accountNumber: await cipher.encrypt('accountNumber', transfer.accountNumber),
+      holderName: await cipher.encrypt('holderName', transfer.holderName),
+      holderDocument: await cipher.encrypt('holderDocument', transfer.holderDocument),
+    }
+  }
+
+  /** Grava os métodos, a auditoria e o alerta ao titular na transação da mudança. */
+  private async saveMethods(
+    trx: TransactionClientContract,
+    locked: Missionary,
+    { actor, patch, sections, context }: PreparedChange
+  ): Promise<void> {
     const config =
       (await FinancialConfig.query({ client: trx })
-        .where('missionaryId', missionary.id)
+        .where('missionaryId', locked.id)
         .forUpdate()
-        .first()) ?? new FinancialConfig().merge({ missionaryId: missionary.id })
+        .first()) ?? new FinancialConfig().merge({ missionaryId: locked.id })
     config.useTransaction(trx)
-
-    await this.applyPixPatch(config, cipher, payload.pix)
-    await this.applyBankTransferPatch(config, cipher, payload.bankTransfer)
-    await config.save()
+    await config.merge(patch).save()
 
     await this.recordDonationAudit(trx, {
       actorId: actor.id,
-      targetUserId: lockedMissionary.userId,
-      missionaryId: lockedMissionary.id,
+      targetUserId: locked.userId,
+      missionaryId: locked.id,
       ipAddress: context.ipAddress,
-      changedSections,
-      changedByAdmin,
+      changedSections: sections,
       config,
     })
 
-    const owner = await User.query({ client: trx })
-      .where('id', lockedMissionary.userId)
-      .firstOrFail()
+    const owner = await User.query({ client: trx }).where('id', locked.userId).firstOrFail()
     await new SecurityNotificationsService().record(
       SecurityNotificationType.DONATION_SETTINGS_UPDATED,
       {
         userId: owner.id,
-        data: { fullName: owner.fullName, email: owner.email, changedSections, changedByAdmin },
+        data: {
+          fullName: owner.fullName,
+          email: owner.email,
+          changedSections: sections,
+        },
       },
       trx
     )
-  }
-
-  private async applyPixPatch(
-    config: FinancialConfig,
-    cipher: FinancialDataCipher,
-    pix: UpdateDonationSettingsPayload['pix']
-  ): Promise<void> {
-    if (pix === undefined) return
-    config.merge({
-      pixKeyType: pix?.keyType ?? null,
-      pixKey: await cipher.encrypt('pixKey', pix?.key ?? null),
-    })
-  }
-
-  private async applyBankTransferPatch(
-    config: FinancialConfig,
-    cipher: FinancialDataCipher,
-    transfer: UpdateDonationSettingsPayload['bankTransfer']
-  ): Promise<void> {
-    if (transfer === undefined) return
-    config.merge({
-      bankName: transfer?.bankName ?? null,
-      bankNumber: transfer?.bankNumber ?? null,
-      accountType: transfer?.accountType ?? null,
-      agency: await cipher.encrypt('agency', transfer?.agency ?? null),
-      accountNumber: await cipher.encrypt('accountNumber', transfer?.accountNumber ?? null),
-      holderName: await cipher.encrypt('holderName', transfer?.holderName ?? null),
-      holderDocument: await cipher.encrypt('holderDocument', transfer?.holderDocument ?? null),
-    })
   }
 
   private async recordDonationAudit(
@@ -249,7 +365,6 @@ export class DonationSettingsService {
       missionaryId: string
       ipAddress: string | null
       changedSections: DonationChangedSection[]
-      changedByAdmin: boolean
       config: FinancialConfig
     }
   ): Promise<void> {
@@ -272,7 +387,6 @@ export class DonationSettingsService {
         metadata: {
           missionaryId: audit.missionaryId,
           changedSections: audit.changedSections,
-          changedByAdmin: audit.changedByAdmin,
           pixStatus,
           bankTransferStatus,
         },
@@ -289,6 +403,7 @@ export class DonationSettingsService {
 
     return {
       missionaryId: missionary.id,
+      revision: missionary.donationSettingsRevision,
       donationMessage: missionary.donationMessage ?? null,
       pix: config ? await this.pixOf(config) : null,
       bankTransfer: config ? await this.bankTransferOf(config) : null,

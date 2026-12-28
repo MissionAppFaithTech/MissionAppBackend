@@ -8,10 +8,11 @@ import { BaseTransformer } from '@adonisjs/core/transformers'
  */
 export default class DonationSettingsTransformer extends BaseTransformer<DonationSettings> {
   toObject() {
-    const { missionaryId, donationMessage, pix, bankTransfer } = this.resource
+    const { missionaryId, revision, donationMessage, pix, bankTransfer } = this.resource
 
     return {
       missionaryId,
+      revision,
       donationMessage,
       pix: {
         status: pix ? DonationMethodStatus.ACTIVE : DonationMethodStatus.PENDING,

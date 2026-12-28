@@ -27,6 +27,8 @@ const holderDocumentRule = vine.createRule((value, _options, field) => {
 // inteiro, por isso todos os campos de cada método são obrigatórios.
 // `currentPassword` é exigida no service quando o titular altera `pix` ou `bankTransfer`.
 export const updateDonationSettingsValidator = vine.create({
+  // Versão que a tela carregou; divergente da atual, responde 409 (ADR-0048)
+  revision: vine.number().withoutDecimals().min(0),
   currentPassword: vine.string().optional(),
   donationMessage: vine.string().trim().maxLength(500).nullable().optional(),
   pix: vine
