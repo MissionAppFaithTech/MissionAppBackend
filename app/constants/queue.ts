@@ -22,3 +22,9 @@ export const SENSITIVE_QUEUE_JOB_OPTIONS = {
   removeOnComplete: true,
   removeOnFail: true,
 } as const
+
+/**
+ * Prazo para um worker e suas filas encerrarem. Menor que os 10 s que o Docker
+ * espera entre o SIGTERM e o SIGKILL.
+ */
+export const QUEUE_CLOSE_TIMEOUT_MS = 8000

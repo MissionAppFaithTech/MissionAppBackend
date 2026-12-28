@@ -599,5 +599,10 @@ flowchart LR
          <td align="left">Limites de Produção por Ritmo e por Identidade, e Capacidade de Conferência de Senhas</td>
          <td>🟢 Aceito</td>
       </tr>
+      <tr>
+         <td><a href="./0048-contas-aprovacao-credenciais-e-avisos-duraveis.md">ADR-0048</a></td>
+         <td align="left">Ativação e Aprovação de Contas, Confirmação de Credenciais e Avisos de Segurança Duráveis</td>
+         <td>🟢 Aceito</td>
+      </tr>
    </tbody>
 </table>

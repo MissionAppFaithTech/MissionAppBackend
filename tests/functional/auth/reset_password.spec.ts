@@ -1,6 +1,6 @@
 import { createTestUser, randomPassword } from '#tests/functional/auth/helpers'
-import { PASSWORD_RESET_EMAIL_JOB_NAME } from '#constants/password_reset'
-import { findEncryptedEmailJob } from '#tests/helpers/email_queue_helper'
+import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
+import { findSecurityNotification } from '#tests/helpers/security_notification_helper'
 import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
 import { test } from '@japa/runner'
@@ -10,24 +10,20 @@ type TokensBody = { data: { accessToken: string } }
 
 function extractResetToken(resetUrl: string): string {
   const match = resetUrl.match(/token=([a-f0-9]+)/)
-  if (!match) throw new Error('reset token não encontrado na resetUrl do job enfileirado')
+  if (!match) throw new Error('reset token não encontrado na resetUrl do aviso')
   return match[1]!
 }
 
 /**
  * O envio do email roda em worker separado — aqui pegamos o token direto do
- * job que o request enfileirou (mesma `resetUrl` que iria pro corpo do
- * email). Ver `tests/functional/auth/forgot_password.spec.ts` para o motivo.
- * Filtra por `job.name` — `emailQueue` é compartilhada entre todos os tipos
- * de email.
+ * aviso que o request gravou (mesma `resetUrl` que iria pro corpo do email).
  */
-async function tokenFromEnqueuedJob(email: string): Promise<string> {
-  const match = await findEncryptedEmailJob(
-    PASSWORD_RESET_EMAIL_JOB_NAME,
-    (payload) => payload.email === email
+async function tokenFromNotification(email: string): Promise<string> {
+  const match = await findSecurityNotification(
+    SecurityNotificationType.PASSWORD_RESET_REQUESTED,
+    (data) => data.email === email
   )
-  if (!match) throw new Error('nenhum job de redefinição de senha enfileirado para esse email')
-  await match.job.remove()
+  if (!match) throw new Error('nenhum aviso de redefinição de senha para esse email')
   return extractResetToken(match.data.resetUrl)
 }
 
@@ -55,7 +51,7 @@ test.group('Auth - redefinir senha', (group) => {
       .post(router.builder().make('v1.auth.forgot_password.store')!)
       .json({ login: user.email })
 
-    const token = await tokenFromEnqueuedJob(user.email)
+    const token = await tokenFromNotification(user.email)
 
     const reset = await client
       .patch(router.builder().make('v1.auth.reset_password.update')!)
@@ -94,7 +90,7 @@ test.group('Auth - redefinir senha', (group) => {
       .post(router.builder().make('v1.auth.forgot_password.store')!)
       .json({ login: user.email })
 
-    const token = await tokenFromEnqueuedJob(user.email)
+    const token = await tokenFromNotification(user.email)
 
     await user.refresh()
     user.recoveryPasswordTokenExpiresAt = DateTime.now().minus({ minutes: 1 })

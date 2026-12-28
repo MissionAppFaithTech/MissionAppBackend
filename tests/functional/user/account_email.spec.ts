@@ -1,6 +1,6 @@
-import { EMAIL_CHANGED_EMAIL_JOB_NAME } from '#constants/security_notification'
+import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
 import User from '#models/user'
-import { findEncryptedEmailJob } from '#tests/helpers/email_queue_helper'
+import { findSecurityNotification } from '#tests/helpers/security_notification_helper'
 import { ChangeEmailService } from '#services/user/change_email_service'
 import { createTestUser, randomPassword } from '#tests/functional/auth/helpers'
 import router from '@adonisjs/core/services/router'
@@ -10,15 +10,11 @@ import { test } from '@japa/runner'
 type TokensBody = { data: { accessToken: string } }
 type UserBody = { data: { user: { email: string } } }
 
-/**
- * O envio roda no worker; aqui só conferimos que a troca enfileirou o aviso
- * para o endereço anterior. Cobertura do envio:
- * `tests/unit/jobs/user/send_email_changed_email_job.spec.ts`.
- */
-async function findEmailChangedJob(previousEmail: string) {
-  return findEncryptedEmailJob(
-    EMAIL_CHANGED_EMAIL_JOB_NAME,
-    (payload) => payload.email === previousEmail
+/** O envio roda no worker; aqui só conferimos o aviso gravado para o endereço anterior. */
+async function findEmailChanged(previousEmail: string) {
+  return findSecurityNotification(
+    SecurityNotificationType.EMAIL_CHANGED,
+    (data) => data.email === previousEmail
   )
 }
 
@@ -85,11 +81,10 @@ test.group('User - account email update', (group) => {
 
     response.assertStatus(200)
 
-    const enqueued = await findEmailChangedJob(user.email)
-    assert.isNotNull(enqueued)
-    assert.equal(enqueued?.data.maskedNewEmail, 'no***@example.com')
-    assert.notInclude(JSON.stringify(enqueued?.data), newEmail)
-    await enqueued?.job.remove()
+    const notified = await findEmailChanged(user.email)
+    assert.isNotNull(notified)
+    assert.equal(notified?.data.maskedNewEmail, 'no***@example.com')
+    assert.notInclude(JSON.stringify(notified?.data), newEmail)
   })
 
   test('rejeita requisição sem autenticação com 401', async ({ client }) => {
@@ -145,7 +140,7 @@ test.group('User - account email update', (group) => {
     response.assertStatus(422)
     assert.equal((response.body() as any).errors[0].field, 'currentPassword')
     assert.equal((response.body() as any).errors[0].rule, 'current_password')
-    assert.isNull(await findEmailChangedJob(user.email))
+    assert.isNull(await findEmailChanged(user.email))
   })
 
   test('rejeita troca de e-mail quando o novo e-mail é igual ao atual', async ({
@@ -218,9 +213,8 @@ test.group('User - account email update (concorrência)', (group) => {
     })
 
     assert.equal(updated.email, newEmail)
-    const enqueued = await findEmailChangedJob(replaced)
-    assert.isNotNull(enqueued)
-    assert.isNull(await findEmailChangedJob(snapshot.email))
-    await enqueued?.job.remove()
+    const notified = await findEmailChanged(replaced)
+    assert.isNotNull(notified)
+    assert.isNull(await findEmailChanged(snapshot.email))
   })
 })

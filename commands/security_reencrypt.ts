@@ -54,7 +54,7 @@ export default class SecurityReencrypt extends BaseCommand {
       `Rotação concluída (driver=${summary.driver}, dryRun=${summary.dryRun}): ` +
         `total=${summary.totalReencrypted} (financial_configs=${summary.financialConfigs}, ` +
         `users=${summary.users}, missionaries=${summary.missionaries}, ` +
-        `work_addresses=${summary.workAddresses}), blindIndexes=${summary.blindIndexesRehashed}, ` +
+        `work_addresses=${summary.workAddresses}, notifications=${summary.securityNotifications}), blindIndexes=${summary.blindIndexesRehashed}, ` +
         `pulados=${summary.skipped}`
     )
   }

@@ -14,6 +14,7 @@ export type ReencryptSummary = {
   users: number
   missionaries: number
   workAddresses: number
+  securityNotifications: number
   blindIndexesRehashed: number
   totalReencrypted: number
   skipped: number
@@ -32,7 +33,8 @@ type TableSpec = {
   entity: string
   columns: ReadonlyArray<{ dbColumn: string; field: string }>
   extraSelect?: readonly string[]
-  summaryKey: 'financialConfigs' | 'users' | 'missionaries' | 'workAddresses'
+  summaryKey:
+    'financialConfigs' | 'users' | 'missionaries' | 'workAddresses' | 'securityNotifications'
 }
 
 const TABLES: readonly TableSpec[] = [
@@ -81,6 +83,13 @@ const TABLES: readonly TableSpec[] = [
       { dbColumn: 'district', field: 'district' },
     ],
   },
+  {
+    domain: 'pii',
+    table: 'security_notifications',
+    entity: 'security_notification',
+    summaryKey: 'securityNotifications',
+    columns: [{ dbColumn: 'payload', field: 'payload' }],
+  },
 ]
 
 /**
@@ -111,6 +120,7 @@ export class ReencryptSensitiveDataService {
       users: 0,
       missionaries: 0,
       workAddresses: 0,
+      securityNotifications: 0,
       blindIndexesRehashed: 0,
       totalReencrypted: 0,
       skipped: 0,

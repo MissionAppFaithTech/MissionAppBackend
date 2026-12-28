@@ -1,5 +1,5 @@
 import { MISSIONARY_SEARCH_REMOVAL_JOB_NAME } from '#constants/missionary_search'
-import { PASSWORD_RESET_EMAIL_JOB_NAME } from '#constants/password_reset'
+import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
 import { MediaAssetPurpose } from '#enums/media_asset/media_asset_purpose'
 import { UserRole } from '#enums/user/user_role'
 import { SystemAction } from '#enums/user_action_audit/system_action_type'
@@ -15,7 +15,7 @@ import UserActionAudit from '#models/user_action_audit'
 import { CounterBufferService } from '#services/shared/counter/counter_buffer_service'
 import { CloseAccountService } from '#services/user/close_account_service'
 import { searchIndexingQueue } from '#queues/search_indexing_queue'
-import { findEncryptedEmailJob } from '#tests/helpers/email_queue_helper'
+import { findSecurityNotification } from '#tests/helpers/security_notification_helper'
 import { randomPassword } from '#tests/functional/auth/helpers'
 import { createActiveMissionary, createActiveSupporter } from '#tests/functional/follower/helpers'
 import {
@@ -269,8 +269,8 @@ test.group('User - encerramento de conta de missionário (desativação)', (grou
       .json({ login: user.email })
     response.assertStatus(200)
 
-    const match = await findEncryptedEmailJob(
-      PASSWORD_RESET_EMAIL_JOB_NAME,
+    const match = await findSecurityNotification(
+      SecurityNotificationType.PASSWORD_RESET_REQUESTED,
       (payload) => payload.email === user.email
     )
     assert.isNull(match)

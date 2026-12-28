@@ -1,9 +1,6 @@
-import { PASSWORD_RESET_EMAIL_JOB_NAME } from '#constants/password_reset'
 import MissionaryAgency from '#models/missionary_agency'
 import User from '#models/user'
-import { emailQueue } from '#queues/email_queue'
 import { BlindIndex } from '#services/shared/crypto/blind_index'
-import { isSealedQueuePayload } from '#services/shared/crypto/queue_payload_cipher'
 import { ReencryptSensitiveDataService } from '#services/shared/crypto/reencrypt_sensitive_data_service'
 import env from '#start/env'
 import { createActiveMissionary } from '#tests/functional/follower/helpers'
@@ -367,7 +364,7 @@ test.group(
       assert.equal(secondRun.blindIndexesRehashed, 0)
     })
 
-    test('fila BullMQ de email nunca armazena email ou token de reset em claro no DragonflyDB', async ({
+    test('o aviso de redefinição nunca guarda email ou token em claro no banco', async ({
       client,
       assert,
     }) => {
@@ -378,18 +375,11 @@ test.group(
         .json({ login: user.email })
       res.assertStatus(200)
 
-      const jobs = await emailQueue.getJobs(['waiting', 'active', 'completed'])
-      const resetJobs = jobs.filter((job) => job.name === PASSWORD_RESET_EMAIL_JOB_NAME)
-      assert.isAtLeast(resetJobs.length, 1)
-
-      for (const job of resetJobs) {
-        assert.isTrue(isSealedQueuePayload(job.data))
-        const rawJson = JSON.stringify(job.data)
-        assert.notInclude(rawJson, user.email)
-        assert.notInclude(rawJson, 'resetUrl')
-        assert.notInclude(rawJson, 'token=')
-        await job.remove()
-      }
+      const row = await db.from('security_notifications').where('user_id', user.id).firstOrFail()
+      assert.match(row.payload, /^kms:v1:/)
+      const rawJson = JSON.stringify(row)
+      assert.notInclude(rawJson, user.email)
+      assert.notInclude(rawJson, 'token=')
     })
 
     test('probes /health/live e /health/ready confirmam Postgres, Dragonfly e KMS ativos', async ({

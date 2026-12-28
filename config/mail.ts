@@ -31,7 +31,7 @@ const mailConfig = defineConfig({
   mailers: {
     resend: transports.resend({
       key: env.get('RESEND_API_KEY'),
-      baseUrl: 'https://api.resend.com',
+      baseUrl: env.get('RESEND_BASE_URL', 'https://api.resend.com'),
     }),
   },
 })
