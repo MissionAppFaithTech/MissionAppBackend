@@ -3,6 +3,7 @@ import { UpdateMissionaryProfileService } from '#services/missionary/update_prof
 import { sanitizeConfidentialResponse } from '#services/shared/crypto/confidential_response_sealer'
 import MissionaryTransformer from '#transformers/missionary_transformer'
 import { createMissionaryProfileValidator } from '#validators/missionary/create_profile'
+import { resolveClientIp } from '#utils/client_ip'
 import { missionaryIdValidator } from '#validators/missionary/missionary_id'
 import { updateProfileValidator } from '#validators/missionary/update_profile'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -14,13 +15,15 @@ export default class ProfileController {
 
     const missionary = await new CreateMissionaryProfileService().execute(
       auth.getUserOrFail(),
-      payload
+      payload,
+      { ipAddress: resolveClientIp(request) }
     )
 
     const serialized = await serialize({
+      next: 'await_approval',
       missionary: MissionaryTransformer.transform(missionary),
       message:
-        'Perfil missionário criado com sucesso. Faça login novamente para aplicar o novo role.',
+        'Seu cadastro de missionário está em análise. Avisaremos por e-mail quando o acesso for liberado.',
     })
 
     return sanitizeConfidentialResponse(ctx, serialized)

@@ -6,7 +6,7 @@
 import AuthLoginAttempted from '#events/auth/login_attempted'
 import MediaAssetMediaAssetUploaded from '#events/media_asset/media_asset_uploaded'
 import MediaAssetMediaAssetsDiscarded from '#events/media_asset/media_assets_discarded'
-import MissionaryMissionaryProfileCreated from '#events/missionary/missionary_profile_created'
+import MissionaryMissionaryApproved from '#events/missionary/missionary_approved'
 import UserAccountClosed from '#events/user/account_closed'
 import UserUserRegistered from '#events/user/user_registered'
 
@@ -19,7 +19,7 @@ export const events = {
     MediaAssetsDiscarded: MediaAssetMediaAssetsDiscarded,
   },
   missionary: {
-    MissionaryProfileCreated: MissionaryMissionaryProfileCreated,
+    MissionaryApproved: MissionaryMissionaryApproved,
   },
   user: {
     AccountClosed: UserAccountClosed,

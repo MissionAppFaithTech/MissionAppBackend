@@ -1,3 +1,4 @@
+import { MissionaryStatus } from '#enums/missionary/missionary_status'
 import { indexMissionary } from '#jobs/user/index_missionary_job'
 import { MissionarySearchService } from '#services/search/missionary_search_service'
 import { createActiveMissionary } from '#tests/functional/follower/helpers'
@@ -41,6 +42,16 @@ test.group('indexMissionary (job)', () => {
 
     assert.isFalse(await isIndexed(fullName))
     assert.isFalse(await isIndexed(`${fullName} excluído`))
+  }).timeout(30_000)
+
+  test('não indexa quem ainda espera aprovação', async ({ assert }) => {
+    const { user, missionary } = await createActiveMissionary()
+    await missionary.merge({ status: MissionaryStatus.PENDING_APPROVAL }).save()
+    const fullName = `Missionário Pendente ${user.id}`
+
+    await indexMissionary({ id: user.id, fullName })
+
+    assert.isFalse(await isIndexed(fullName))
   }).timeout(30_000)
 
   test('retira o documento quando a conta é desativada enquanto ele é indexado', async ({

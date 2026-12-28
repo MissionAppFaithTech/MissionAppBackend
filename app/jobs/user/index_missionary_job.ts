@@ -6,10 +6,17 @@ export type MissionaryIndexingPayload = {
   fullName: string
 }
 
-/** Conta ausente (excluída) ou desativada não pode estar no índice de busca. */
-async function isGone(userId: string): Promise<boolean> {
-  const user = await User.query().where('id', userId).select('id', 'deleted_at').first()
-  return !user || user.deletedAt !== null
+/** Só um missionário aprovado e com a conta ativa pode estar no índice de busca. */
+async function isSearchable(userId: string): Promise<boolean> {
+  const user = await User.query()
+    .where('id', userId)
+    .apply((scopes) => {
+      scopes.active()
+      scopes.approvedMissionary()
+    })
+    .select('id')
+    .first()
+  return user !== null
 }
 
 /**
@@ -20,12 +27,12 @@ async function isGone(userId: string): Promise<boolean> {
  * de busca nem armazenado no Elasticsearch (ADR-0046).
  */
 export async function indexMissionary(payload: MissionaryIndexingPayload): Promise<void> {
-  if (await isGone(payload.id)) return
+  if (!(await isSearchable(payload.id))) return
 
   const search = new MissionarySearchService()
   await search.index(payload.id, {
     fullName: payload.fullName,
   })
 
-  if (await isGone(payload.id)) await search.remove(payload.id)
+  if (!(await isSearchable(payload.id))) await search.remove(payload.id)
 }

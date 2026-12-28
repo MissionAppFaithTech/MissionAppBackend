@@ -42,6 +42,7 @@ router.use([
   // NOTE: depois do silent auth — limites por userId para quem está logado
   // (ADR-0047); anônimos seguem só os limites por IP de cada rota
   () => import('#middleware/user_rate_limit_middleware'),
+  () => import('#middleware/initialize_bouncer_middleware'),
 ])
 
 /**

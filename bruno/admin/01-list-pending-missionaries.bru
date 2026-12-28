@@ -1,0 +1,25 @@
+meta {
+  name: List Pending Missionaries
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{base_url}}/api/v1/admin/missionaries?status=pending&limit=20
+  body: none
+  auth: bearer
+}
+
+params:query {
+  status: pending
+  limit: 20
+}
+
+auth:bearer {
+  token: {{auth_token}}
+}
+
+docs {
+  Cadastros de missionario que esperam aprovacao (ADR-0048). Exige o login de um
+  administrador. Use o id de cada item em "Approve Missionary".
+}

@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto'
 import { Gender } from '#enums/user/gender'
+import { MembershipStatus } from '#enums/user/membership_status'
 import User from '#models/user'
 import { PreparedPassword } from '#services/auth/prepared_password'
 import hash from '@adonisjs/core/services/hash'
+import { DateTime } from 'luxon'
 import { v7 as uuidv7 } from 'uuid'
 
 /**
@@ -32,6 +34,8 @@ export async function createTestUser(overrides: Partial<{ email: string; passwor
     gender: Gender.MALE,
     email: overrides.email ?? `test_${uniqueSuffix}@example.com`,
     passwordHash: await preparedPassword(password),
+    membershipStatus: MembershipStatus.ACTIVE,
+    activedAt: DateTime.now(),
   })
 
   return { user, password }

@@ -2,17 +2,14 @@ import AccountClosed from '#events/user/account_closed'
 import LoginAttempted from '#events/auth/login_attempted'
 import MediaAssetUploaded from '#events/media_asset/media_asset_uploaded'
 import MediaAssetsDiscarded from '#events/media_asset/media_assets_discarded'
-import MissionaryProfileCreated from '#events/missionary/missionary_profile_created'
+import MissionaryApproved from '#events/missionary/missionary_approved'
 import UserRegistered from '#events/user/user_registered'
 import emitter from '@adonisjs/core/services/emitter'
 
-emitter.listen(UserRegistered, [
-  () => import('#listeners/user/send_welcome_email_listener'),
-  () => import('#listeners/user/index_missionary_listener'),
-])
+emitter.listen(UserRegistered, [() => import('#listeners/user/send_welcome_email_listener')])
 
-emitter.listen(MissionaryProfileCreated, [
-  () => import('#listeners/missionary/index_missionary_on_profile_created_listener'),
+emitter.listen(MissionaryApproved, [
+  () => import('#listeners/missionary/index_missionary_listener'),
 ])
 
 emitter.listen(MediaAssetUploaded, [

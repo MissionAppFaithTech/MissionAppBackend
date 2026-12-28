@@ -4,6 +4,7 @@ import type { AuthContext } from '#types/http/context'
 import { parseDurationToSeconds, secondsUntil } from '#utils/duration'
 import env from '#start/env'
 import { settleAll } from '#utils/settle_all'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
  * Gerencia os três mecanismos de revogação via DragonflyDB descritos na ADR-0023:
@@ -127,6 +128,27 @@ export class AuthRevocationService {
    */
   async revokeAllSessions(userId: string, refreshTokenService: RefreshTokenService): Promise<void> {
     await settleAll([this.bumpAuthVersion(userId), refreshTokenService.revokeAllForUser(userId)])
+  }
+
+  /**
+   * Encerra todas as sessões como parte da transação que muda a conta (ADR-0048).
+   * Chame por último: o Dragonfly não participa da transação, então o
+   * `auth_version` sobe antes do commit, e uma falha dele desfaz a mudança.
+   *
+   * @param userId Usuário alvo, com a linha já travada por `trx`.
+   * @param refreshTokenService Injetado pelo mesmo motivo de `revokeAllSessions`.
+   * @param trx Transação da mudança.
+   * @returns Nada.
+   * @example
+   * await service.revokeAllSessionsWithin(user.id, new RefreshTokenService(), trx)
+   */
+  async revokeAllSessionsWithin(
+    userId: string,
+    refreshTokenService: RefreshTokenService,
+    trx: TransactionClientContract
+  ): Promise<void> {
+    await refreshTokenService.revokeAllForUser(userId, trx)
+    await this.bumpAuthVersion(userId)
   }
 
   /**

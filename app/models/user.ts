@@ -1,5 +1,5 @@
 // fallow-ignore-file circular-dependency -- relacionamento Lucid com lazy loading via callback; ciclo inexistente em runtime
-import { ACCOUNT_DEACTIVATED_MESSAGE, AUTH_UIDS } from '#constants/user'
+import { AUTH_UIDS } from '#constants/user'
 import { UserSchema } from '#database/schema'
 import { AuthenticationStatus } from '#enums/authentication_audit/authentication_status'
 import { Gender } from '#enums/user/gender'
@@ -7,7 +7,7 @@ import { MissionaryStatus } from '#enums/missionary/missionary_status'
 import { MembershipStatus } from '#enums/user/membership_status'
 import { UserRole } from '#enums/user/user_role'
 import LoginAttempted from '#events/auth/login_attempted'
-import AccountDeactivatedException from '#exceptions/auth/account_deactivated_exception'
+import { assertAccountCanSignIn } from '#services/auth/account_access'
 import { LoginAttemptService } from '#services/auth/login_attempt_service'
 import { PasswordHasherService } from '#services/auth/password_hasher_service'
 import { BlindIndex } from '#services/shared/crypto/blind_index'
@@ -153,7 +153,8 @@ export default class User extends compose(
    * @throws {AccountLockedException} Conta bloqueada por excesso de tentativas.
    * @throws {errors.E_INVALID_CREDENTIALS} Credenciais inválidas.
    * @throws {AuthBusyException} Fila de senhas cheia: nada foi conferido nem contado.
-   * @throws {AccountDeactivatedException} Senha certa, mas a conta foi desativada pelo titular.
+   * @throws {AccountDeactivatedException} Senha certa, mas a conta foi desativada.
+   * @throws {ApprovalPendingException} Senha certa, mas o cadastro ainda não foi aprovado.
    * @example
    * const user = await User.verifyCredentials(email, password)
    */
@@ -194,10 +195,12 @@ export default class User extends compose(
     }
 
     // NOTE: só depois da senha certa — com senha errada a resposta continua a
-    // mesma de credenciais inválidas, sem revelar que a conta foi desativada
-    if (user.deletedAt) {
+    // mesma de credenciais inválidas, sem revelar o estado da conta
+    try {
+      assertAccountCanSignIn(user)
+    } catch (error) {
       await LoginAttempted.dispatch(user.id, AuthenticationStatus.BLOCKED)
-      throw new AccountDeactivatedException(ACCOUNT_DEACTIVATED_MESSAGE)
+      throw error
     }
 
     await loginAttemptService.recordSuccess(user)

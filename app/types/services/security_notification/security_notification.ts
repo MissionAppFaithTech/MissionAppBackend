@@ -22,6 +22,7 @@ export type SecurityNotificationData = {
     resetUrl: string
     expiresInMinutes: number
   }
+  [SecurityNotificationType.MISSIONARY_APPROVED]: Recipient
 }
 
 /** Conteúdo do job de envio: a tentativa impede que um job repetido envie de novo. */

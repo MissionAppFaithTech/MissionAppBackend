@@ -40,10 +40,11 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Senha correta, mas a conta foi desativada pelo titular (encerramento
-            de conta de missionário). A mensagem é "Conta desativada. Fale com o
-            suporte para reativá-la.". Com senha errada a resposta continua 400.
-            Códigos: `E_ACCOUNT_DEACTIVATED`.
+            Senha correta, mas a conta não pode entrar: foi desativada
+            (`E_ACCOUNT_DEACTIVATED`) ou o cadastro de missionário ainda está em
+            análise (`E_APPROVAL_PENDING`, ADR-0048). Com senha errada a
+            resposta continua 400. Códigos: `E_ACCOUNT_DEACTIVATED`,
+            `E_APPROVAL_PENDING`.
           content:
             application/json:
               schema:
@@ -262,8 +263,9 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            A conta dona do refresh token foi desativada pelo titular; a sessão
-            é revogada. Códigos: `E_ACCOUNT_DEACTIVATED`.
+            A conta dona do refresh token foi desativada ou voltou a esperar
+            aprovação; a sessão é revogada. Códigos: `E_ACCOUNT_DEACTIVATED`,
+            `E_APPROVAL_PENDING`.
           content:
             application/json:
               schema:

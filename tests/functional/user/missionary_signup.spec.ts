@@ -1,3 +1,6 @@
+import { MissionaryStatus } from '#enums/missionary/missionary_status'
+import { MembershipStatus } from '#enums/user/membership_status'
+import RefreshToken from '#models/refresh_token'
 import { MISSIONARY_INDEXING_JOB_NAME } from '#constants/missionary_search'
 import { UserRole } from '#enums/user/user_role'
 import FaithCommunity from '#models/faith_community'
@@ -61,9 +64,12 @@ test.group('Conta - cadastro de missionário', (group) => {
 
     const response = await signup(client, payload)
 
-    response.assertStatus(200)
+    response.assertStatus(201)
     const body = (response.body() as ApiBody).data
-    assert.properties(body, ['accessToken', 'refreshToken'])
+    assert.equal(body.next, 'await_approval')
+    assert.notProperty(body, 'accessToken')
+    assert.notProperty(body, 'refreshToken')
+    assert.isEmpty(await RefreshToken.query().where('userId', body.user.id))
     assert.equal(body.user.role, UserRole.MISSIONARY)
     assert.equal(body.user.birthDate, '1990-05-17')
     assert.deepEqual(body.missionaryAgency, { id: agency.id, name: agency.name })
@@ -77,21 +83,17 @@ test.group('Conta - cadastro de missionário', (group) => {
     const missionary = await Missionary.findByOrFail('userId', user.id)
     assert.equal(missionary.missionaryAgencyId, agency.id)
 
-    // NOTE: o token já sai com role MISSIONARY — dá para usar as rotas de missionário direto
-    const about = await client
-      .patch(router.builder().make('v1.missionary.about.update')!)
-      .header('Authorization', `Bearer ${body.accessToken}`)
-      .json({ lifeVerse: 'Isaías 6:8' })
-    about.assertStatus(200)
+    assert.equal(user.membershipStatus, MembershipStatus.PENDING_APPROVAL)
+    assert.isNull(user.activedAt)
+    assert.equal(missionary.status, MissionaryStatus.PENDING_APPROVAL)
 
+    // Só entra na busca depois da aprovação
     const jobs = await searchIndexingQueue.getJobs(['waiting', 'active', 'completed'])
     const indexing = jobs.filter(
       (job) =>
         job.name === MISSIONARY_INDEXING_JOB_NAME && 'id' in job.data && job.data.id === user.id
     )
-    assert.lengthOf(indexing, 1)
-    assert.notInclude(JSON.stringify(indexing[0].data), payload.email)
-    await indexing[0].remove()
+    assert.isEmpty(indexing)
   })
 
   test('cadastra agência e comunidade novas em nome do missionário', async ({ client, assert }) => {
@@ -107,7 +109,7 @@ test.group('Conta - cadastro de missionário', (group) => {
 
     const response = await signup(client, payload)
 
-    response.assertStatus(200)
+    response.assertStatus(201)
     const body = (response.body() as ApiBody).data
     const agency = await MissionaryAgency.findOrFail(body.missionaryAgency.id)
     const community = await FaithCommunity.findOrFail(body.faithCommunity.id)
@@ -131,7 +133,7 @@ test.group('Conta - cadastro de missionário', (group) => {
       signupPayload({ missionaryAgency: { name: existing.name.toUpperCase(), city: 'manaus' } })
     )
 
-    response.assertStatus(200)
+    response.assertStatus(201)
     assert.equal((response.body() as ApiBody).data.missionaryAgency.id, existing.id)
   })
 
@@ -187,7 +189,7 @@ test.group('Conta - cadastro de missionário', (group) => {
 
     const first = signupPayload({ missionaryAgencyId: agency.id })
     const created = await signup(client, first)
-    created.assertStatus(200)
+    created.assertStatus(201)
     const duplicate = await signup(
       client,
       signupPayload({ missionaryAgencyId: agency.id, email: first.email })

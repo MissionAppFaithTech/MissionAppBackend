@@ -72,6 +72,8 @@ export type ScannedRoutes = {
     'v1.missionary.admin.work_address.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.missionary.admin.donation_settings.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.missionary.admin.donation_settings.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'v1.admin.missionary_registrations.index': { paramsTuple?: []; params?: {} }
+    'v1.admin.missionary_approvals.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
   GET: {
     'health.live': { paramsTuple?: []; params?: {} }
@@ -98,6 +100,7 @@ export type ScannedRoutes = {
     'v1.following.index': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.missionary.donation_settings.show': { paramsTuple?: []; params?: {} }
     'v1.missionary.admin.donation_settings.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'v1.admin.missionary_registrations.index': { paramsTuple?: []; params?: {} }
   }
   HEAD: {
     'health.live': { paramsTuple?: []; params?: {} }
@@ -124,6 +127,7 @@ export type ScannedRoutes = {
     'v1.following.index': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.missionary.donation_settings.show': { paramsTuple?: []; params?: {} }
     'v1.missionary.admin.donation_settings.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'v1.admin.missionary_registrations.index': { paramsTuple?: []; params?: {} }
   }
   POST: {
     'v1.account.store': { paramsTuple?: []; params?: {} }
@@ -142,6 +146,7 @@ export type ScannedRoutes = {
     'v1.user_follows.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.post_likes.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'v1.missionary.profile.store': { paramsTuple?: []; params?: {} }
+    'v1.admin.missionary_approvals.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
   PUT: {
     'v1.impact_projects.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

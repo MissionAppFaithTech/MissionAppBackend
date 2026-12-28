@@ -146,6 +146,10 @@ paths:
     $ref: './missionary/openapi.yaml#/paths/~1faith-communities~1{id}'
   /public/missionaries/{username}:
     $ref: './missionary/openapi.yaml#/paths/~1public~1missionaries~1{username}'
+  /admin/missionaries:
+    $ref: './missionary/openapi.yaml#/paths/~1admin~1missionaries'
+  /admin/missionaries/{id}/approve:
+    $ref: './missionary/openapi.yaml#/paths/~1admin~1missionaries~1{id}~1approve'
 
 components:
   securitySchemes:

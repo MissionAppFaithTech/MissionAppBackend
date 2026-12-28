@@ -14,6 +14,7 @@ import type MediaAssetTransformer from '#transformers/media_asset_transformer'
 import type MissionaryAgencyTransformer from '#transformers/missionary_agency_transformer'
 import type MissionaryTransformer from '#transformers/missionary_transformer'
 import type MissionaryWorkAddressTransformer from '#transformers/missionary_work_address_transformer'
+import type PendingMissionaryTransformer from '#transformers/pending_missionary_transformer'
 import type PostImageTransformer from '#transformers/post_image_transformer'
 import type PostTransformer from '#transformers/post_transformer'
 import type PublicDonationTransformer from '#transformers/public_donation_transformer'
@@ -58,6 +59,10 @@ export namespace Data {
   export type MissionaryWorkAddress = InferData<MissionaryWorkAddressTransformer>
   export namespace MissionaryWorkAddress {
     export type Variants = InferVariants<MissionaryWorkAddressTransformer>
+  }
+  export type PendingMissionary = InferData<PendingMissionaryTransformer>
+  export namespace PendingMissionary {
+    export type Variants = InferVariants<PendingMissionaryTransformer>
   }
   export type PostImage = InferData<PostImageTransformer>
   export namespace PostImage {

@@ -1,5 +1,7 @@
 import type { IdentityType } from '#enums/missionary/identity_type'
+import { MissionaryStatus } from '#enums/missionary/missionary_status'
 import type { Gender } from '#enums/user/gender'
+import { MembershipStatus } from '#enums/user/membership_status'
 import { UserRole } from '#enums/user/user_role'
 import UserRegistered from '#events/user/user_registered'
 import FaithCommunity from '#models/faith_community'
@@ -47,8 +49,8 @@ type MissionarySignupPayload = {
 }
 
 /**
- * Cadastra um missionário numa única transação: conta já com role
- * MISSIONARY, perfil missionário e, quando o candidato não encontra a sua no
+ * Cadastra um missionário numa única transação: conta e perfil aguardando
+ * aprovação (ADR-0048) e, quando o candidato não encontra a sua no
  * catálogo, a agência e a comunidade de fé novas (registradas em nome dele).
  * Uma falha em qualquer etapa desfaz tudo — não sobra conta pela metade.
  *
@@ -82,8 +84,6 @@ export class MissionarySignupService {
       loader.load('agency').load('faithCommunity').load('workAddresses')
     })
 
-    // NOTE: só UserRegistered — com role MISSIONARY ele já envia o e-mail de
-    // boas-vindas e indexa o missionário; MissionaryProfileCreated indexaria de novo
     await UserRegistered.dispatch(
       result.user.id,
       result.user.fullName,
@@ -107,11 +107,12 @@ export class MissionarySignupService {
           passwordHash: password.asColumn(),
           birthDate: payload.birthDate.toISODate(),
           role: UserRole.MISSIONARY,
+          membershipStatus: MembershipStatus.PENDING_APPROVAL,
         },
         { client: trx }
       )
-      // NOTE: `create` não relê os defaults do banco (`membershipStatus`,
-      // `biography`...); sem o refresh a resposta e o JWT saem incompletos
+      // NOTE: `create` não relê os defaults do banco (`biography`...);
+      // sem o refresh a resposta sai incompleta
       await user.refresh()
 
       const missionaryAgencyId = await this.resolveAgency(user, payload, trx)
@@ -120,6 +121,7 @@ export class MissionarySignupService {
       const missionary = await Missionary.create(
         {
           userId: user.id,
+          status: MissionaryStatus.PENDING_APPROVAL,
           missionaryAgencyId,
           faithCommunityId,
           identityType: payload.identityType ?? null,

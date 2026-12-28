@@ -416,6 +416,18 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"missionaries"],[1,"id"],[0,"donation-settings"]],
     types: placeholder as Registry['v1.missionary.admin.donation_settings.update']['types'],
   },
+  'v1.admin.missionary_registrations.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/admin/missionaries',
+    tokens: [[0,"api"],[0,"v1"],[0,"admin"],[0,"missionaries"]],
+    types: placeholder as Registry['v1.admin.missionary_registrations.index']['types'],
+  },
+  'v1.admin.missionary_approvals.store': {
+    methods: ["POST"],
+    pattern: '/api/v1/admin/missionaries/:id/approve',
+    tokens: [[0,"api"],[0,"v1"],[0,"admin"],[0,"missionaries"],[1,"id"],[0,"approve"]],
+    types: placeholder as Registry['v1.admin.missionary_approvals.store']['types'],
+  },
 } as const satisfies Record<string, AdonisEndpoint>
 
 export { routes }

@@ -4,6 +4,10 @@
  */
 
 export const controllers = {
+  admin: {
+    MissionaryApprovals: () => import('#controllers/admin/missionary_approvals_controller'),
+    MissionaryRegistrations: () => import('#controllers/admin/missionary_registrations_controller'),
+  },
   auth: {
     AccessTokens: () => import('#controllers/auth/access_tokens_controller'),
     AllSessions: () => import('#controllers/auth/all_sessions_controller'),

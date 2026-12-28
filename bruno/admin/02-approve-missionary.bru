@@ -1,0 +1,20 @@
+meta {
+  name: Approve Missionary
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{base_url}}/api/v1/admin/missionaries/{{missionary_id}}/approve
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{auth_token}}
+}
+
+docs {
+  Libera o acesso do missionario, publica o perfil e avisa por e-mail. Responde 204,
+  inclusive se ja estava aprovado. Um administrador nao aprova o proprio cadastro.
+}

@@ -176,10 +176,11 @@ test.group('Capacidade de senhas - fila cheia (ADR-0047)', (group) => {
 
     await slots.release()
     const created = await pending
-    created.assertStatus(200)
+    created.assertStatus(201)
     const saved = await User.findByOrFail('username', payload.username)
     createdUsers.unshift(saved.id)
-    await expectStatus(login(client, payload.email, payload.password), 200)
+    // Senha certa: só falta a aprovação
+    await expectStatus(login(client, payload.email, payload.password), 403)
   }).timeout(10_000)
 
   test('quem fecha a conexão na espera sai da fila', async ({ assert }) => {

@@ -1,3 +1,4 @@
+import { MembershipStatus } from '#enums/user/membership_status'
 import MissionaryAgency from '#models/missionary_agency'
 import User from '#models/user'
 import { BlindIndex } from '#services/shared/crypto/blind_index'
@@ -494,10 +495,9 @@ test.group(
           missionaryAgencyId: agency.id,
           encryptedEnvelope: signupEnvelope,
         })
-      signupRes.assertStatus(200)
+      signupRes.assertStatus(201)
       const signupBody = signupRes.body() as unknown as {
         data: {
-          accessToken: string
           user: {
             id: string
             username: string
@@ -518,6 +518,9 @@ test.group(
       assert.match(rawUser.birth_date, /^kms:v1:[0-9a-f]{8}:/)
       assert.notEqual(rawUser.birth_date, '1991-08-22')
 
+      await User.query()
+        .where('id', signupBody.data.user.id)
+        .update({ membershipStatus: MembershipStatus.ACTIVE })
       const loginRes = await client
         .post(router.builder().make('v1.auth.access_tokens.store')!)
         .header('x-client-type', 'web')

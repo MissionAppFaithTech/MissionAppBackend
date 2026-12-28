@@ -12,10 +12,9 @@ export const listeners = {
     ProcessMediaAssetListener: () => import('#listeners/media_asset/process_media_asset_listener'),
   },
   missionary: {
-    IndexMissionaryOnProfileCreatedListener: () => import('#listeners/missionary/index_missionary_on_profile_created_listener'),
+    IndexMissionaryListener: () => import('#listeners/missionary/index_missionary_listener'),
   },
   user: {
-    IndexMissionaryListener: () => import('#listeners/user/index_missionary_listener'),
     RemoveMissionaryFromSearchListener: () => import('#listeners/user/remove_missionary_from_search_listener'),
     SendWelcomeEmailListener: () => import('#listeners/user/send_welcome_email_listener'),
   },
