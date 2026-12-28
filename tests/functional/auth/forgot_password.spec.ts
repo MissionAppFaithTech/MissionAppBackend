@@ -1,26 +1,21 @@
+import { SecurityNotificationStatus } from '#enums/security_notification/security_notification_status'
+import SecurityNotification from '#models/security_notification'
 import { createTestUser } from '#tests/functional/auth/helpers'
-import { PASSWORD_RESET_EMAIL_JOB_NAME } from '#constants/password_reset'
-import { findEncryptedEmailJob } from '#tests/helpers/email_queue_helper'
+import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
+import { findSecurityNotification } from '#tests/helpers/security_notification_helper'
 import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
 import { test } from '@japa/runner'
 
 /**
- * O envio em si (`mail.send`) roda em um worker separado, fora do processo de
- * teste — aqui só verificamos que o request enfileirou o job corretamente
- * (`PasswordResetRequested.dispatch` é aguardado dentro do request, então o
- * job já está no Redis quando a response volta). Cobertura do envio em si:
- * `tests/unit/jobs/auth/send_password_reset_email_job.spec.ts`.
- *
- * Filtra por `job.name` além do email — `emailQueue` é compartilhada entre
- * todos os tipos de email (ver `app/constants/mail.ts`).
+ * O envio roda em um worker separado: aqui só conferimos o aviso gravado junto
+ * com o token. Cobertura do envio: `tests/functional/security_notification`.
  */
-async function findEnqueuedJob(email: string) {
-  const match = await findEncryptedEmailJob(
-    PASSWORD_RESET_EMAIL_JOB_NAME,
-    (payload) => payload.email === email
+async function findResetNotification(email: string) {
+  return findSecurityNotification(
+    SecurityNotificationType.PASSWORD_RESET_REQUESTED,
+    (data) => data.email === email
   )
-  return match ? { data: match.data, remove: () => match.job.remove() } : null
 }
 
 test.group('Auth - esqueci minha senha', (group) => {
@@ -31,7 +26,7 @@ test.group('Auth - esqueci minha senha', (group) => {
     }
   })
 
-  test('enfileira o email de redefinição para email cadastrado', async ({ client, assert }) => {
+  test('grava o email de redefinição para email cadastrado', async ({ client, assert }) => {
     const { user } = await createTestUser()
 
     const response = await client
@@ -40,9 +35,7 @@ test.group('Auth - esqueci minha senha', (group) => {
 
     response.assertStatus(200)
 
-    const job = await findEnqueuedJob(user.email)
-    assert.isNotNull(job)
-    await job?.remove()
+    assert.isNotNull(await findResetNotification(user.email))
   })
 
   test('responde 200 mesmo para email não cadastrado — evita user enumeration', async ({
@@ -55,8 +48,25 @@ test.group('Auth - esqueci minha senha', (group) => {
 
     response.assertStatus(200)
 
-    const job = await findEnqueuedJob('ninguem-cadastrado@example.com')
-    assert.isNull(job)
+    assert.isNull(await findResetNotification('ninguem-cadastrado@example.com'))
+  })
+
+  test('um novo pedido cancela o link que ainda não foi enviado', async ({ client, assert }) => {
+    const { user } = await createTestUser()
+    const ask = () =>
+      client.post(router.builder().make('v1.auth.forgot_password.store')!).json({
+        login: user.email,
+      })
+
+    await ask()
+    const first = await findResetNotification(user.email)
+    await ask()
+    const second = await findResetNotification(user.email)
+
+    assert.notEqual(second?.data.resetUrl, first?.data.resetUrl)
+    const replaced = await SecurityNotification.findOrFail(first!.notification.id)
+    assert.equal(replaced.status, SecurityNotificationStatus.CANCELLED)
+    assert.isNull(replaced.payload)
   })
 
   test('rejeita login em formato inválido', async ({ client }) => {

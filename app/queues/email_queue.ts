@@ -1,12 +1,7 @@
 import { bullMQConnection } from '#config/redis'
 import { EMAIL_QUEUE_NAME } from '#constants/mail'
-import type { PASSWORD_RESET_EMAIL_JOB_NAME } from '#constants/password_reset'
 import { SENSITIVE_QUEUE_JOB_OPTIONS } from '#constants/queue'
-import type {
-  DONATION_SETTINGS_UPDATED_EMAIL_JOB_NAME,
-  EMAIL_CHANGED_EMAIL_JOB_NAME,
-  PASSWORD_CHANGED_EMAIL_JOB_NAME,
-} from '#constants/security_notification'
+import type { SECURITY_NOTIFICATION_EMAIL_JOB_NAME } from '#constants/security_notification'
 import type { WELCOME_EMAIL_JOB_NAME } from '#constants/welcome_email'
 import {
   isSealedQueuePayload,
@@ -14,19 +9,14 @@ import {
   sealQueuePayload,
 } from '#services/shared/crypto/queue_payload_cipher'
 import type { SealedQueueJobData } from '#services/shared/crypto/queue_payload_cipher'
-import type { PasswordChangedPayload } from '#types/events/auth/password_changed'
-import type { PasswordResetRequestedPayload } from '#types/events/auth/password_reset_requested'
-import type { DonationSettingsUpdatedPayload } from '#types/events/financial_config/donation_settings_updated'
-import type { EmailChangedPayload } from '#types/events/user/email_changed'
 import type { UserRegisteredPayload } from '#types/events/user/user_registered'
+import type { SecurityNotificationJobPayload } from '#types/services/security_notification/security_notification'
 import { Queue } from 'bullmq'
+import type { JobsOptions } from 'bullmq'
 
 export type EmailJobPayloadMap = {
-  [PASSWORD_RESET_EMAIL_JOB_NAME]: PasswordResetRequestedPayload
   [WELCOME_EMAIL_JOB_NAME]: UserRegisteredPayload
-  [PASSWORD_CHANGED_EMAIL_JOB_NAME]: PasswordChangedPayload
-  [EMAIL_CHANGED_EMAIL_JOB_NAME]: EmailChangedPayload
-  [DONATION_SETTINGS_UPDATED_EMAIL_JOB_NAME]: DonationSettingsUpdatedPayload
+  [SECURITY_NOTIFICATION_EMAIL_JOB_NAME]: SecurityNotificationJobPayload
 }
 
 export type EmailJobName = keyof EmailJobPayloadMap
@@ -45,13 +35,15 @@ export const emailQueue = new Queue<SealedQueueJobData, void, EmailJobName>(EMAI
 
 /**
  * Cifra o payload do e-mail com AAD `(email, jobName)` e enfileira no DragonflyDB.
+ * `options` substitui os padrões da fila (ex.: `jobId` e tentativa única dos avisos).
  */
 export async function enqueueEmailJob<Name extends EmailJobName>(
   jobName: Name,
-  payload: EmailJobPayloadMap[Name]
+  payload: EmailJobPayloadMap[Name],
+  options?: JobsOptions
 ): Promise<void> {
   const sealed = await sealQueuePayload(EMAIL_QUEUE_NAME, jobName, payload)
-  await emailQueue.add(jobName, sealed)
+  await emailQueue.add(jobName, sealed, options)
 }
 
 /**

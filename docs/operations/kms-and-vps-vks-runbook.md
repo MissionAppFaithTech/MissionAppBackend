@@ -116,5 +116,5 @@ Quando migrar para múltiplas réplicas em VKS / Kubernetes:
    - `readinessProbe.httpGet.path: /health/ready`
 3. **Segredos compartilhados entre réplicas:**
    - Todas as réplicas da API compartilham o mesmo `SECURITY_ENVELOPE_PRIVATE_KEY`, `PII_BLIND_INDEX_KEY`, `BFF_SHARED_SECRET`, DragonflyDB (anti-replay `jti` + filas BullMQ cifradas) e OpenBao Transit.
-4. **Workers BullMQ (`node ace queue:workers`):**
+4. **Workers BullMQ (`node ace queue:workers` e `node ace queue:security-notifications`, ver [avisos de segurança](./security-notifications.md)):**
    - Podem escalar independentemente da API; cada worker decifra payloads de `emailQueue` via KMS antes de chamar o provedor SMTP e remove os jobs imediatamente após conclusão/falha.

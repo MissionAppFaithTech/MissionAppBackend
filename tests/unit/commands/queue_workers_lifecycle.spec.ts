@@ -1,5 +1,6 @@
 import QueueCountersSync from '../../../commands/queue_counters_sync.ts'
 import QueueRefreshTokensCleanup from '../../../commands/queue_refresh_tokens_cleanup.ts'
+import QueueSecurityNotifications from '../../../commands/queue_security_notifications.ts'
 import QueueWorkers from '../../../commands/queue_workers.ts'
 import { test } from '@japa/runner'
 import { spawn } from 'node:child_process'
@@ -47,13 +48,19 @@ test.group('workers BullMQ — ciclo de vida', () => {
       { title: 'queue:workers', command: QueueWorkers },
       { title: 'queue:refresh-tokens-cleanup', command: QueueRefreshTokensCleanup },
       { title: 'queue:counters-sync', command: QueueCountersSync },
+      { title: 'queue:security-notifications', command: QueueSecurityNotifications },
     ])
     .run(({ assert }, { command }) => {
       assert.isTrue(command.options.startApp)
     })
 
   test('{$self} encerra com sucesso ao receber SIGTERM')
-    .with(['queue:workers', 'queue:refresh-tokens-cleanup', 'queue:counters-sync'])
+    .with([
+      'queue:workers',
+      'queue:refresh-tokens-cleanup',
+      'queue:counters-sync',
+      'queue:security-notifications',
+    ])
     .run(async ({ assert }, commandName) => {
       assert.equal(await exitCodeAfterSigterm(commandName), 0)
     })

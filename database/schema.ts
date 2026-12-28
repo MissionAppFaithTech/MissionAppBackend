@@ -540,6 +540,48 @@ export class RefreshTokenSchema extends BaseModel {
   declare userId: string
 }
 
+export class SecurityNotificationSchema extends BaseModel {
+  static $columns = [
+    'attempts',
+    'createdAt',
+    'eventType',
+    'expiresAt',
+    'finishedAt',
+    'id',
+    'nextAttemptAt',
+    'payload',
+    'reservedUntil',
+    'status',
+    'updatedAt',
+    'userId',
+  ] as const
+  $columns = SecurityNotificationSchema.$columns
+  @column()
+  declare attempts: number
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare eventType: string
+  @column.dateTime()
+  declare expiresAt: DateTime | null
+  @column.dateTime()
+  declare finishedAt: DateTime | null
+  @column({ isPrimary: true })
+  declare id: string
+  @column.dateTime()
+  declare nextAttemptAt: DateTime
+  @column()
+  declare payload: string | null
+  @column.dateTime()
+  declare reservedUntil: DateTime | null
+  @column()
+  declare status: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare userId: string | null
+}
+
 export class UserActionAuditSchema extends BaseModel {
   static $columns = [
     'actionType',
