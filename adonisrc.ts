@@ -60,6 +60,7 @@ export default defineConfig({
     () => import('@dirupt/adonis-lucid-filter/provider'),
     () => import('#providers/cache_provider'),
     () => import('#providers/rate_limit_provider'),
+    () => import('#providers/session_provider'),
     () => import('#providers/crypto_provider'),
     () => import('#providers/elasticsearch_provider'),
     () => import('@adonisjs/mail/mail_provider'),

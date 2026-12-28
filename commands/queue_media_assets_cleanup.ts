@@ -18,7 +18,7 @@ export default class QueueMediaAssetsCleanup extends BaseCommand {
     const queue = new Queue(QUEUE_NAME, { connection: bullMQConnection })
 
     // NOTE: `upsertJobScheduler` é idempotente pelo id do scheduler — reiniciar o
-    // worker não duplica o agendamento (mesmo padrão de queue:refresh-tokens-cleanup)
+    // worker não duplica o agendamento (mesmo padrão de queue:auth-cleanup)
     await queue.upsertJobScheduler(
       JOB_NAME,
       { pattern: MEDIA_ASSETS_CLEANUP_CRON_SCHEDULE },

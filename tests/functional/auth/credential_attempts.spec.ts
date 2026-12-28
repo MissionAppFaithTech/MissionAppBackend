@@ -4,10 +4,11 @@ import { purgeCredentialAttempts } from '#jobs/auth/purge_credential_attempts_jo
 import AuthLoginAttempt from '#models/auth_login_attempt'
 import AuthReauthAttempt from '#models/auth_reauth_attempt'
 import MissionaryAgency from '#models/missionary_agency'
-import RefreshToken from '#models/refresh_token'
+import AuthSession from '#models/auth_session'
 import User from '#models/user'
 import UserActionAudit from '#models/user_action_audit'
-import { AuthRevocationService } from '#services/auth/auth_revocation_service'
+import { failSessionRemoval, refreshAs, siteHeaders } from '#tests/helpers/browser_helper'
+import type { IssuedSession } from '#types/services/auth/session'
 import { LoginAttemptService } from '#services/auth/login_attempt_service'
 import { PasswordResetService } from '#services/auth/password_reset_service'
 import { ChangePasswordService } from '#services/user/change_password_service'
@@ -71,17 +72,6 @@ async function countVerifications(fn: () => Promise<void>): Promise<number> {
     return count
   } finally {
     argon.verify = original
-  }
-}
-
-/** Dragonfly fora do ar na hora de encerrar as sessões. */
-function failRevocation(): () => void {
-  const original = AuthRevocationService.prototype.bumpAuthVersion
-  AuthRevocationService.prototype.bumpAuthVersion = async () => {
-    throw new Error('Dragonfly fora do ar')
-  }
-  return () => {
-    AuthRevocationService.prototype.bumpAuthVersion = original
   }
 }
 
@@ -150,9 +140,8 @@ test.group('Credenciais - tentativas e mudanças de identidade (ADR-0048)', (gro
   }) => {
     const { user, password } = await createUser()
     const session = await login(client, user.email, password)
-    const { accessToken, refreshToken } = (
-      session.body() as { data: { accessToken: string; refreshToken: string } }
-    ).data
+    const issued = (session.body() as { data: IssuedSession }).data
+    const { accessToken } = issued
     const [wrongChange] = sensitiveActions(client, accessToken, randomPassword())
     for (let i = 0; i < 5; i++) {
       const wrong = await wrongChange()
@@ -167,9 +156,9 @@ test.group('Credenciais - tentativas e mudanças de identidade (ADR-0048)', (gro
     other.assertStatus(200)
     const logout = await client
       .delete(urlOf('v1.auth.access_tokens.destroy'))
-      .bearerToken(accessToken)
-      .json({ refreshToken })
-    logout.assertStatus(200)
+      .headers(siteHeaders(issued))
+      .json({ fid: issued.session.fid })
+    logout.assertStatus(204)
 
     // Passados os 15 minutos, a conta volta a poder confirmar
     await AuthReauthAttempt.query()
@@ -332,10 +321,7 @@ test.group('Credenciais - tentativas e mudanças de identidade (ADR-0048)', (gro
       await login(client, user.email, password),
       await login(client, user.email, password),
     ]
-    const tokens = sessions.map(
-      (response) =>
-        (response.body() as { data: { accessToken: string; refreshToken: string } }).data
-    )
+    const tokens = sessions.map((response) => (response.body() as { data: IssuedSession }).data)
     const email = `trocado_${Date.now()}@example.com`
 
     const changed = await client
@@ -344,13 +330,11 @@ test.group('Credenciais - tentativas e mudanças de identidade (ADR-0048)', (gro
       .json({ currentPassword: password, email })
     changed.assertStatus(200)
 
-    for (const { accessToken, refreshToken } of tokens) {
-      const profile = await client.get(urlOf('v1.profile.show')).bearerToken(accessToken)
+    for (const issued of tokens) {
+      const profile = await client.get(urlOf('v1.profile.show')).bearerToken(issued.accessToken)
       profile.assertStatus(401)
-      const refresh = await client
-        .post(urlOf('v1.auth.refresh_tokens.store'))
-        .json({ refreshToken })
-      assert.notEqual(refresh.status(), 200)
+      const refresh = await refreshAs(client, issued)
+      refresh.assertStatus(401)
     }
     const newPassword = randomPassword()
     const oldLink = await client.patch(urlOf('v1.auth.reset_password.update')).json({
@@ -377,12 +361,12 @@ test.group('Credenciais - tentativas e mudanças de identidade (ADR-0048)', (gro
     const { user, password } = await createMissionary()
     const token = await loginAs(client, user, password)
     const before = await reload(user)
-    cleanup(failRevocation())
+    cleanup(await failSessionRemoval())
 
     const [changePassword, changeEmail, closeAccount] = sensitiveActions(client, token, password)
     for (const action of [changePassword, changeEmail, closeAccount]) {
       const response = await action()
-      response.assertStatus(500)
+      response.assertStatus(503)
     }
 
     const after = await reload(user)
@@ -390,7 +374,7 @@ test.group('Credenciais - tentativas e mudanças de identidade (ADR-0048)', (gro
     assert.equal(after.email, before.email)
     assert.isNull(after.deletedAt)
     assert.isEmpty(await UserActionAudit.query().where('targetId', user.id))
-    assert.lengthOf(await RefreshToken.query().where('userId', user.id).whereNull('revokedAt'), 1)
+    assert.lengthOf(await AuthSession.query().where('userId', user.id).whereNull('revokedAt'), 1)
   })
 
   test('a limpeza remove só as tentativas com mais de um dia', async ({ assert }) => {

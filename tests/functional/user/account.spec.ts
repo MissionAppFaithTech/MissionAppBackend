@@ -7,6 +7,7 @@ import User from '#models/user'
 import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
 import { randomPassword } from '#tests/functional/auth/helpers'
+import { BROWSER_BINDING_HEADER } from '#utils/browser_binding'
 import { test } from '@japa/runner'
 import { randomBytes } from 'node:crypto'
 import { v7 as uuidv7 } from 'uuid'
@@ -64,7 +65,7 @@ test.group('Conta - criação', (group) => {
       passwordConfirmation: SIGNUP_PASSWORD,
     })
 
-    response.assertStatus(200)
+    response.assertStatus(201)
 
     const job = await findEnqueuedJob(email)
     assert.isNotNull(job)
@@ -95,7 +96,7 @@ test.group('Conta - criação', (group) => {
       passwordConfirmation: password,
     })
 
-    response.assertStatus(200)
+    response.assertStatus(201)
     const { user, accessToken } = (
       response.body() as {
         data: {
@@ -132,7 +133,7 @@ test.group('Conta - criação', (group) => {
       password: SIGNUP_PASSWORD,
       passwordConfirmation: SIGNUP_PASSWORD,
     })
-    response.assertStatus(200)
+    response.assertStatus(201)
 
     const profile = await client.get(
       router.builder().params({ username }).make('v1.public.supporters.show')!
@@ -146,13 +147,16 @@ test.group('Conta - criação', (group) => {
     await job?.remove()
   })
 
-  test('header de cliente inválido responde 422 sem criar a conta', async ({ client, assert }) => {
+  test('sem a identificação do navegador responde 400 sem criar a conta', async ({
+    client,
+    assert,
+  }) => {
     const email = `test_${uuidv7()}@example.com`
     const password = randomBytes(12).toString('base64url')
 
     const response = await client
       .post(router.builder().make('v1.account.store')!)
-      .header('x-client-type', 'geladeira')
+      .header(BROWSER_BINDING_HEADER, 'invalido')
       .json({
         fullName: 'Test User',
         username: `test_${uuidv7().replaceAll('-', '').slice(0, 20)}`,
@@ -163,7 +167,7 @@ test.group('Conta - criação', (group) => {
         passwordConfirmation: password,
       })
 
-    response.assertStatus(422)
+    response.assertStatus(400)
     assert.isNull(await User.findByEmail(email))
     assert.isNull(await findEnqueuedJob(email))
   })

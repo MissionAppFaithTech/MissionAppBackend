@@ -10,23 +10,34 @@ post {
   auth: none
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
+    "sub": "{{session_sub}}",
+    "fid": "{{session_fid}}",
+    "writerEpoch": "{{session_epoch}}",
+    "generation": {{session_generation}},
     "refreshToken": "{{refresh_token}}"
   }
 }
 
+vars:post-response {
+  auth_token: res.body.data.accessToken
+  refresh_token: res.body.data.refreshToken
+  session_context: res.body.data.session.contextId
+  session_sub: res.body.data.session.sub
+  session_fid: res.body.data.session.fid
+  session_epoch: res.body.data.session.writerEpoch
+  session_generation: res.body.data.session.generation
+}
+
 docs {
-  Rotaciona o refresh token e emite um novo access token. O refresh token
-  sempre vai no corpo da requisição — não existe mais fallback via cookie
-  (a API não é consumida diretamente por um browser; ver ADR-0023).
+  Renova a sessão (ADR-0049). Só o servidor do site: exige `bff_shared_secret`.
 
-  A rotação é idempotente dentro da janela de tolerância (ADR-0035, 30 s):
-  reenviar um refresh token já rotacionado, do mesmo dispositivo
-  (x-client-type e x-device-name), devolve o refresh token atual da sessão.
-  Fora da janela ou de outro dispositivo, o reuso invalida toda a família de
-  tokens (detecção de roubo, ADR-0023). Pode responder 503
-  (E_REFRESH_UNAVAILABLE) se o cache da janela estiver indisponível.
-
-  Preencha `refresh_token` com o valor retornado por um Login anterior.
+  Cada segredo vale uma única vez, sem tolerância. Reenviar um já usado responde 401
+  E_REFRESH_REUSED e encerra todas as sessões da conta. A resposta já preenche as
+  variáveis com o par novo.
 }

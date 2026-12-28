@@ -10,7 +10,7 @@ import type { IssuedSession, RefreshInput } from '#types/services/auth/session'
 import type User from '#models/user'
 import { browserBinding, newRefreshSecret } from '#utils/session_secret'
 import db from '@adonisjs/lucid/services/db'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 
 export const randomSigningKey = () => randomBytes(32).toString('base64url')
 
@@ -26,6 +26,10 @@ export function testTokenConfig(
     ...overrides,
   })
 }
+
+/** O que o site envia no lugar da prova: o SHA-256 dela. */
+export const proofDigestOf = (proof: string) =>
+  createHash('sha256').update(proof).digest('base64url')
 
 /** Um navegador: a prova dele nunca muda durante a sessão. */
 export const newBrowser = () => browserBinding(newRefreshSecret())!
@@ -58,6 +62,7 @@ export function refreshInputOf(
     userId: session.sub,
     familyId: session.fid,
     contextId: session.contextId,
+    writerEpoch: session.writerEpoch,
     binding,
     generation: session.generation,
     refreshToken,

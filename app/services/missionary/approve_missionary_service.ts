@@ -1,3 +1,5 @@
+import { UserRole } from '#enums/user/user_role'
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import { MissionaryStatus } from '#enums/missionary/missionary_status'
 import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
 import { MembershipStatus } from '#enums/user/membership_status'
@@ -14,7 +16,6 @@ import { postsPublicCache } from '#services/post/posts_service'
 import { SecurityNotificationsService } from '#services/security_notification/security_notifications_service'
 import { settleAll } from '#utils/settle_all'
 import { AuthorizationResponse, errors } from '@adonisjs/bouncer'
-import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { DateTime } from 'luxon'
 
@@ -37,7 +38,16 @@ export class ApproveMissionaryService {
    * await new ApproveMissionaryService().execute(admin, missionary.id, { ipAddress })
    */
   async execute(actor: User, missionaryId: string, context: ApprovalContext): Promise<void> {
-    const approved = await db.transaction((trx) => this.approve(actor, missionaryId, context, trx))
+    // Antes de travar qualquer conta: só um administrador chega às travas
+    if (actor.role !== UserRole.ADMIN) {
+      throw new errors.E_AUTHORIZATION_FAILURE(AuthorizationResponse.deny())
+    }
+
+    const approved = await authorizedTransaction(
+      actor,
+      (trx) => this.approve(actor, missionaryId, context, trx),
+      { changesAccount: true }
+    )
     if (!approved) return
 
     await settleAll([impactProjectsPublicCache.invalidate(), postsPublicCache.invalidate()])

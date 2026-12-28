@@ -477,7 +477,7 @@ flowchart LR
       <tr>
          <td><a href="./0023-estrategia-de-autenticacao-jwt-hibrido-com-revogacao-via-dragonflydb.md">ADR-0023</a></td>
          <td align="left">Estratégia de Autenticação: JWT Híbrido com Revogação via DragonflyDB</td>
-         <td>🔵 Em Uso</td>
+         <td>🔵 Em Uso (tokens e revogação substituídos pelo ADR-0049)</td>
       </tr>
       <tr>
          <td><a href="./0024-convencao-de-documentacao-de-codigo-com-jsdoc.md">ADR-0024</a></td>
@@ -537,7 +537,7 @@ flowchart LR
       <tr>
          <td><a href="./0035-rotacao-idempotente-de-refresh-token-com-janela-de-tolerancia.md">ADR-0035</a></td>
          <td align="left">Rotação Idempotente de Refresh Token com Janela de Tolerância</td>
-         <td>🟢 Aceito</td>
+         <td>🟠 Substituído pelo ADR-0049</td>
       </tr>
       <tr>
          <td><a href="./0036-perfil-publico-anonimo-e-orcamento-de-rate-limit-do-servidor-do-bff.md">ADR-0036</a></td>
@@ -552,7 +552,7 @@ flowchart LR
       <tr>
          <td><a href="./0038-uma-sessao-por-aparelho.md">ADR-0038</a></td>
          <td align="left">Uma Sessão por Aparelho</td>
-         <td>🟢 Aceito</td>
+         <td>🟠 Substituído pelo ADR-0049</td>
       </tr>
       <tr>
          <td><a href="./0039-pix-somente-com-chave.md">ADR-0039</a></td>

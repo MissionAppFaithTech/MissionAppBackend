@@ -2,7 +2,7 @@
 
 ## Dados
 
-- **Status:** 🔵 Em Uso
+- **Status:** 🔵 Em Uso (tokens, revogação, prazos e entrega de tokens substituídos pelo [ADR-0049](./0049-sessoes-de-uso-unico-com-escritor-isolado.md); a redefinição de senha continua)
 - **Data:** 2026-06-14
 - **Proponentes:** [Allber Ferreira](https://github.com/AFSFerreira)
 

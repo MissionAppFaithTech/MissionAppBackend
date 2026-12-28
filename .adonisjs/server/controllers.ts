@@ -24,6 +24,7 @@ export const controllers = {
   Health: () => import('#controllers/health_controller'),
   impactProject: {
     ImpactProjects: () => import('#controllers/impact_project/impact_projects_controller'),
+    ViewerImpactProjects: () => import('#controllers/impact_project/viewer_impact_projects_controller'),
   },
   mediaAsset: {
     MediaAssets: () => import('#controllers/media_asset/media_assets_controller'),
@@ -43,6 +44,7 @@ export const controllers = {
     Feeds: () => import('#controllers/post/feeds_controller'),
     PostLikes: () => import('#controllers/post/post_likes_controller'),
     Posts: () => import('#controllers/post/posts_controller'),
+    ViewerPosts: () => import('#controllers/post/viewer_posts_controller'),
   },
   security: {
     EnvelopeKeys: () => import('#controllers/security/envelope_keys_controller'),

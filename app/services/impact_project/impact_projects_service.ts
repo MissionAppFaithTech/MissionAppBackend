@@ -1,3 +1,4 @@
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import { MediaAssetPurpose } from '#enums/media_asset/media_asset_purpose'
 import { UserRole } from '#enums/user/user_role'
 import MediaAssetsDiscarded from '#events/media_asset/media_assets_discarded'
@@ -14,7 +15,6 @@ import { ResolveMissionaryService } from '#services/missionary/resolve_missionar
 import { PublicReadCache } from '#services/shared/cache/public_read_cache'
 import { paginateByCursor } from '#utils/cursor_pagination'
 import { escapeLike } from '#utils/escape_like'
-import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 
@@ -109,7 +109,7 @@ export class ImpactProjectsService {
   async create(actor: User, payload: CreateImpactProjectPayload): Promise<ImpactProject> {
     const missionary = await new ResolveMissionaryService().execute(actor, payload.missionaryId)
 
-    const project = await db.transaction(async (trx) => {
+    const project = await authorizedTransaction(actor, async (trx) => {
       // NOTE: serializa criações simultâneas do mesmo missionário — sem o lock,
       // as duas veriam "nenhum projeto" e a segunda cairia na unique constraint
       // em vez do 409 documentado
@@ -149,7 +149,7 @@ export class ImpactProjectsService {
     id: string,
     payload: UpdateImpactProjectPayload
   ): Promise<ImpactProject> {
-    const discarded = await db.transaction(async (trx) => {
+    const discarded = await authorizedTransaction(actor, async (trx) => {
       const project = await this.findForWrite(actor, id, trx)
 
       const coverChanged =
@@ -183,7 +183,7 @@ export class ImpactProjectsService {
   }
 
   async destroy(actor: User, id: string): Promise<void> {
-    const discarded = await db.transaction(async (trx) => {
+    const discarded = await authorizedTransaction(actor, async (trx) => {
       const project = await this.findForWrite(actor, id, trx)
 
       await project.delete()

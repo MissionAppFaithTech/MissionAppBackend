@@ -134,6 +134,30 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"feed"]],
     types: placeholder as Registry['v1.feeds.index']['types'],
   },
+  'v1.viewer_posts.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/viewer/posts',
+    tokens: [[0,"api"],[0,"v1"],[0,"viewer"],[0,"posts"]],
+    types: placeholder as Registry['v1.viewer_posts.index']['types'],
+  },
+  'v1.viewer_posts.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/viewer/posts/:id',
+    tokens: [[0,"api"],[0,"v1"],[0,"viewer"],[0,"posts"],[1,"id"]],
+    types: placeholder as Registry['v1.viewer_posts.show']['types'],
+  },
+  'v1.viewer_impact_projects.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/viewer/impact-projects',
+    tokens: [[0,"api"],[0,"v1"],[0,"viewer"],[0,"impact-projects"]],
+    types: placeholder as Registry['v1.viewer_impact_projects.index']['types'],
+  },
+  'v1.viewer_impact_projects.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/viewer/impact-projects/:id',
+    tokens: [[0,"api"],[0,"v1"],[0,"viewer"],[0,"impact-projects"],[1,"id"]],
+    types: placeholder as Registry['v1.viewer_impact_projects.show']['types'],
+  },
   'v1.missionary_agencies.index': {
     methods: ["GET","HEAD"],
     pattern: '/api/v1/missionary-agencies',
@@ -242,23 +266,17 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"auth"],[0,"reset-password"]],
     types: placeholder as Registry['v1.auth.reset_password.update']['types'],
   },
-  'v1.auth.sessions.index': {
+  'v1.auth.session.show': {
     methods: ["GET","HEAD"],
-    pattern: '/api/v1/auth/sessions',
-    tokens: [[0,"api"],[0,"v1"],[0,"auth"],[0,"sessions"]],
-    types: placeholder as Registry['v1.auth.sessions.index']['types'],
+    pattern: '/api/v1/auth/session',
+    tokens: [[0,"api"],[0,"v1"],[0,"auth"],[0,"session"]],
+    types: placeholder as Registry['v1.auth.session.show']['types'],
   },
   'v1.auth.all_sessions.destroy': {
     methods: ["DELETE"],
     pattern: '/api/v1/auth/sessions',
     tokens: [[0,"api"],[0,"v1"],[0,"auth"],[0,"sessions"]],
     types: placeholder as Registry['v1.auth.all_sessions.destroy']['types'],
-  },
-  'v1.auth.sessions.destroy': {
-    methods: ["DELETE"],
-    pattern: '/api/v1/auth/sessions/:familyId',
-    tokens: [[0,"api"],[0,"v1"],[0,"auth"],[0,"sessions"],[1,"familyId"]],
-    types: placeholder as Registry['v1.auth.sessions.destroy']['types'],
   },
   'v1.internal.auth.browser_admission.store': {
     methods: ["POST"],

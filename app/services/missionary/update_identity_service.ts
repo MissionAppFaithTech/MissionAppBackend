@@ -1,9 +1,9 @@
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import type Missionary from '#models/missionary'
 import type User from '#models/user'
 import type { IdentityType } from '#enums/missionary/identity_type'
 import { IdentityDocumentService } from '#services/missionary/identity_document_service'
 import { uniqueViolationFieldError } from '#utils/unique_violation_field_error'
-import db from '@adonisjs/lucid/services/db'
 import { ResolveMissionaryService } from './resolve_missionary_service.ts'
 
 type UpdateMissionaryIdentityPayload = {
@@ -30,7 +30,7 @@ export class UpdateMissionaryIdentityService {
     )
 
     try {
-      return await db.transaction(async (trx) => {
+      return await authorizedTransaction(actor, async (trx) => {
         missionary.useTransaction(trx)
         missionary.merge({
           identityType: payload.identityType,

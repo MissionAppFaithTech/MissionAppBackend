@@ -50,9 +50,10 @@ jobs:
         run: |
           cp .env.example .env
           # Segredos que o .env.example deixa vazios: aleatórios a cada execução.
-          for name in APP_KEY FINANCIAL_DATA_ENCRYPTION_KEY PII_ENCRYPTION_KEY PII_BLIND_INDEX_KEY JWT_SECRET REDIS_PASSWORD RESEND_API_KEY; do
+          for name in APP_KEY FINANCIAL_DATA_ENCRYPTION_KEY PII_ENCRYPTION_KEY PII_BLIND_INDEX_KEY REDIS_PASSWORD REFRESH_ROUTING_KEY RESEND_API_KEY; do
             echo "$name=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           done
+          echo "JWT_KEYS_JSON={\"k1\":\"$(openssl rand 32 | basenc --base64url | tr -d '=')\"}" >> "$GITHUB_ENV"
       - name: Confere o registro de rotas sem Dragonfly e o contrato servido pelo build
         timeout-minutes: 2
         run: |
@@ -116,9 +117,10 @@ jobs:
         run: |
           cp .env.example .env
           # Segredos que o .env.example deixa vazios ou de exemplo: aleatórios a cada execução.
-          for name in APP_KEY FINANCIAL_DATA_ENCRYPTION_KEY PII_ENCRYPTION_KEY PII_BLIND_INDEX_KEY JWT_SECRET REDIS_PASSWORD REFRESH_WRITER_PASSWORD REFRESH_ROUTING_KEY RESEND_API_KEY S3_SECRET_KEY; do
+          for name in APP_KEY FINANCIAL_DATA_ENCRYPTION_KEY PII_ENCRYPTION_KEY PII_BLIND_INDEX_KEY REDIS_PASSWORD REFRESH_WRITER_PASSWORD REFRESH_ROUTING_KEY RESEND_API_KEY S3_SECRET_KEY; do
             echo "$name=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           done
+          echo "JWT_KEYS_JSON={\"k1\":\"$(openssl rand 32 | basenc --base64url | tr -d '=')\"}" >> "$GITHUB_ENV"
       # NOTE: Dragonfly e MinIO via `docker run` porque precisam de argumentos de
       # linha de comando (`services` não aceita). `allow-undeclared-keys` é exigido
       # pelos scripts Lua do BullMQ.

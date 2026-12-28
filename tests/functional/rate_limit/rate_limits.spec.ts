@@ -1,6 +1,8 @@
 import { USER_POLICY_BY_ROUTE } from '#constants/rate_limit'
 import { createTestUser } from '#tests/functional/auth/helpers'
-import { loginAs } from '#tests/functional/media_asset/helpers'
+import { refreshAs, siteHeaders } from '#tests/helpers/browser_helper'
+import type { IssuedSession } from '#types/services/auth/session'
+import type { ApiClient } from '@japa/api-client'
 import { createActiveMissionary } from '#tests/functional/follower/helpers'
 import { uniqueClientIp } from '#tests/functional/missionary/helpers'
 import { expectStatus, withLimiterDown, withPaceLimit } from '#tests/functional/rate_limit/helpers'
@@ -21,6 +23,8 @@ const url = {
   completion: (id: string) =>
     router.builder().params({ id }).make('v1.media_upload_completions.store')!,
   logout: () => router.builder().make('v1.auth.access_tokens.destroy')!,
+  session: () => router.builder().make('v1.auth.session.show')!,
+  viewerProjects: () => router.builder().make('v1.viewer_impact_projects.index')!,
   impactProjects: () => router.builder().make('v1.impact_projects.index')!,
   impactProject: (id: string) => router.builder().params({ id }).make('v1.impact_projects.show')!,
   publicProfile: (username: string) =>
@@ -28,9 +32,13 @@ const url = {
   agencies: () => router.builder().make('v1.missionary_agencies.index')!,
 }
 
-async function loggedUser(client: Parameters<typeof loginAs>[0]) {
+async function loggedUser(client: ApiClient) {
   const { user, password } = await createTestUser()
-  return { user, token: await loginAs(client, user, password) }
+  const response = await client
+    .post(router.builder().make('v1.auth.access_tokens.store')!)
+    .json({ login: user.email, password })
+  const issued = (response.body() as { data: IssuedSession }).data
+  return { user, issued, token: issued.accessToken }
 }
 
 test.group('Rate limit - usuário autenticado (ADR-0047)', (group) => {
@@ -133,38 +141,69 @@ test.group('Rate limit - usuário autenticado (ADR-0047)', (group) => {
   })
 
   test('sair não consome o limite de escritas', async ({ client }) => {
-    const { token } = await loggedUser(client)
+    const { token, issued } = await loggedUser(client)
 
     await withPaceLimit('user_write', 1, async () => {
       await client.patch(url.updateProfile()).bearerToken(token).json({})
       await expectStatus(client.patch(url.updateProfile()).bearerToken(token).json({}), 429)
 
-      const logout = await client.delete(url.logout()).bearerToken(token).json({})
-      logout.assertStatus(422)
+      const logout = await client
+        .delete(url.logout())
+        .headers(siteHeaders(issued))
+        .json({ fid: issued.session.fid })
+      logout.assertStatus(204)
     })
   })
 
-  test('leitura pública logada conta no limite do usuário, nunca no do IP', async ({ client }) => {
+  test('a leitura pública conta pelo IP, com ou sem token; a privada, pela pessoa', async ({
+    client,
+  }) => {
     const ip = uniqueClientIp()
     const { token } = await loggedUser(client)
-    const list = () => client.get(url.impactProjects()).header('X-Forwarded-For', ip)
+    const other = await loggedUser(client)
+    const shared = () => client.get(url.impactProjects()).header('X-Forwarded-For', ip)
+    const own = () => client.get(url.viewerProjects()).header('X-Forwarded-For', ip)
 
     await withPaceLimit('public_content', 1, async () => {
-      await expectStatus(list().bearerToken(token), 200)
-      await expectStatus(list().bearerToken(token), 200)
-      await expectStatus(list(), 200)
-      await expectStatus(list(), 429)
+      await expectStatus(shared().bearerToken(token), 200)
+      await expectStatus(shared().bearerToken('token-invalido'), 429)
+      await expectStatus(shared(), 429)
+      await expectStatus(own().bearerToken(token), 200)
+    })
+    await withPaceLimit('user_read', 1, async () => {
+      await expectStatus(own().bearerToken(other.token), 200)
+      await expectStatus(own().bearerToken(other.token), 429)
     })
   })
 
-  test('token inválido é tratado como anônimo e conta pelo IP', async ({ client }) => {
-    const ip = uniqueClientIp()
-    const list = () =>
-      client.get(url.impactProjects()).header('X-Forwarded-For', ip).bearerToken('token-invalido')
+  test('um token recusado não gasta o limite de ninguém', async ({ client }) => {
+    const { token } = await loggedUser(client)
+    const altered = `${token.slice(0, -4)}AAAA`
 
-    await withPaceLimit('public_content', 1, async () => {
-      await expectStatus(list(), 200)
-      await expectStatus(list(), 429)
+    await withPaceLimit('user_read', 1, async () => {
+      await expectStatus(client.get(url.profile()).bearerToken(altered), 401)
+      await expectStatus(client.get(url.profile()).bearerToken(token), 200)
+    })
+  })
+
+  test('conferir a sessão e renovar têm limites próprios, por conta e por sessão', async ({
+    client,
+  }) => {
+    const { token, issued } = await loggedUser(client)
+    const other = await loggedUser(client)
+    const check = () => client.get(url.session()).bearerToken(token)
+
+    await withPaceLimit('session_check', 1, async () => {
+      await expectStatus(check(), 200)
+      await expectStatus(check(), 429)
+    })
+    await withPaceLimit('refresh_session', 1, async () => {
+      const first = await refreshAs(client, issued)
+      first.assertStatus(200)
+      const renewed = (first.body() as { data: IssuedSession }).data
+      // O limite recusa antes do escritor: o segredo novo continua valendo
+      await expectStatus(refreshAs(client, renewed), 429)
+      await expectStatus(refreshAs(client, other.issued), 200)
     })
   })
 
@@ -214,20 +253,25 @@ test.group('Leitura pública - Cache-Control (ADR-0045)', (group) => {
     return rollback
   })
 
-  test('resposta anônima é pública e curta; a logada é privada', async ({ client, assert }) => {
+  test('a leitura pública é curta e igual para todos; a de quem está logado é privada', async ({
+    client,
+    assert,
+  }) => {
     const { user } = await createActiveMissionary()
     const { token } = await loggedUser(client)
 
     for (const path of [url.impactProjects(), url.publicProfile(user.username), url.agencies()]) {
-      const anonymous = await client.get(path).header('X-Forwarded-For', uniqueClientIp())
+      const anonymous = await client.get(path)
+      const withToken = await client.get(path).bearerToken(token)
       anonymous.assertStatus(200)
       assert.equal(anonymous.header('cache-control'), PUBLIC_CACHE_CONTROL, path)
-      assert.include(anonymous.header('vary') ?? '', 'Authorization', path)
-
-      const logged = await client.get(path).bearerToken(token)
-      logged.assertStatus(200)
-      assert.equal(logged.header('cache-control'), PRIVATE_CACHE_CONTROL, path)
+      assert.equal(withToken.header('cache-control'), PUBLIC_CACHE_CONTROL, path)
+      assert.deepEqual(withToken.body(), anonymous.body(), path)
     }
+
+    const own = await client.get(url.viewerProjects()).bearerToken(token)
+    own.assertStatus(200)
+    assert.equal(own.header('cache-control'), PRIVATE_CACHE_CONTROL)
   })
 
   test('erro anônimo não é cacheado', async ({ client, assert }) => {

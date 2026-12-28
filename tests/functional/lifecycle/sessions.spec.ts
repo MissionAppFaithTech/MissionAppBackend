@@ -1,0 +1,313 @@
+import { redisConnection, refreshWriterConnection } from '#config/redis'
+import AuthRevocationEvent from '#models/auth_revocation_event'
+import AuthSession from '#models/auth_session'
+import Missionary from '#models/missionary'
+import User from '#models/user'
+import { sessionEngine } from '#services/auth/session/session_engine'
+import { createActiveMissionary, createActiveSupporter } from '#tests/functional/follower/helpers'
+import { proxyFor, startServer } from '#tests/functional/lifecycle/helpers'
+import { eventually } from '#tests/helpers/app_process'
+import { newBrowserBinding, refreshBody, siteHeaders } from '#tests/helpers/browser_helper'
+import type { IssuedSession } from '#types/services/auth/session'
+import { BROWSER_BINDING_HEADER, SESSION_CONTEXT_HEADER } from '#utils/browser_binding'
+import { refreshDigest, browserBinding, newRefreshSecret } from '#utils/session_secret'
+import { test } from '@japa/runner'
+import { Redis } from 'ioredis'
+import type { RedisOptions } from 'ioredis'
+
+type Account = { user: User; password: string }
+type Call = { headers?: Record<string, string>; body?: object }
+
+/** Um navegador que fala com um servidor num processo próprio. */
+class RemoteBrowser {
+  readonly #port: number
+  readonly #binding: string
+
+  constructor(port: number, binding = newBrowserBinding()) {
+    this.#port = port
+    this.#binding = binding
+  }
+
+  /** O mesmo navegador diante de outro processo da API. */
+  at(port: number): RemoteBrowser {
+    return new RemoteBrowser(port, this.#binding)
+  }
+
+  async call(method: string, path: string, { headers = {}, body }: Call = {}) {
+    const response = await fetch(`http://127.0.0.1:${this.#port}/api/v1${path}`, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        [BROWSER_BINDING_HEADER]: this.#binding,
+        ...headers,
+      },
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
+    })
+    const text = await response.text()
+    return { status: response.status, body: text ? JSON.parse(text) : null }
+  }
+
+  signIn({ user, password }: Account) {
+    return this.call('POST', '/auth/login', { body: { login: user.email, password } })
+  }
+
+  /** Entra e devolve a sessão; falha se o login não responder 200. */
+  async open(account: Account): Promise<IssuedSession> {
+    const { status, body } = await this.signIn(account)
+    if (status !== 200) throw new Error(`login respondeu ${status}: ${JSON.stringify(body)}`)
+    return body.data
+  }
+
+  /** Sem o segredo do site: com ele, a API só aceita os dados sigilosos cifrados. */
+  as({ accessToken, session }: IssuedSession, method: string, path: string, body?: object) {
+    return this.call(method, path, {
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        [SESSION_CONTEXT_HEADER]: session.contextId,
+      },
+      body,
+    })
+  }
+
+  refresh(issued: IssuedSession) {
+    return this.call('POST', '/auth/refresh', {
+      headers: siteHeaders(issued, this.#binding),
+      body: refreshBody(issued),
+    })
+  }
+}
+
+const STRICT_ROUTES = [
+  ['GET', '/account/profile'],
+  ['GET', '/auth/session'],
+  ['GET', '/viewer/posts'],
+  ['GET', '/missionaries/donation-settings'],
+  ['PATCH', '/account/profile'],
+  ['PATCH', '/missionaries/donation-settings'],
+  ['POST', '/posts'],
+  ['DELETE', '/auth/sessions'],
+] as const
+
+/** Todo o conteúdo de um Dragonfly: chaves, valores, filas e eventos. */
+async function contentsOf(options: RedisOptions): Promise<string> {
+  const redis = new Redis({ ...options, lazyConnect: false, enableOfflineQueue: true })
+  const readers: Record<string, (key: string) => Promise<unknown>> = {
+    string: (key) => redis.get(key),
+    hash: (key) => redis.hgetall(key),
+    list: (key) => redis.lrange(key, 0, -1),
+    set: (key) => redis.smembers(key),
+    zset: (key) => redis.zrange(key, 0, -1),
+    stream: (key) => redis.xrange(key, '-', '+'),
+  }
+  try {
+    const found: unknown[] = []
+    for await (const keys of redis.scanStream({ count: 500 })) {
+      for (const key of keys as string[]) {
+        const read = readers[await redis.type(key)]
+        if (read) found.push([key, await read(key)])
+      }
+    }
+    return JSON.stringify(found)
+  } finally {
+    redis.disconnect()
+  }
+}
+
+/** Sessões entre processos reais da API, com o escritor no ar, parado ou travado. */
+test.group('Ciclo de vida - sessões (ADR-0049)', (group) => {
+  const userIds: string[] = []
+
+  group.each.timeout(60_000)
+  group.each.teardown(async () => {
+    await Missionary.query().whereIn('userId', userIds).delete()
+    await User.query().whereIn('id', userIds.splice(0)).delete()
+  })
+
+  const track = <T extends Account>(account: T): T => {
+    userIds.push(account.user.id)
+    return account
+  }
+
+  test('uma sessão encerrada num processo é recusada na hora por outro, sem o escritor', async ({
+    assert,
+    cleanup,
+  }) => {
+    const { proxy, env } = await proxyFor('writer', cleanup)
+    const [first, second] = [await startServer(cleanup), await startServer(cleanup, env)]
+    assert.isTrue(await first.becomes('ready', 200))
+    assert.isTrue(await second.becomes('ready', 200))
+    const browser = new RemoteBrowser(first.port)
+    const elsewhere = browser.at(second.port)
+    const issued = await browser.open(track(await createActiveMissionary()))
+    const before = await elsewhere.as(issued, 'GET', '/account/profile')
+    assert.equal(before.status, 200)
+    await proxy.refuse()
+
+    const ended = await browser.as(issued, 'DELETE', '/auth/sessions')
+
+    assert.equal(ended.status, 204)
+    for (const [method, path] of STRICT_ROUTES) {
+      const refused = await elsewhere.as(issued, method, path, method === 'GET' ? undefined : {})
+      assert.equal(refused.status, 401, `${method} ${path}`)
+      assert.equal(refused.body.code, 'E_SESSION_ENDED', `${method} ${path}`)
+    }
+  })
+
+  test('com o escritor parado ou travado, quem já entrou continua; entrar e renovar esperam', async ({
+    assert,
+    cleanup,
+  }) => {
+    const { proxy, env } = await proxyFor('writer', cleanup)
+    const { port, health, becomes } = await startServer(cleanup, env)
+    assert.isTrue(await becomes('ready', 200))
+    const browser = new RemoteBrowser(port)
+    const supporter = track(await createActiveSupporter())
+    const missionary = track(await createActiveMissionary())
+    const reader = await browser.open(supporter)
+    const owner = await browser.open(missionary)
+
+    for (const fault of ['refuse', 'freeze'] as const) {
+      await proxy[fault]()
+
+      const probe = await health('ready')
+      assert.equal(probe?.status, 200, fault)
+      assert.equal(probe?.checks?.sessionWriter, 'down', fault)
+      const feed = await browser.as(reader, 'GET', '/feed')
+      assert.equal(feed.status, 200, fault)
+      const settings = await browser.as(owner, 'GET', '/missionaries/donation-settings')
+      const pix = await browser.as(owner, 'PATCH', '/missionaries/donation-settings', {
+        revision: settings.body.data.donationSettings.revision,
+        currentPassword: missionary.password,
+        pix: { keyType: 'EMAIL', key: `pix_${fault}@example.com` },
+      })
+      assert.equal(pix.status, 200, `${fault}: ${JSON.stringify(pix.body)}`)
+
+      const login = await browser.signIn(supporter)
+      assert.equal(login.status, 503, fault)
+      assert.equal(login.body.code, 'E_AUTH_UNAVAILABLE', fault)
+      await proxy.restore()
+    }
+
+    // Uma tentativa interrompida pela queda não conta como senha errada
+    assert.isTrue(
+      await eventually(async () => {
+        const response = await browser.signIn(supporter)
+        return response.status === 200
+      })
+    )
+    await supporter.user.refresh()
+    assert.equal(supporter.user.loginAttempts, 0)
+  })
+
+  test('uma renovação recusada antes de chegar ao escritor pode ser repetida', async ({
+    assert,
+    cleanup,
+  }) => {
+    const { proxy, env } = await proxyFor('writer', cleanup)
+    const { port, becomes } = await startServer(cleanup, env)
+    assert.isTrue(await becomes('ready', 200))
+    const browser = new RemoteBrowser(port)
+    const issued = await browser.open(track(await createActiveSupporter()))
+
+    await proxy.refuse()
+    const refused = await browser.refresh(issued)
+    assert.equal(refused.status, 503)
+    assert.equal(refused.body.code, 'E_AUTH_UNAVAILABLE')
+
+    await proxy.restore()
+    assert.isTrue(
+      await eventually(async () => {
+        const response = await browser.refresh(issued)
+        if (response.status !== 200 && response.status !== 503 && response.status !== 429) {
+          throw new Error(JSON.stringify(response.body))
+        }
+        return response.status === 200
+      })
+    )
+  })
+
+  test('o servidor conclui sozinho um incidente que uma queda deixou pela metade', async ({
+    assert,
+    cleanup,
+  }) => {
+    const { user } = track(await createActiveSupporter())
+    await user.refresh()
+    const { sessions, writer } = await sessionEngine()
+    const binding = browserBinding(newBrowserBinding())!
+    const issued = await User.transaction((trx) => sessions.open(user, binding, trx))
+    const { sub: userId, fid: familyId, contextId } = issued.session
+    // O escritor bloqueou a conta e o processo caiu antes de gravar no banco
+    const incident = await writer.rotate({
+      userId,
+      familyId,
+      contextId,
+      binding,
+      generation: 0,
+      secretDigest: refreshDigest(newRefreshSecret())!,
+      nextSecretDigest: refreshDigest(newRefreshSecret())!,
+    })
+    assert.equal(incident.kind, 'incident')
+
+    const { becomes } = await startServer(cleanup)
+    assert.isTrue(await becomes('ready', 200))
+
+    assert.isTrue(
+      await eventually(async () => {
+        const event = await AuthRevocationEvent.query().where('userId', user.id).first()
+        return Boolean(event?.cleanupAt)
+      }, 30_000)
+    )
+    const session = await AuthSession.findOrFail(familyId)
+    assert.isNotNull(session.revokedAt)
+    const event = await AuthRevocationEvent.findByOrFail('userId', user.id)
+    assert.equal(event.reason, 'RECOVERED')
+  })
+
+  test('nenhum token, segredo ou senha aparece nos logs, nas filas ou no escritor', async ({
+    assert,
+    cleanup,
+  }) => {
+    const { app, port, becomes } = await startServer(cleanup, { LOG_LEVEL: 'trace' })
+    assert.isTrue(await becomes('ready', 200))
+    const browser = new RemoteBrowser(port)
+    const account = track(await createActiveMissionary())
+    const first = await browser.open(account)
+
+    const renewed = await browser.refresh(first)
+    assert.equal(renewed.status, 200)
+    const second = renewed.body.data as IssuedSession
+    const writerInUse = await contentsOf(refreshWriterConnection)
+    const nextPassword = `${account.password}nova`
+    const change = await browser.as(second, 'PATCH', '/account/password', {
+      currentPassword: `${account.password}x`,
+      newPassword: nextPassword,
+      newPasswordConfirmation: nextPassword,
+    })
+    assert.equal(change.status, 422)
+    // O segredo já usado: incidente, auditoria e avisos
+    const reused = await browser.refresh(first)
+    assert.equal(reused.body.code, 'E_REFRESH_REUSED')
+    const refused = await browser.as(second, 'GET', '/account/profile')
+    assert.equal(refused.status, 401)
+
+    const places = {
+      logs: app.output,
+      filas: await contentsOf(redisConnection),
+      escritor: writerInUse + (await contentsOf(refreshWriterConnection)),
+    }
+    // A leitura vê mesmo o conteúdo: a sessão em uso está no escritor
+    assert.include(writerInUse, second.session.contextId)
+    assert.isNotEmpty(places.logs)
+    const secrets = [first, second].flatMap((issued) => [
+      issued.accessToken,
+      issued.accessToken.split('.')[2],
+      issued.refreshToken,
+    ])
+    for (const [place, contents] of Object.entries(places)) {
+      for (const secret of [...secrets, account.password, nextPassword]) {
+        assert.isFalse(contents.includes(secret), `segredo encontrado em: ${place}`)
+      }
+    }
+  }).timeout(60_000)
+})

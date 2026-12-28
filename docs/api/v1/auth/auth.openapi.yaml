@@ -5,19 +5,14 @@ paths:
       tags: [auth]
       summary: Login
       description: >-
-        Autentica com login (email) e senha. Emite um access token JWT (15 min) e um
-        refresh token opaco. Ambos sempre voltam no corpo da resposta — não há
-        entrega via cookie nesta API, já que o consumidor web é um BFF
-        (Next.js), não um browser. Ver ADR-0023, seção "Entrega de Tokens".
-        Com `x-device-id`, há uma sessão por aparelho (ADR-0038) — as sessões
-        ativas do mesmo usuário naquele aparelho são encerradas e seus access
-        tokens deixam de valer. Sem o header, cada login abre uma sessão nova.
+        Autentica com login (email) e senha e abre uma sessão (ADR-0049): um access
+        token JWT de 90 minutos e um segredo de renovação de uso único. A sessão
+        vale 7 dias sem uso e 90 dias no total. O corpo leva tudo que o servidor do
+        site precisa para guardá-la num cookie cifrado; o navegador nunca recebe os
+        tokens. Um novo login não encerra as outras sessões da conta.
       security: []
       parameters:
-        - $ref: '#/components/parameters/ClientType'
-        - $ref: '#/components/parameters/DeviceName'
-        - $ref: '#/components/parameters/DeviceId'
-        - $ref: '#/components/parameters/DeviceKind'
+        - $ref: '#/components/parameters/BrowserBinding'
       requestBody:
         required: true
         content:
@@ -33,7 +28,10 @@ paths:
                 $ref: '#/components/schemas/LoginResponse'
         '400':
           description: >-
-            Credenciais inválidas. Códigos: `E_INVALID_CREDENTIALS`.
+            Credenciais inválidas (`E_INVALID_CREDENTIALS`) ou sem o vínculo do
+            navegador (`E_MISSING_BROWSER_BINDING`), que é recusado antes de
+            conferir a senha. Códigos: `E_INVALID_CREDENTIALS`,
+            `E_MISSING_BROWSER_BINDING`.
           content:
             application/json:
               schema:
@@ -224,20 +222,18 @@ paths:
     post:
       operationId: authRefresh
       tags: [auth]
-      summary: Renovação de access token
+      summary: Renova a sessão (só o site)
       description: >-
-        Rotaciona o refresh token e emite um novo access token. O refresh
-        token vai sempre no corpo — não há mais fallback via cookie. A rotação
-        é serializada por token e idempotente dentro da janela de tolerância
-        (ADR-0035, padrão 30 s): reapresentar um refresh token já rotacionado,
-        do mesmo dispositivo (x-client-type, x-device-name e, quando os dois
-        lados o têm, x-device-id), devolve o refresh
-        token atual da sessão e um novo access token. Fora da janela, de outro
-        dispositivo ou sem o registro da rotação, o reuso é tratado como roubo e
-        invalida toda a família (ADR-0023). Reapresentar um token de sessão já
-        encerrada (logout, troca de senha, revogação) responde 401 sem efeito.
-        O TTL do novo refresh token é recalculado a partir de agora (sliding window).
+        Troca o segredo de renovação por um novo e emite outro access token
+        (ADR-0049). Cada segredo vale **uma única vez**, sem tolerância: um segundo
+        uso encerra todas as sessões da conta. Quem não recebe a resposta não deve
+        reenviar o mesmo segredo. A renovação estende os 7 dias sem uso, nunca os 90
+        dias totais, e não consulta o PostgreSQL. Exclusiva do servidor do site.
       security: []
+      parameters:
+        - $ref: '#/components/parameters/BffSecret'
+        - $ref: '#/components/parameters/BrowserBinding'
+        - $ref: '#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -246,26 +242,32 @@ paths:
               $ref: '#/components/schemas/RefreshRequest'
       responses:
         '200':
-          description: Novo par de tokens emitido.
+          description: Sessão renovada; o segredo enviado deixou de valer.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LoginResponse'
+                $ref: '#/components/schemas/RefreshResponse'
+        '400':
+          description: >-
+            Sem o vínculo do navegador, ou fora do formato. Códigos:
+            `E_MISSING_BROWSER_BINDING`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: >-
-            Refresh token inválido, expirado, de sessão encerrada ou reusado
-            fora da janela de tolerância (`E_INVALID_REFRESH_TOKEN`; no último
-            caso, toda a família foi invalidada). Códigos:
-            `E_INVALID_REFRESH_TOKEN`.
+            Sessão vencida, encerrada ou de outro navegador, sem dizer qual
+            (`E_SESSION_ENDED`), ou segredo já usado, com todas as sessões da conta
+            encerradas (`E_REFRESH_REUSED`). Códigos: `E_SESSION_ENDED`,
+            `E_REFRESH_REUSED`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            A conta dona do refresh token foi desativada ou voltou a esperar
-            aprovação; a sessão é revogada. Códigos: `E_ACCOUNT_DEACTIVATED`,
-            `E_APPROVAL_PENDING`.
+            Pedido que não veio do servidor do site. Códigos: `E_BFF_ONLY`.
           content:
             application/json:
               schema:
@@ -277,11 +279,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Mais de 10 renovações por minuto na mesma sessão, com reserva de 3
+            (ADR-0047). O segredo não foi usado. Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '503':
           description: >-
-            Não foi possível registrar a rotação na janela de tolerância
-            (`E_REFRESH_UNAVAILABLE`). Nada foi alterado; tente de novo após
-            `Retry-After`. Códigos: `E_REFRESH_UNAVAILABLE`.
+            `E_AUTH_UNAVAILABLE`: o segredo não foi usado; tente de novo após
+            `Retry-After`. `E_REVOCATION_PENDING`: um incidente da conta está sendo
+            concluído. `E_REFRESH_UNCERTAIN`: não se sabe se a troca aconteceu; não
+            reenvie o segredo. Códigos: `E_AUTH_UNAVAILABLE`, `E_REVOCATION_PENDING`,
+            `E_REFRESH_UNCERTAIN`.
           content:
             application/json:
               schema:
@@ -291,121 +309,177 @@ paths:
     delete:
       operationId: authLogout
       tags: [auth]
-      summary: Logout (dispositivo atual)
+      summary: Sai desta sessão (só o site)
       description: >-
-        Revoga a família de refresh token enviada no corpo — outras sessões
-        do mesmo usuário não são afetadas. Para logout em todos os
-        dispositivos, ver `DELETE /auth/sessions`.
-
-
-        Não exige access token válido (RFC 7009 — endpoints de revogação não
-        devem depender de credencial ainda ativa): a fonte primária de
-        revogação é o refresh token, não o access token. Se o header
-        `Authorization` vier com um access token ainda válido, seu `jti`
-        também é bloqueado no DragonflyDB como defesa extra; ausente/expirado/
-        inválido não impede o logout. Resposta sempre 200, mesmo com refresh
-        token desconhecido ou já revogado — idempotente, sem vazar validade
-        do token. Ver ADR-0023.
-      security:
-        - bearerAuth: []
-        - {}
+        Encerra só a sessão `fid`, provada pelo vínculo do navegador e pelo contexto
+        (ADR-0049). Funciona com o access token vencido e não usa o segredo de
+        renovação. Repetir sobre uma sessão já encerrada também responde 204.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/BffSecret'
+        - $ref: '#/components/parameters/BrowserBinding'
+        - $ref: '#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/RefreshRequest'
+              $ref: '#/components/schemas/LogoutRequest'
       responses:
-        '200':
-          description: Logout realizado com sucesso (idempotente).
+        '204':
+          description: Sessão encerrada.
+        '400':
+          description: >-
+            Sem o vínculo do navegador, ou fora do formato. Códigos:
+            `E_MISSING_BROWSER_BINDING`.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MessageResponse'
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: >-
+            Sessão desconhecida ou de outro navegador, sem dizer qual. Códigos:
+            `E_SESSION_ENDED`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            Pedido que não veio do servidor do site. Códigos: `E_BFF_ONLY`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
           description: >-
-            Corpo da requisição inválido (refreshToken ausente). Códigos:
-            `E_VALIDATION_ERROR`.
+            `fid` ausente ou não é um UUID. Códigos: `E_VALIDATION_ERROR`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Mais de 5 pedidos por minuto na mesma sessão (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+            Mais de 5 pedidos por minuto na mesma sessão (ADR-0047). Códigos:
+            `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até poder tentar de novo.
               schema:
                 type: integer
                 example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            O encerramento não foi confirmado: a sessão continua aberta. Códigos:
+            `E_AUTH_UNAVAILABLE`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/session:
+    get:
+      operationId: authSessionShow
+      tags: [auth]
+      summary: Confirma que a sessão continua aberta
+      description: >-
+        Consulta o banco e devolve o mínimo sobre a sessão, sem nenhum token. Não
+        estende nenhum prazo.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/BrowserBinding'
+        - $ref: '#/components/parameters/SessionContext'
+      responses:
+        '200':
+          description: Sessão aberta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionCheckResponse'
+        '401':
+          description: >-
+            Access token ausente (`E_UNAUTHORIZED_ACCESS`), inválido ou de outro
+            navegador (`E_INVALID_TOKEN`), vencido (`E_ACCESS_EXPIRED`) ou de uma sessão
+            encerrada (`E_SESSION_ENDED`). Códigos: `E_UNAUTHORIZED_ACCESS`,
+            `E_INVALID_TOKEN`, `E_ACCESS_EXPIRED`, `E_SESSION_ENDED`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            A tela que fez o pedido pertence a outra sessão. Códigos:
+            `E_CONTEXT_CHANGED`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: >-
+            Mais de 30 consultas por minuto na mesma conta, com reserva de 5 (ADR-0047).
+            Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            O banco não respondeu: não diz se a sessão vale. Códigos:
+            `E_AUTHORITY_UNAVAILABLE`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
   /auth/sessions:
-    get:
-      operationId: authSessionsIndex
+    delete:
+      operationId: authSessionsDestroyAll
       tags: [auth]
-      summary: Listar sessões ativas
+      summary: Encerra todas as sessões
       description: >-
-        Lista as sessões (dispositivos) ativas do usuário autenticado — uma
-        entrada por família de refresh token, ordenadas pela mais usada
-        recentemente. `id` é o `family_id`, usado para revogar uma sessão
-        específica em `DELETE /auth/sessions/{familyId}`.
+        Encerra todas as sessões da conta, inclusive a que fez o pedido, e cancela os
+        logins em andamento (ADR-0049). Registrado na auditoria.
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/BrowserBinding'
+        - $ref: '#/components/parameters/SessionContext'
       responses:
-        '200':
-          description: Lista de sessões ativas.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/SessionSummary'
+        '204':
+          description: Todas as sessões foram encerradas.
         '401':
           description: >-
-            Access token ausente, inválido ou revogado. Códigos:
-            `E_UNAUTHORIZED_ACCESS`.
+            Access token ausente (`E_UNAUTHORIZED_ACCESS`), inválido ou de outro
+            navegador (`E_INVALID_TOKEN`), vencido (`E_ACCESS_EXPIRED`) ou de uma sessão
+            encerrada (`E_SESSION_ENDED`). Códigos: `E_UNAUTHORIZED_ACCESS`,
+            `E_INVALID_TOKEN`, `E_ACCESS_EXPIRED`, `E_SESSION_ENDED`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-
-    delete:
-      operationId: authSessionsDestroyAll
-      tags: [auth]
-      summary: Logout em todos os dispositivos
-      description: >-
-        Encerra todas as sessões do usuário: incrementa o `auth_version`
-        (invalida instantaneamente todos os access tokens ativos, de todos os
-        dispositivos) e revoga todos os refresh tokens. Ação explícita,
-        distinta do logout comum. Ver ADR-0023.
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Todas as sessões foram encerradas.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MessageResponse'
-        '401':
+        '409':
           description: >-
-            Access token ausente, inválido ou revogado. Códigos:
-            `E_UNAUTHORIZED_ACCESS`.
+            A tela que fez o pedido pertence a outra sessão. Códigos:
+            `E_CONTEXT_CHANGED`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '429':
           description: >-
-            Mais de 5 pedidos por minuto na mesma conta (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+            Mais de 5 pedidos por minuto na mesma conta (ADR-0047). Códigos:
+            `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até poder tentar de novo.
@@ -416,58 +490,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-
-  /auth/sessions/{familyId}:
-    delete:
-      operationId: authSessionsDestroy
-      tags: [auth]
-      summary: Revogar sessão remota
-      description: >-
-        Revoga remotamente uma sessão/dispositivo específico, identificado
-        pelo `id` retornado em `GET /auth/sessions`. O access token daquela
-        sessão é rejeitado já na próxima requisição — via blocklist de
-        família no DragonflyDB — sem esperar sua expiração natural de 15
-        minutos. Ver ADR-0023.
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: familyId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: Sessão encerrada.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MessageResponse'
-        '401':
+        '503':
           description: >-
-            Access token ausente, inválido ou revogado. Códigos:
-            `E_UNAUTHORIZED_ACCESS`.
+            Sem confirmação: nenhuma sessão foi encerrada. Códigos:
+            `E_AUTH_UNAVAILABLE`, `E_AUTHORITY_UNAVAILABLE`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: >-
-            Sessão não encontrada, ou pertence a outro usuário. Códigos:
-            `E_SESSION_NOT_FOUND`.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '422':
-          description: >-
-            familyId ausente ou não é um UUID válido. Códigos:
-            `E_VALIDATION_ERROR`.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ValidationErrorResponse'
 
   /internal/auth/browser-admission:
     post:
@@ -594,55 +624,36 @@ components:
         maximum: 20
         default: 20
 
-    ClientType:
-      name: x-client-type
+    BrowserBinding:
+      name: x-missionapp-browser-binding
       in: header
-      required: false
+      required: true
       description: >-
-        `mobile` ou ausente (assume `web`). Não determina mais onde os tokens
-        são entregues (sempre no corpo, em ambos os casos) — apenas a política
-        de TTL do refresh token (sliding window mais longa para mobile) e o
-        `deviceType` exibido em `GET /auth/sessions`.
+        SHA-256, em base64url (43 caracteres), da prova aleatória que o site guarda
+        num cookie deste navegador (ADR-0049). Toda rota privada o exige.
       schema:
         type: string
-        enum: [mobile]
+        pattern: '^[\w-]{43}$'
 
-    DeviceName:
-      name: x-device-name
+    SessionContext:
+      name: x-missionapp-context
       in: header
-      required: false
+      required: true
       description: >-
-        Nome legível do dispositivo/cliente (ex: "iPhone 15", "Chrome no
-        macOS"), exibido apenas em `GET /auth/sessions`.
+        `session.contextId` da sessão que abriu a tela (ADR-0049). Se já não é a
+        sessão do access token, a resposta é 409 `E_CONTEXT_CHANGED`. Toda rota
+        privada o exige.
       schema:
         type: string
-        maxLength: 120
+        format: uuid
 
-    DeviceId:
-      name: x-device-id
+    BffSecret:
+      name: x-missionapp-bff-secret
       in: header
-      required: false
-      description: >-
-        Identificador aleatório e estável do aparelho (ex.: cookie de
-        dispositivo do BFF). Só o hash SHA-256 é guardado. No login, encerra as
-        sessões ativas do mesmo usuário naquele aparelho (ADR-0038). No refresh,
-        quando ausente, vale o do token anterior.
+      required: true
+      description: Segredo do servidor do site (ADR-0032).
       schema:
         type: string
-        minLength: 16
-        maxLength: 128
-        pattern: '^[\w-]+$'
-
-    DeviceKind:
-      name: x-device-kind
-      in: header
-      required: false
-      description: >-
-        Tipo do aparelho, exibido em `GET /auth/sessions` (ADR-0038). Ausente no
-        login vira `unknown`; no refresh, vale o do token anterior.
-      schema:
-        type: string
-        enum: [desktop, mobile, tablet, unknown]
 
   schemas:
     CursorPaginationMeta:
@@ -674,10 +685,33 @@ components:
 
     RefreshRequest:
       type: object
-      required: [refreshToken]
+      required: [sub, fid, writerEpoch, generation, refreshToken]
+      description: Os valores de `session` e o segredo da última entrada ou renovação.
       properties:
+        sub:
+          type: string
+          format: uuid
+        fid:
+          type: string
+          format: uuid
+        writerEpoch:
+          type: string
+          maxLength: 32
+        generation:
+          type: integer
+          minimum: 0
         refreshToken:
           type: string
+          description: 43 caracteres base64url, de uso único.
+
+    LogoutRequest:
+      type: object
+      required: [fid]
+      properties:
+        fid:
+          type: string
+          format: uuid
+          description: Sessão a encerrar (`session.fid`).
 
     ForgotPasswordRequest:
       type: object
@@ -706,17 +740,105 @@ components:
       properties:
         data:
           type: object
+          required: [accessToken, refreshToken, session, user]
           properties:
-            user:
-              $ref: '#/components/schemas/UserSummary'
             accessToken:
               type: string
-              description: >-
-                JWT — payload contém sub, jti, role, auth_version, fid
-                (family_id do refresh token). TTL de 15 min.
+              description: JWT HS256 (`at+jwt`) de 90 minutos, vinculado ao navegador.
             refreshToken:
               type: string
-              description: Token opaco — sempre presente, para qualquer cliente.
+              description: Segredo de renovação, de uso único.
+            session:
+              $ref: '#/components/schemas/IssuedSession'
+            user:
+              $ref: '#/components/schemas/UserSummary'
+
+    RefreshResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          required: [accessToken, refreshToken, session]
+          properties:
+            accessToken:
+              type: string
+              description: JWT HS256 (`at+jwt`) de 90 minutos, vinculado ao navegador.
+            refreshToken:
+              type: string
+              description: Segredo de renovação, de uso único.
+            session:
+              $ref: '#/components/schemas/IssuedSession'
+
+    IssuedSession:
+      type: object
+      description: Dados da sessão para o servidor do site. Horários em segundos UTC.
+      required:
+        - writerEpoch
+        - sub
+        - fid
+        - contextId
+        - role
+        - generation
+        - loginAt
+        - accessExpiresAt
+        - idleExpiresAt
+        - absoluteExpiresAt
+      properties:
+        writerEpoch:
+          type: string
+          description: Época do escritor em que a sessão pode ser renovada.
+        sub:
+          type: string
+          format: uuid
+          description: Id do usuário.
+        fid:
+          type: string
+          format: uuid
+          description: Id da sessão.
+        contextId:
+          type: string
+          format: uuid
+          description: Identifica a sessão nas telas (`x-missionapp-context`).
+        role:
+          type: string
+          enum: [ADMIN, MISSIONARY, SUPPORTER]
+        generation:
+          type: integer
+          minimum: 0
+          description: Quantas vezes a sessão já foi renovada.
+        loginAt:
+          type: integer
+          description: Momento da entrada; nenhuma renovação o muda.
+        accessExpiresAt:
+          type: integer
+        idleExpiresAt:
+          type: integer
+          description: 7 dias depois da última renovação, sem passar do fim.
+        absoluteExpiresAt:
+          type: integer
+          description: Fim da sessão, 90 dias depois da entrada.
+
+    SessionCheckResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            session:
+              type: object
+              required: [sub, contextId, role, accessExpiresAt]
+              properties:
+                sub:
+                  type: string
+                  format: uuid
+                contextId:
+                  type: string
+                  format: uuid
+                role:
+                  type: string
+                  enum: [ADMIN, MISSIONARY, SUPPORTER]
+                accessExpiresAt:
+                  type: integer
 
     UserSummary:
       type: object
@@ -767,39 +889,6 @@ components:
         updatedAt:
           type: string
           format: date-time
-
-    SessionSummary:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          description: family_id do refresh token — usado para revogar esta sessão.
-        deviceType:
-          type: string
-          enum: [web, mobile]
-        deviceName:
-          type: [string, 'null']
-        deviceKind:
-          type: string
-          enum: [desktop, mobile, tablet, unknown]
-          description: Tipo do aparelho (`x-device-kind`); `unknown` quando não informado.
-        ipAddress:
-          type: [string, 'null']
-        lastUsedAt:
-          type: [string, 'null']
-          format: date-time
-        createdAt:
-          type: string
-          format: date-time
-          description: Emissão do refresh token atual (última rotação).
-        startedAt:
-          type: string
-          format: date-time
-          description: Início da sessão (primeiro token da família).
-        current:
-          type: boolean
-          description: Se é a sessão do access token usado nesta requisição.
 
     MessageResponse:
       type: object

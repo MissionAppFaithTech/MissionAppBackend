@@ -102,6 +102,7 @@ export default await Env.create(new URL('../', import.meta.url), {
 
   // NOTE: escritor das sessões (ADR-0049), um Dragonfly separado do de filas e cache.
   // REFRESH_WRITER_EPOCH identifica o estado atual dele e só muda quando esse estado se perde.
+  // Opcionais aqui porque comandos e workers não abrem sessão; o servidor HTTP não sobe sem eles.
   REFRESH_WRITER_HOST: Env.schema.string.optional({ format: 'host' }),
   REFRESH_WRITER_PORT: Env.schema.number.optional(),
   REFRESH_WRITER_PASSWORD: Env.schema.secret.optional(),
@@ -137,8 +138,6 @@ export default await Env.create(new URL('../', import.meta.url), {
   // num mesmo cluster (ex.: `test_`, `e2e_`); vazio em desenvolvimento e produção
   ELASTIC_INDEX_PREFIX: Env.schema.string.optional(),
 
-  JWT_SECRET: Env.schema.string(),
-
   // NOTE: chaves de assinatura do access token (ADR-0049): `{"<kid>":"<32 bytes em base64url>"}`.
   // Todas verificam; só a de JWT_ACTIVE_KID assina, para trocar de chave sem derrubar sessões.
   JWT_KEYS_JSON: Env.schema.secret.optional(),
@@ -159,20 +158,6 @@ export default await Env.create(new URL('../', import.meta.url), {
   // código (ADR-0047). Ritmo: `nome=porMinuto:reserva`; janela: `nome=limite:segundos`.
   // Separados por vírgula. Opcional.
   RATE_LIMIT_OVERRIDES: (_key: string, value?: string) => parseRateLimitOverrides(value),
-
-  JWT_ACCESS_EXPIRES_IN: Env.schema.string(),
-
-  // NOTE: TTL do refresh token por tipo de cliente — sliding window
-  // recalculado a cada rotação. Mobile fica mais tempo (ADR-0023): app usado
-  // com frequência nunca desautentica; só pede login após período real de
-  // inatividade.
-  JWT_REFRESH_EXPIRES_IN_WEB: Env.schema.string(),
-  JWT_REFRESH_EXPIRES_IN_MOBILE: Env.schema.string(),
-
-  // NOTE: janela de tolerância (segundos) em que reapresentar um refresh token já
-  // rotacionado, do mesmo dispositivo, devolve o token atual em vez de revogar a
-  // sessão (ADR-0035). Opcional: ausente, vale 30.
-  REFRESH_TOKEN_REUSE_WINDOW_SECONDS: Env.schema.number.optional(),
 
   // Inclui nome e mensagem do erro interno no corpo dos 500 (`debug`). Opt-in:
   // ausente ou `false`, nenhum detalhe sai; em produção é sempre ignorado.

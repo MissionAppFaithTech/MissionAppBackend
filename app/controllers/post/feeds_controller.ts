@@ -8,9 +8,10 @@ import type { HttpContext } from '@adonisjs/core/http'
 export default class FeedsController {
   async index({ auth, request, serialize }: HttpContext) {
     const filters = await request.validateUsing(listFeedValidator)
-    const actor = auth.getUserOrFail()
-    const page = await new FeedService().list(actor, filters)
-    const engagement = await new PostLikesService().viewerState(actor, page.items)
+    // NOTE: para o apoiador não há conta carregada: só o que o token prova (ADR-0049)
+    const reader = await auth.use('session').identify()
+    const page = await new FeedService().list(reader, filters)
+    const engagement = await new PostLikesService().viewerState(reader, page.items)
 
     return serializeCursorPage(
       serialize,

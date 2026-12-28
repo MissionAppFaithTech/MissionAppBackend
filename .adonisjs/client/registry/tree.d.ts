@@ -49,6 +49,14 @@ export interface ApiDefinition {
     feeds: {
       index: typeof routes['v1.feeds.index']
     }
+    viewerPosts: {
+      index: typeof routes['v1.viewer_posts.index']
+      show: typeof routes['v1.viewer_posts.show']
+    }
+    viewerImpactProjects: {
+      index: typeof routes['v1.viewer_impact_projects.index']
+      show: typeof routes['v1.viewer_impact_projects.show']
+    }
     missionaryAgencies: {
       index: typeof routes['v1.missionary_agencies.index']
       store: typeof routes['v1.missionary_agencies.store']
@@ -86,9 +94,8 @@ export interface ApiDefinition {
       resetPassword: {
         update: typeof routes['v1.auth.reset_password.update']
       }
-      sessions: {
-        index: typeof routes['v1.auth.sessions.index']
-        destroy: typeof routes['v1.auth.sessions.destroy']
+      session: {
+        show: typeof routes['v1.auth.session.show']
       }
       allSessions: {
         destroy: typeof routes['v1.auth.all_sessions.destroy']

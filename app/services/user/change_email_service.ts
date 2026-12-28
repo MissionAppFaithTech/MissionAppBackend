@@ -1,3 +1,4 @@
+import { authorizedTransaction } from '#services/auth/session/authorized_transaction'
 import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
 import User from '#models/user'
 import { SystemAction } from '#enums/user_action_audit/system_action_type'
@@ -9,7 +10,6 @@ import { SecurityNotificationsService } from '#services/security_notification/se
 import { emailMask } from '#utils/email_mask'
 import { fieldValidationError } from '#utils/field_validation_error'
 import { uniqueViolationFieldError } from '#utils/unique_violation_field_error'
-import db from '@adonisjs/lucid/services/db'
 
 type ChangeEmailPayload = {
   email: string
@@ -64,38 +64,42 @@ export class ChangeEmailService {
 
     const identity = new IdentityChangeService()
     try {
-      await db.transaction(async (trx) => {
-        // NOTE: o endereço anterior vem da linha bloqueada, não do snapshot da
-        // autenticação: em duas trocas simultâneas (A→B e B→C) cada aviso vai
-        // para o endereço que a troca de fato substituiu
-        const locked = await identity.lock(actor.id, trx)
-        CurrentPasswordService.assertCurrent(proof, locked)
-        if (payload.email === locked.email) {
-          throw fieldValidationError(
-            'email',
-            'same_email',
-            'O novo e-mail deve ser diferente do e-mail atual.'
-          )
-        }
-        const previousEmail = locked.email
-        locked.email = payload.email
-        // Já aqui: o índice único decide antes de o Dragonfly encerrar as sessões
-        await locked.save()
-        await identity.audit(SystemAction.EMAIL_CHANGED, locked, context.ipAddress, trx)
-        await new SecurityNotificationsService().record(
-          SecurityNotificationType.EMAIL_CHANGED,
-          {
-            userId: locked.id,
-            data: {
-              fullName: locked.fullName,
-              email: previousEmail,
-              maskedNewEmail: emailMask(locked.email),
+      await authorizedTransaction(
+        actor,
+        async (trx) => {
+          // NOTE: o endereço anterior vem da linha bloqueada, não do snapshot da
+          // autenticação: em duas trocas simultâneas (A→B e B→C) cada aviso vai
+          // para o endereço que a troca de fato substituiu
+          const locked = await identity.lock(actor.id, trx)
+          CurrentPasswordService.assertCurrent(proof, locked)
+          if (payload.email === locked.email) {
+            throw fieldValidationError(
+              'email',
+              'same_email',
+              'O novo e-mail deve ser diferente do e-mail atual.'
+            )
+          }
+          const previousEmail = locked.email
+          locked.email = payload.email
+          // Já aqui: o índice único decide antes de o Dragonfly encerrar as sessões
+          await locked.save()
+          await identity.audit(SystemAction.EMAIL_CHANGED, locked, context.ipAddress, trx)
+          await new SecurityNotificationsService().record(
+            SecurityNotificationType.EMAIL_CHANGED,
+            {
+              userId: locked.id,
+              data: {
+                fullName: locked.fullName,
+                email: previousEmail,
+                maskedNewEmail: emailMask(locked.email),
+              },
             },
-          },
-          trx
-        )
-        await identity.endAccess(locked, trx)
-      })
+            trx
+          )
+          await identity.endAccess(locked, trx)
+        },
+        { changesAccount: true }
+      )
     } catch (error) {
       throw uniqueViolationFieldError(error) ?? error
     }

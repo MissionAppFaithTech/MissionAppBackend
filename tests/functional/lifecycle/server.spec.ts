@@ -6,6 +6,7 @@ import {
   unreachableKms,
 } from '#tests/functional/lifecycle/helpers'
 import { test } from '@japa/runner'
+import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { connect, createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -15,7 +16,8 @@ const CRITICAL = [
   { dependency: 'dragonfly', check: 'redis' },
 ] as const
 
-const OPTIONAL = ['elasticsearch', 'storage'] as const
+/** Sem o escritor só o login e a renovação param (ADR-0049). */
+const OPTIONAL = ['writer', 'elasticsearch', 'storage'] as const
 
 const byDependency = ({ dependency }: { dependency: string }) => dependency
 
@@ -32,7 +34,7 @@ test.group('Ciclo de vida - servidor HTTP', (group) => {
     assert.isTrue(await becomes('ready', 200))
     assert.deepEqual(await health('ready'), {
       status: 200,
-      checks: { database: 'up', redis: 'up', kms: 'up' },
+      checks: { database: 'up', redis: 'up', kms: 'up', sessionWriter: 'up' },
     })
 
     const stopped = await app.stop()
@@ -181,6 +183,26 @@ test.group('Ciclo de vida - servidor HTTP', (group) => {
 
     assert.isNotNull(code)
     assert.notEqual(code, 0)
+  })
+
+  test('não sobe sem as chaves de sessão, nem com uma chave fraca', async ({ assert }) => {
+    const weak = randomBytes(8).toString('base64url')
+    const invalid: Record<string, string>[] = [
+      { JWT_KEYS_JSON: '' },
+      { JWT_KEYS_JSON: JSON.stringify({ k1: weak }), JWT_ACTIVE_KID: 'k1' },
+      { JWT_ACTIVE_KID: weak },
+      { REFRESH_ROUTING_KEY: weak },
+      { REFRESH_WRITER_EPOCH: '' },
+    ]
+
+    await eachCase(invalid, JSON.stringify, async (settings, cleanup) => {
+      const { app } = await startServer(cleanup, settings)
+
+      const { code } = await app.exit(25_000)
+
+      assert.isNotNull(code, app.output.slice(-1500))
+      assert.notEqual(code, 0)
+    })
   })
 
   test('porta ocupada: encerra com erro', async ({ assert, cleanup }) => {

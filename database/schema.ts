@@ -590,57 +590,6 @@ export class RedirectSchema extends BaseModel {
   declare statusCode: number
 }
 
-export class RefreshTokenSchema extends BaseModel {
-  static $columns = [
-    'createdAt',
-    'deviceId',
-    'deviceKind',
-    'deviceName',
-    'deviceType',
-    'expiresAt',
-    'familyId',
-    'id',
-    'ipAddress',
-    'lastUsedAt',
-    'replacedById',
-    'revokedAt',
-    'tokenHash',
-    'updatedAt',
-    'userId',
-  ] as const
-  $columns = RefreshTokenSchema.$columns
-  @column.dateTime({ autoCreate: true })
-  declare createdAt: DateTime
-  @column()
-  declare deviceId: string | null
-  @column()
-  declare deviceKind: string
-  @column()
-  declare deviceName: string | null
-  @column()
-  declare deviceType: string
-  @column.dateTime()
-  declare expiresAt: DateTime
-  @column()
-  declare familyId: string
-  @column({ isPrimary: true })
-  declare id: string
-  @column()
-  declare ipAddress: string | null
-  @column.dateTime()
-  declare lastUsedAt: DateTime | null
-  @column()
-  declare replacedById: string | null
-  @column.dateTime()
-  declare revokedAt: DateTime | null
-  @column()
-  declare tokenHash: string
-  @column.dateTime({ autoCreate: true, autoUpdate: true })
-  declare updatedAt: DateTime
-  @column()
-  declare userId: string
-}
-
 export class SecurityEnvelopeUsSchema extends BaseModel {
   static $columns = ['expiresAt', 'jtiHash'] as const
   $columns = SecurityEnvelopeUsSchema.$columns

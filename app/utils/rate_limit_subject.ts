@@ -42,7 +42,7 @@ const text = (value: unknown) => (typeof value === 'string' && value ? value : u
 
 const RESOLVERS: Record<RateLimitSubject, SubjectResolver> = {
   ip: (ctx) => visitorIpOf(ctx.request),
-  user: (ctx) => ctx.auth.user?.id,
+  user: (ctx) => ctx.auth.use('session').principal?.id,
   browser: (ctx) => {
     // NOTE: vindo direto do cliente o valor é livre: trocar o header a cada
     // pedido daria uma cota nova. Só vale pelo BFF autenticado.
@@ -58,7 +58,8 @@ const RESOLVERS: Record<RateLimitSubject, SubjectResolver> = {
     return valid?.value
   },
   code: (ctx) => text(ctx.request.input('token')),
-  session: (ctx) => ctx.auth.use('jwt').currentFamilyId ?? text(ctx.request.input('refreshToken')),
+  // NOTE: a renovação e a saída não têm guard; o id vem do site autenticado
+  session: (ctx) => ctx.auth.use('session').principal?.familyId ?? text(ctx.request.input('fid')),
 }
 
 /**

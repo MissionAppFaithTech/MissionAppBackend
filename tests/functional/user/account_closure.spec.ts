@@ -27,6 +27,8 @@ import type { ApiBody } from '#tests/functional/media_asset/helpers'
 import router from '@adonisjs/core/services/router'
 import testUtils from '@adonisjs/core/services/test_utils'
 import type { ApiClient } from '@japa/api-client'
+import { refreshAs } from '#tests/helpers/browser_helper'
+import type { IssuedSession } from '#types/services/auth/session'
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import { v7 as uuidv7 } from 'uuid'
@@ -36,7 +38,7 @@ type ErrorBody = {
   code: string
   errors?: { field: string; rule: string; message: string }[]
 }
-type TokensBody = { data: { accessToken: string; refreshToken: string } }
+type TokensBody = { data: IssuedSession }
 
 const DEACTIVATED_MESSAGE = 'Conta desativada. Fale com o suporte para reativá-la.'
 
@@ -191,16 +193,13 @@ test.group('User - encerramento de conta de missionário (desativação)', (grou
       .header('Authorization', `Bearer ${other.accessToken}`)
     profile.assertStatus(401)
 
-    const refresh = await client
-      .post(router.builder().make('v1.auth.refresh_tokens.store')!)
-      .json({ refreshToken: other.refreshToken })
+    const refresh = await refreshAs(client, other)
     refresh.assertStatus(401)
-    assert.equal((refresh.body() as ErrorBody).code, 'E_INVALID_REFRESH_TOKEN')
+    assert.equal((refresh.body() as ErrorBody).code, 'E_SESSION_ENDED')
   })
 
-  test('conta desativada fora do fluxo (sem revogar sessões) também não autentica nem renova', async ({
+  test('conta desativada fora do fluxo (sem revogar sessões) também não acessa nada, nem renovando', async ({
     client,
-    assert,
   }) => {
     const { user, password } = await createActiveMissionary()
     const tokens = await loginTokens(client, user, password)
@@ -214,14 +213,13 @@ test.group('User - encerramento de conta de missionário (desativação)', (grou
       .header('Authorization', `Bearer ${tokens.accessToken}`)
     profile.assertStatus(401)
 
-    const refresh = await client
-      .post(router.builder().make('v1.auth.refresh_tokens.store')!)
-      .json({ refreshToken: tokens.refreshToken })
-    refresh.assertStatus(403)
-    assert.deepEqual(refresh.body(), {
-      message: DEACTIVATED_MESSAGE,
-      code: 'E_ACCOUNT_DEACTIVATED',
-    })
+    const refresh = await refreshAs(client, tokens)
+    // A renovação não consulta o banco (ADR-0049); o acesso novo continua sem valer
+    refresh.assertStatus(200)
+    const renewed = await client
+      .get(router.builder().make('v1.profile.show')!)
+      .bearerToken((refresh.body() as TokensBody).data.accessToken)
+    renewed.assertStatus(401)
   })
 
   test('recusa o login com a senha certa: 403 E_ACCOUNT_DEACTIVATED', async ({

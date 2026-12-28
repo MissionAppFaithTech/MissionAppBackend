@@ -87,10 +87,10 @@ test.group('AccessTokenService - conferência', () => {
       await tokens.verify(accessToken, { ...subject, binding: newBrowser() }),
       invalid
     )
-    assert.deepEqual(
-      await tokens.verify(accessToken, { ...subject, contextId: randomUUID() }),
-      invalid
-    )
+    assert.deepEqual(await tokens.verify(accessToken, { ...subject, contextId: randomUUID() }), {
+      ok: false,
+      reason: 'context_changed',
+    })
     const others = [
       testTokenConfig(),
       testTokenConfig({ keysJson, writerEpoch: 'epoca-2' }),

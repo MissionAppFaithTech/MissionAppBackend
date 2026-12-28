@@ -1,4 +1,3 @@
-import { MembershipStatus } from '#enums/user/membership_status'
 import { POST_IMAGES_PER_MISSIONARY_LIMIT } from '#constants/post'
 import { MediaAssetPurpose } from '#enums/media_asset/media_asset_purpose'
 import { MediaAssetStatus } from '#enums/media_asset/media_asset_status'
@@ -29,6 +28,8 @@ import { DateTime } from 'luxon'
 
 const url = {
   index: () => router.builder().make('v1.posts.index')!,
+  viewerIndex: () => router.builder().make('v1.viewer_posts.index')!,
+  viewerShow: (id: string) => router.builder().params({ id }).make('v1.viewer_posts.show')!,
   store: () => router.builder().make('v1.posts.store')!,
   show: (id: string) => router.builder().params({ id }).make('v1.posts.show')!,
   update: (id: string) => router.builder().params({ id }).make('v1.posts.update')!,
@@ -75,7 +76,7 @@ test.group('Posts - CRUD', (group) => {
     assert.isString(stored.images[0].image.url)
     assertNoStorageInternals(assert, stored.images[0].image)
 
-    const show = await client.get(url.show(stored.id)).bearerToken(token)
+    const show = await client.get(url.viewerShow(stored.id)).bearerToken(token)
     show.assertStatus(200)
     assert.equal((show.body() as ApiBody).data.post.content, 'Notícias do campo missionário')
 
@@ -327,7 +328,7 @@ test.group('Posts - listagem por cursor (ADR-0033)', (group) => {
       const { user, password } = await createMissionaryTestUser()
       const token = await loginAs(client, user, password)
 
-      const response = await client.get(url.index()).qs(row.qs).bearerToken(token)
+      const response = await client.get(url.viewerIndex()).qs(row.qs).bearerToken(token)
 
       response.assertStatus(422)
       response.assertBodyContains({ code: row.code })
@@ -410,7 +411,7 @@ test.group('Posts - permissões', (group) => {
     const token = await loginAs(client, user, password)
     const missingId = '01900000-0000-7000-8000-000000000000'
 
-    const show = await client.get(url.show(missingId)).bearerToken(token)
+    const show = await client.get(url.viewerShow(missingId)).bearerToken(token)
     const update = await client
       .patch(url.update(missingId))
       .bearerToken(token)
@@ -536,9 +537,9 @@ test.group('Posts - leitura pública (RF 1.4 / RF 24.3)', (group) => {
     const like = await client.post(likeUrl.store(id)).bearerToken(supporterToken)
     like.assertStatus(200)
 
-    const mine = await client.get(url.show(id)).bearerToken(supporterToken)
+    const mine = await client.get(url.viewerShow(id)).bearerToken(supporterToken)
     const mineList = await client
-      .get(url.index())
+      .get(url.viewerIndex())
       .qs({ username: owner.user.username })
       .bearerToken(supporterToken)
     assert.isTrue((mine.body() as ApiBody).data.post.isLiked)
@@ -556,7 +557,7 @@ test.group('Posts - leitura pública (RF 1.4 / RF 24.3)', (group) => {
     assert.equal((anonymousList.body() as ApiBody).data.posts[0].likesCount, 1)
   })
 
-  test('não mostra a ninguém além do dono e do admin a postagem de perfil em análise', async ({
+  test('não mostra a ninguém além do admin a postagem de perfil em análise', async ({
     client,
     assert,
   }) => {
@@ -580,40 +581,19 @@ test.group('Posts - leitura pública (RF 1.4 / RF 24.3)', (group) => {
     anonymousDetail.assertStatus(404)
     anonymousDetail.assertBodyContains({ code: 'E_POST_NOT_FOUND' })
 
-    const strangerList = await client.get(url.index()).qs(byOwner).bearerToken(strangerToken)
-    const strangerDetail = await client.get(url.show(id)).bearerToken(strangerToken)
+    const strangerList = await client.get(url.viewerIndex()).qs(byOwner).bearerToken(strangerToken)
+    const strangerDetail = await client.get(url.viewerShow(id)).bearerToken(strangerToken)
     assert.lengthOf(contentsOf(strangerList), 0)
     strangerDetail.assertStatus(404)
 
-    const mine = await client.get(url.index()).qs(byOwner).bearerToken(token)
-    const mineDetail = await client.get(url.show(id)).bearerToken(token)
-    assert.deepEqual(contentsOf(mine), ['Perfil em análise'])
-    mineDetail.assertStatus(200)
+    // Quem espera aprovação não usa nem uma sessão que ficou aberta (ADR-0049)
+    const mine = await client.get(url.viewerShow(id)).bearerToken(token)
+    mine.assertStatus(401)
 
-    const adminList = await client.get(url.index()).qs(byOwner).bearerToken(adminToken)
-    const adminDetail = await client.get(url.show(id)).bearerToken(adminToken)
+    const adminList = await client.get(url.viewerIndex()).qs(byOwner).bearerToken(adminToken)
+    const adminDetail = await client.get(url.viewerShow(id)).bearerToken(adminToken)
     assert.deepEqual(contentsOf(adminList), ['Perfil em análise'])
     adminDetail.assertStatus(200)
-  })
-
-  test('o dono com a conta ainda pendente vê as próprias postagens', async ({ client, assert }) => {
-    const owner = await createMissionaryTestUser()
-    const { token, id } = await createPost(client, owner, 'Antes da aprovação')
-    // A conta volta a esperar aprovação, com a sessão ainda aberta
-    await owner.user.merge({ membershipStatus: MembershipStatus.PENDING_APPROVAL }).save()
-
-    const anonymous = await client.get(url.index()).qs({ missionaryId: owner.missionary.id })
-    assert.lengthOf(contentsOf(anonymous), 0)
-    const anonymousDetail = await client.get(url.show(id))
-    anonymousDetail.assertStatus(404)
-
-    const mine = await client
-      .get(url.index())
-      .qs({ missionaryId: owner.missionary.id })
-      .bearerToken(token)
-    assert.deepEqual(contentsOf(mine), ['Antes da aprovação'])
-    const mineDetail = await client.get(url.show(id)).bearerToken(token)
-    mineDetail.assertStatus(200)
   })
 
   test('esconde de todos a postagem de missionário desativado, menos do admin', async ({
@@ -724,8 +704,8 @@ test.group('Posts - cache da leitura anônima (ADR-0045)', (group) => {
     assert.equal((cachedShow.body() as ApiBody).data.post.content, 'Original')
     assert.deepEqual(contentsOf(cachedList), ['Original'])
 
-    const logged = await client.get(url.show(id)).bearerToken(token)
-    const loggedList = await client.get(url.index()).qs(byOwner).bearerToken(token)
+    const logged = await client.get(url.viewerShow(id)).bearerToken(token)
+    const loggedList = await client.get(url.viewerIndex()).qs(byOwner).bearerToken(token)
     assert.equal((logged.body() as ApiBody).data.post.content, 'Mudado no banco')
     assert.deepEqual(contentsOf(loggedList), ['Mudado no banco'])
   })
@@ -800,9 +780,10 @@ test.group('Posts - cache da leitura anônima (ADR-0045)', (group) => {
         'public, max-age=30, stale-while-revalidate=60',
         path
       )
-      assert.include(anonymous.header('vary') ?? '', 'Authorization', path)
 
-      const logged = await client.get(path).bearerToken(token)
+      const logged = await client
+        .get(path.replace('/api/v1/', '/api/v1/viewer/'))
+        .bearerToken(token)
       assert.equal(logged.header('cache-control'), 'private, no-store', path)
     }
 

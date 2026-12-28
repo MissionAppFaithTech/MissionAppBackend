@@ -18,7 +18,7 @@ import { v7 as uuidv7 } from 'uuid'
 const COMMANDS = [
   'queue:workers',
   'queue:counters-sync',
-  'queue:refresh-tokens-cleanup',
+  'queue:auth-cleanup',
   'queue:security-notifications',
 ] as const
 
