@@ -316,6 +316,7 @@ export class MissionarySchema extends BaseModel {
     'aboutMe',
     'createdAt',
     'donationMessage',
+    'donationSettingsRevision',
     'faithCommunityId',
     'id',
     'identityDocument',
@@ -339,6 +340,8 @@ export class MissionarySchema extends BaseModel {
   declare createdAt: DateTime
   @column()
   declare donationMessage: string | null
+  @column()
+  declare donationSettingsRevision: number
   @column()
   declare faithCommunityId: string | null
   @column({ isPrimary: true })
@@ -570,6 +573,15 @@ export class RefreshTokenSchema extends BaseModel {
   declare updatedAt: DateTime
   @column()
   declare userId: string
+}
+
+export class SecurityEnvelopeUsSchema extends BaseModel {
+  static $columns = ['expiresAt', 'jtiHash'] as const
+  $columns = SecurityEnvelopeUsSchema.$columns
+  @column.dateTime()
+  declare expiresAt: DateTime
+  @column({ isPrimary: true })
+  declare jtiHash: string
 }
 
 export class SecurityNotificationSchema extends BaseModel {

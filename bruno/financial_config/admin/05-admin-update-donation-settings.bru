@@ -16,10 +16,12 @@ auth:bearer {
 
 body:json {
   {
-    "pix": { "keyType": "PHONE", "key": "+5511912345678" }
+    "revision": 0,
+    "donationMessage": "Obrigado por apoiar a missao!"
   }
 }
 
 docs {
-  Mesmas regras do PATCH do proprio missionario, para o missionario do id.
+  Muda so a mensagem aos apoiadores. Com pix ou bankTransfer no corpo, responde
+  403 E_DONATION_METHODS_FORBIDDEN e nada e salvo (ADR-0048).
 }

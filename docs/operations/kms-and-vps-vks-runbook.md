@@ -12,8 +12,8 @@ Todos os componentes criptográficos são **100% stateless** entre réplicas da 
   - `KMS_DRIVER=vault_transit` (recomendado em VPS/VKS): OpenBao / HashiCorp Vault Transit mantém as KEKs fora da RAM/env da API (`exportable=false`). Cada réplica faz cache local limitado de DEKs (máx. 100 usos / 60 s por DEK; cada campo recebe IV CSPRNG de 96 bits e AAD única `entity:entityId:field`) com zeragem explícita (`Buffer.fill(0)`).
   - `KMS_DRIVER=aws_kms`: AWS KMS via SigV4 (suporta `alias/...`, STS `AWS_KMS_SESSION_TOKEN` / IRSA, verificação estrita de `KeyId` no `Decrypt` e retry exponencial).
   - `KMS_DRIVER=local`: fallback para dev/test ou migração inicial.
-- **Anti-Replay de Envelopes JWE (`jti` no DragonflyDB):**
-  - Todo envelope de escrita do browser carrega um `jti` de uso único. O backend reserva `security:jwe:jti:<sha256>` atomicamente via `SET NX EX` no DragonflyDB, bloqueando replay entre réplicas. Em produção, indisponibilidade do Dragonfly falha fechado com **HTTP 503** (`E_ENVELOPE_REPLAY_STORE_UNAVAILABLE`).
+- **Uso único dos formulários cifrados (`jti` no PostgreSQL, [ADR-0048](../architecture/decisions/0048-contas-aprovacao-credenciais-e-avisos-duraveis.md)):**
+  - Todo envelope de escrita do browser carrega um `jti` de uso único. O backend grava o hash dele em `security_envelope_uses`, cuja chave primária bloqueia o reuso entre réplicas. Sem conseguir gravar, responde **HTTP 503** (`E_ENVELOPE_REPLAY_STORE_UNAVAILABLE`). O worker `node ace queue:refresh-tokens-cleanup` remove os vencidos.
 - **Probes de Saúde:**
   - `GET /health/live` → liveness probe (`200 { status: "ok" }`).
   - `GET /health/ready` → readiness probe verificando PostgreSQL, DragonflyDB e KMS (cache de 15 s no check de KMS para não sobrecarregar OpenBao/AWS KMS).
@@ -115,6 +115,6 @@ Quando migrar para múltiplas réplicas em VKS / Kubernetes:
    - `livenessProbe.httpGet.path: /health/live`
    - `readinessProbe.httpGet.path: /health/ready`
 3. **Segredos compartilhados entre réplicas:**
-   - Todas as réplicas da API compartilham o mesmo `SECURITY_ENVELOPE_PRIVATE_KEY`, `PII_BLIND_INDEX_KEY`, `BFF_SHARED_SECRET`, DragonflyDB (anti-replay `jti` + filas BullMQ cifradas) e OpenBao Transit.
+   - Todas as réplicas da API compartilham o mesmo `SECURITY_ENVELOPE_PRIVATE_KEY`, `PII_BLIND_INDEX_KEY`, `BFF_SHARED_SECRET`, PostgreSQL (uso único dos formulários), DragonflyDB (filas BullMQ cifradas) e OpenBao Transit.
 4. **Workers BullMQ (`node ace queue:workers` e `node ace queue:security-notifications`, ver [avisos de segurança](./security-notifications.md)):**
    - Podem escalar independentemente da API; cada worker decifra payloads de `emailQueue` via KMS antes de chamar o provedor SMTP e remove os jobs imediatamente após conclusão/falha.

@@ -18,7 +18,6 @@ test.group('sendDonationSettingsUpdatedEmail (job)', (group) => {
       fullName: 'Samuel Missionário',
       email: 'samuel@missao.org',
       changedSections: ['pix', 'bankTransfer'],
-      changedByAdmin: false,
     })
 
     fakeMailer.messages.assertSent((message) => {

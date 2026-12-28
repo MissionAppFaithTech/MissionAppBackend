@@ -154,7 +154,7 @@ test.group(
       assert.notMatch(reloaded.email, /^kms:v1:/)
     })
 
-    test('envelope ponta-a-ponta (Browser → BFF opaco → Backend): escrita, anti-replay jti no Dragonfly e leitura efêmera', async ({
+    test('envelope ponta-a-ponta (Browser → BFF opaco → Backend): escrita, uso único no PostgreSQL e leitura efêmera', async ({
       client,
       assert,
     }) => {
@@ -188,7 +188,7 @@ test.group(
         .json({ encryptedEnvelope: identityEnvelope })
       identityUpdate.assertStatus(200)
 
-      // 2. Replay HTTP do mesmo envelope JWE -> 422 E_INVALID_ENCRYPTED_ENVELOPE (Dragonfly jti)
+      // 2. Replay HTTP do mesmo envelope JWE -> 422 E_INVALID_ENCRYPTED_ENVELOPE (uso único)
       const replayedUpdate = await client
         .patch(router.builder().make('v1.missionary.identity.update')!)
         .bearerToken(token)
@@ -588,6 +588,7 @@ test.group(
         .header('x-client-encryption-key', encodedClientKey)
         .bearerToken(token)
         .json({
+          revision: 0,
           donationMessage: 'Obrigado pela generosidade!',
           encryptedEnvelope: await sealForBackend(
             envelopeKey,

@@ -53,7 +53,7 @@ const sensitiveActions = (client: ApiClient, token: string, currentPassword: str
       client
         .patch(urlOf('v1.missionary.donation_settings.update'))
         .bearerToken(token)
-        .json({ currentPassword, pix: { keyType: 'EMAIL', key: 'pix@missao.org' } }),
+        .json({ revision: 0, currentPassword, pix: { keyType: 'EMAIL', key: 'pix@missao.org' } }),
   ]
 }
 
@@ -189,20 +189,20 @@ test.group('Credenciais - tentativas e mudanças de identidade (ADR-0048)', (gro
   }) => {
     const { user, password } = await createMissionary()
     const token = await loginAs(client, user, password)
-    const donation = (currentPassword: string, key: string) =>
+    const donation = (currentPassword: string, key: string, revision = 0) =>
       client
         .patch(urlOf('v1.missionary.donation_settings.update'))
         .bearerToken(token)
-        .json({ currentPassword, pix: { keyType: 'EMAIL', key } })
+        .json({ revision, currentPassword, pix: { keyType: 'EMAIL', key } })
     for (let i = 0; i < 4; i++) await donation(randomPassword(), 'errada@missao.org')
 
     for (let i = 0; i < 3; i++) {
-      const right = await donation(password, `pix${i}@missao.org`)
+      const right = await donation(password, `pix${i}@missao.org`, i)
       right.assertStatus(200)
     }
-    const fifth = await donation(randomPassword(), 'errada@missao.org')
+    const fifth = await donation(randomPassword(), 'errada@missao.org', 3)
     fifth.assertStatus(422)
-    const sixth = await donation(password, 'certa@missao.org')
+    const sixth = await donation(password, 'certa@missao.org', 3)
     sixth.assertStatus(429)
 
     const failed = await AuthReauthAttempt.query()
