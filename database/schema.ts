@@ -7,6 +7,38 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
+export class AuthLoginAttemptSchema extends BaseModel {
+  static $columns = ['createdAt', 'expiresAt', 'finishedAt', 'id', 'status', 'userId'] as const
+  $columns = AuthLoginAttemptSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column.dateTime()
+  declare expiresAt: DateTime
+  @column.dateTime()
+  declare finishedAt: DateTime | null
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare status: string
+  @column()
+  declare userId: string
+}
+
+export class AuthReauthAttemptSchema extends BaseModel {
+  static $columns = ['createdAt', 'finishedAt', 'id', 'status', 'userId'] as const
+  $columns = AuthReauthAttemptSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column.dateTime()
+  declare finishedAt: DateTime | null
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare status: string
+  @column()
+  declare userId: string
+}
+
 export class AuthenticationAuditSchema extends BaseModel {
   static $columns = [
     'browser',

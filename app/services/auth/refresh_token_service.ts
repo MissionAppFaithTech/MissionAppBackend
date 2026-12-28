@@ -410,20 +410,38 @@ export class RefreshTokenService {
     meta: DeviceMetadata,
     revocation: Pick<AuthRevocationService, 'blockFamily'>
   ) {
-    const deviceId = this.#hashDeviceId(meta.deviceId)
-    const { created, replaced } = await db.transaction(async (trx) => {
-      const families = deviceId ? await this.#activeFamiliesOnDevice(trx, userId, deviceId) : []
-      if (families.length > 0) {
-        await RefreshToken.query({ client: trx })
-          .whereIn('familyId', families)
-          .whereNull('revokedAt')
-          .update({ revokedAt: DateTime.now() })
-      }
-      return { created: await this.create(userId, meta, undefined, trx), replaced: families }
-    })
+    const { raw, familyId, replacedFamilies } = await db.transaction((trx) =>
+      this.openSession(userId, meta, trx)
+    )
 
-    await settleAll(replaced.map((familyId) => revocation.blockFamily(familyId)))
-    return { raw: created.raw, familyId: created.familyId }
+    await settleAll(replacedFamilies.map((replaced) => revocation.blockFamily(replaced)))
+    return { raw, familyId }
+  }
+
+  /**
+   * `startSession` dentro de uma transação já aberta. Quem chama bloqueia, depois
+   * do commit, os access tokens das famílias substituídas.
+   *
+   * @param userId Usuário que entrou.
+   * @param meta Metadados do aparelho do request.
+   * @param trx Transação que cria a sessão.
+   * @returns Valor bruto, família nova e famílias substituídas no mesmo aparelho.
+   * @example
+   * const { raw, familyId, replacedFamilies } = await service.openSession(user.id, meta, trx)
+   */
+  async openSession(userId: string, meta: DeviceMetadata, trx: TransactionClientContract) {
+    const deviceId = this.#hashDeviceId(meta.deviceId)
+    const replacedFamilies = deviceId
+      ? await this.#activeFamiliesOnDevice(trx, userId, deviceId)
+      : []
+    if (replacedFamilies.length > 0) {
+      await RefreshToken.query({ client: trx })
+        .whereIn('familyId', replacedFamilies)
+        .whereNull('revokedAt')
+        .update({ revokedAt: DateTime.now() })
+    }
+    const { raw, familyId } = await this.create(userId, meta, undefined, trx)
+    return { raw, familyId, replacedFamilies }
   }
 
   /** Famílias com token ativo do usuário naquele aparelho. */

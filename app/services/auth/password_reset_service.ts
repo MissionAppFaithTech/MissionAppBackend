@@ -1,14 +1,13 @@
+import type { IdentityChangeContext } from '#types/services/auth/identity_change'
+import { SystemAction } from '#enums/user_action_audit/system_action_type'
+import { IdentityChangeService } from '#services/auth/identity_change_service'
 import { RESET_TOKEN_BYTES, RESET_TOKEN_TTL_MINUTES } from '#constants/password_reset'
 import { SecurityNotificationType } from '#enums/security_notification/security_notification_type'
 import InvalidPasswordResetTokenException from '#exceptions/auth/invalid_password_reset_token_exception'
 import User from '#models/user'
-import type { AuthRevocationService } from '#services/auth/auth_revocation_service'
-import { LoginAttemptService } from '#services/auth/login_attempt_service'
 import { PasswordHasherService } from '#services/auth/password_hasher_service'
-import type { RefreshTokenService } from '#services/auth/refresh_token_service'
 import { SecurityNotificationsService } from '#services/security_notification/security_notifications_service'
 import env from '#start/env'
-import { settleAll } from '#utils/settle_all'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
 import { createHash, randomBytes } from 'node:crypto'
@@ -77,59 +76,58 @@ export class PasswordResetService {
 
   /**
    * Troca a senha mediante apresentação de um token válido e dentro da
-   * validade. Revoga todas as sessões ativas e reseta o bloqueio de login
-   * por força bruta — apresentar o token é prova de controle sobre o email
-   * cadastrado, mesmo tratamento de "reconquista de conta" do fluxo de troca
-   * de senha autenticado (ver ADR-0023).
+   * validade. Encerra todas as sessões e zera as tentativas de login: o token
+   * prova o controle sobre o e-mail cadastrado (ver ADR-0023). O token é lido e
+   * consumido com a conta travada, então dois usos simultâneos dão um só sucesso.
    *
    * @param rawToken Valor bruto do token, recebido no link do email.
    * @param newPassword Nova senha em texto plano.
-   * @param refreshTokenService Instância usada para revogar refresh tokens —
-   *                             injetada pelo mesmo motivo de `AuthRevocationService`.
-   * @param authRevocationService Instância usada para revogar todas as sessões.
-   * @param signal Cancelamento (`clientGoneSignal`).
+   * @param context IP de origem e cancelamento.
    * @returns Nada — efeito colateral (troca de senha + revogação).
-   * @throws {InvalidPasswordResetTokenException} Token inexistente ou expirado.
+   * @throws {InvalidPasswordResetTokenException} Token inexistente, expirado ou já usado.
+   * @throws {AuthBusyException} Fila de senhas cheia; o token continua valendo.
    * @example
-   * await service.resetPassword(token, newPassword, new RefreshTokenService(), new AuthRevocationService())
+   * await service.resetPassword(token, newPassword, { ipAddress, signal })
    */
   async resetPassword(
     rawToken: string,
     newPassword: string,
-    refreshTokenService: RefreshTokenService,
-    authRevocationService: AuthRevocationService,
-    signal?: AbortSignal
+    context: IdentityChangeContext
   ): Promise<void> {
     const tokenHash = this.#hashToken(rawToken)
-    const user = await User.findBy('recoveryPasswordToken', tokenHash)
+    // Antes do cálculo: um token inválido não gasta a fila de senhas
+    this.#assertUsable(await User.findBy('recoveryPasswordToken', tokenHash), tokenHash)
+    const prepared = await new PasswordHasherService().prepare(
+      'sensitive',
+      newPassword,
+      context.signal
+    )
 
+    const identity = new IdentityChangeService()
+    await db.transaction(async (trx) => {
+      const locked = await User.query({ client: trx })
+        .where('recoveryPasswordToken', tokenHash)
+        .forUpdate()
+        .first()
+      const user = this.#assertUsable(locked, tokenHash)
+
+      user.passwordHash = prepared.asColumn()
+      user.loginAttempts = 0
+      await identity.audit(SystemAction.PASSWORD_RESET, user, context.ipAddress, trx)
+      await identity.endAccess(user, trx)
+    })
+  }
+
+  #assertUsable(user: User | null, tokenHash: string): User {
     if (
       !user ||
+      user.deletedAt ||
+      user.recoveryPasswordToken !== tokenHash ||
       !user.recoveryPasswordTokenExpiresAt ||
       user.recoveryPasswordTokenExpiresAt < DateTime.now()
     ) {
       throw new InvalidPasswordResetTokenException('Token de redefinição inválido ou expirado')
     }
-
-    const prepared = await new PasswordHasherService().prepare('sensitive', newPassword, signal)
-    await db.transaction(async (trx) => {
-      user.useTransaction(trx)
-      user.passwordHash = prepared.asColumn()
-      user.recoveryPasswordToken = null
-      user.recoveryPasswordTokenExpiresAt = null
-      await user.save()
-      await new SecurityNotificationsService().cancelPending(
-        user.id,
-        SecurityNotificationType.PASSWORD_RESET_REQUESTED,
-        trx
-      )
-    })
-
-    const loginAttemptService = new LoginAttemptService()
-
-    await settleAll([
-      authRevocationService.revokeAllSessions(user.id, refreshTokenService),
-      loginAttemptService.recordSuccess(user),
-    ])
+    return user
   }
 }
