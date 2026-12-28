@@ -39,6 +39,72 @@ export class AuthReauthAttemptSchema extends BaseModel {
   declare userId: string
 }
 
+export class AuthRevocationEventSchema extends BaseModel {
+  static $columns = [
+    'cleanupAt',
+    'createdAt',
+    'id',
+    'incidentId',
+    'reason',
+    'userId',
+    'writerEpoch',
+  ] as const
+  $columns = AuthRevocationEventSchema.$columns
+  @column.dateTime()
+  declare cleanupAt: DateTime | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare incidentId: string
+  @column()
+  declare reason: string
+  @column()
+  declare userId: string
+  @column()
+  declare writerEpoch: string
+}
+
+export class AuthSessionSchema extends BaseModel {
+  static $columns = [
+    'channel',
+    'contextId',
+    'expiresAt',
+    'id',
+    'proofHash',
+    'revocationEventId',
+    'revocationReason',
+    'revokedAt',
+    'startedAt',
+    'userId',
+    'writerEpoch',
+  ] as const
+  $columns = AuthSessionSchema.$columns
+  @column()
+  declare channel: string
+  @column()
+  declare contextId: string
+  @column.dateTime()
+  declare expiresAt: DateTime
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare proofHash: Buffer
+  @column()
+  declare revocationEventId: string | null
+  @column()
+  declare revocationReason: string | null
+  @column.dateTime()
+  declare revokedAt: DateTime | null
+  @column.dateTime()
+  declare startedAt: DateTime
+  @column()
+  declare userId: string
+  @column()
+  declare writerEpoch: string
+}
+
 export class AuthenticationAuditSchema extends BaseModel {
   static $columns = [
     'browser',
