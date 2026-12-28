@@ -8,10 +8,10 @@ patchedDependencies:
   jsonschema@1.5.0: patches/jsonschema@1.5.0.patch
 overrides:
   # WARNING: o @adonisjs/mail 10.4.0 ainda declara nodemailer ^9; as correções
-  # dos advisories do addressparser e do cliente SMTP só existem no 10.x.
-  # Validado com o transporte Resend — remover quando o Adonis suportar o 10.
-  # NOTE: 10.6.3+ corrige SNYK-JS-NODEMAILER-24632918 (directory traversal, high).
-  nodemailer: 10.6.8
+  # dos advisories do addressparser e do cliente SMTP só existem no 10.x e no 11.x.
+  # Validado com o transporte Resend — remover quando o Adonis suportar o 11.
+  # NOTE: 11.4.1+ corrige SNYK-JS-NODEMAILER-24785823 (STARTTLS dos presets SMTP, high).
+  nodemailer: 11.4.1
   # NOTE: corrige os advisories do Snyk em undici <7.30.4 (via @elastic/transport),
   # entre eles SNYK-JS-UNDICI-23775807/23775810/23775839 (critical).
   undici: 8.14.1
