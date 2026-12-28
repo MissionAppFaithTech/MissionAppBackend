@@ -108,7 +108,7 @@ export class CacheClient {
   }
 
   /**
-   * Verifica conectividade com o DragonflyDB (`PING`) para readiness probes.
+   * Verifica conectividade com o DragonflyDB (`PING`).
    */
   async ping(): Promise<boolean> {
     const result = await this.#redis.ping()
@@ -321,5 +321,10 @@ export class CacheClient {
    */
   async quit(): Promise<void> {
     await this.#redis.quit()
+  }
+
+  /** Corta a conexão sem esperar resposta, quando `quit` não termina. */
+  disconnect(): void {
+    this.#redis.disconnect()
   }
 }

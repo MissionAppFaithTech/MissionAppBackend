@@ -21,8 +21,16 @@ export async function clearRateLimits(): Promise<void> {
 
 function override(overrides: RateLimitOverrides): () => void {
   const previous = env.get('RATE_LIMIT_OVERRIDES')
+  const rawValue = process.env.RATE_LIMIT_OVERRIDES
   env.set('RATE_LIMIT_OVERRIDES', { ...previous, ...overrides })
-  return () => env.set('RATE_LIMIT_OVERRIDES', previous)
+
+  return () => {
+    env.set('RATE_LIMIT_OVERRIDES', previous)
+    // NOTE: `env.set` grava "[object Object]" em `process.env`, e um processo
+    // iniciado por outro teste herdaria uma configuração inválida
+    if (rawValue === undefined) delete process.env.RATE_LIMIT_OVERRIDES
+    else process.env.RATE_LIMIT_OVERRIDES = rawValue
+  }
 }
 
 /**

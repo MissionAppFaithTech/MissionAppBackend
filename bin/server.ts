@@ -11,6 +11,7 @@
 
 await import('reflect-metadata')
 const { Ignitor, prettyPrintError } = await import('@adonisjs/core')
+const { exitAfterFailure, exitOnSignal } = await import('#utils/process_lifecycle')
 
 /**
  * URL para a raiz da aplicação. O AdonisJS precisa dela para resolver
@@ -34,12 +35,8 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
     app.booting(async () => {
       await import('#start/env')
     })
-    app.listen('SIGTERM', () => app.terminate())
-    app.listenIf(app.managedByPm2, 'SIGINT', () => app.terminate())
+    exitOnSignal(app)
   })
   .httpServer()
   .start()
-  .catch((error) => {
-    process.exitCode = 1
-    prettyPrintError(error)
-  })
+  .catch((error) => exitAfterFailure(error, prettyPrintError))

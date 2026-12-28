@@ -24,6 +24,17 @@ export default [
       // proíbe o estilo inline (`type Foo` dentro das chaves) — essa regra
       // força sempre um `import type { ... }` em statement separado.
       'import-x/consistent-type-specifier-style': ['error', 'prefer-top-level'],
+      // Promise.all abandona as demais operações na primeira falha: elas seguem
+      // rodando sem ninguém ver o resultado.
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'Promise',
+          property: 'all',
+          message:
+            'Use settleAll (#utils/settle_all) para operações independentes, ou closeGracefully (#utils/close_gracefully) para encerrar recursos.',
+        },
+      ],
     },
   },
 ]

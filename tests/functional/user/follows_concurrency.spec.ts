@@ -13,6 +13,7 @@ import {
   followUrl,
   pendingDelta,
 } from '#tests/functional/user/follow_helpers'
+import { settleAll } from '#utils/settle_all'
 import { test } from '@japa/runner'
 
 const PARALLEL_SAME_USER = 8
@@ -55,7 +56,7 @@ test.group('Users - follow concorrência real', (group) => {
 
     const token = await loginAs(client, supporter, password)
 
-    const follows = await Promise.all(
+    const follows = await settleAll(
       Array.from({ length: PARALLEL_SAME_USER }, () =>
         client.post(followUrl.store(target.user.id)).bearerToken(token)
       )
@@ -66,7 +67,7 @@ test.group('Users - follow concorrência real', (group) => {
     assert.equal(await pendingDelta('userFollowers', target.user.id), 1)
     assert.equal(await pendingDelta('userFollowing', supporter.id), 1)
 
-    const unfollows = await Promise.all(
+    const unfollows = await settleAll(
       Array.from({ length: PARALLEL_SAME_USER }, () =>
         client.delete(followUrl.destroy(target.user.id)).bearerToken(token)
       )
@@ -86,16 +87,16 @@ test.group('Users - follow concorrência real', (group) => {
     userIds.push(target.user.id)
     agencyIds.push(target.agency.id)
 
-    const supporters = await Promise.all(
+    const supporters = await settleAll(
       Array.from({ length: PARALLEL_DISTINCT_USERS }, () => createActiveUser())
     )
     userIds.push(...supporters.map((s) => s.user.id))
 
-    const tokens = await Promise.all(supporters.map((s) => loginAs(client, s.user, s.password)))
+    const tokens = await settleAll(supporters.map((s) => loginAs(client, s.user, s.password)))
 
     // Intercala um flush real no meio da rajada de follows concorrentes
-    const [responses] = await Promise.all([
-      Promise.all(
+    const [responses] = await settleAll([
+      settleAll(
         tokens.map((token) => client.post(followUrl.store(target.user.id)).bearerToken(token))
       ),
       flushCounters(),

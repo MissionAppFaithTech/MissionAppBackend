@@ -1,6 +1,10 @@
 import { bullMQConnection } from '#config/redis'
 import { purgeExpiredRefreshTokens } from '#jobs/auth/purge_expired_refresh_tokens_job'
+import { WORKER_CLOSE_TIMEOUT_MS } from '#constants/shutdown'
+import { queueResource } from '#queues/queue_resource'
+import { closeGracefully } from '#utils/close_gracefully'
 import { BaseCommand } from '@adonisjs/core/ace'
+import applicationLogger from '@adonisjs/core/services/logger'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import { Queue, Worker } from 'bullmq'
 
@@ -43,10 +47,14 @@ export default class QueueRefreshTokensCleanup extends BaseCommand {
     // NOTE: no SIGTERM (ex.: `docker stop`) o `app.terminate()` dispara este
     // hook — fecha worker e fila, liberando as conexões com o DragonflyDB;
     // sem isso o processo não encerra sozinho.
-    this.app.terminating(async () => {
-      await worker.close()
-      await queue.close()
-    })
+    this.app.terminating(() =>
+      closeGracefully({
+        // O worker primeiro: o job em andamento ainda pode usar a fila
+        steps: [[queueResource(worker)], [queueResource(queue)]],
+        logger: applicationLogger,
+        timeoutMs: WORKER_CLOSE_TIMEOUT_MS,
+      })
+    )
 
     // NOTE: mantém o processo do comando vivo enquanto o worker escuta a fila
     await new Promise(() => {})

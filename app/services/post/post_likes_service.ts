@@ -8,6 +8,7 @@ import {
   withPendingDelta,
 } from '#services/shared/counter/counter_buffer_service'
 import type { LikeState, PostEngagement } from '#types/services/post/post_engagement'
+import { settleAll } from '#utils/settle_all'
 import db from '@adonisjs/lucid/services/db'
 import { v7 as uuidv7 } from 'uuid'
 
@@ -99,7 +100,7 @@ export class PostLikesService {
       return { likedPostIds: new Set(), likesOverlay: new Map() }
     }
 
-    const [liked, likesOverlay] = await Promise.all([
+    const [liked, likesOverlay] = await settleAll([
       viewer ? Like.query().where('userId', viewer.id).whereIn('postId', ids).select('postId') : [],
       this.#counters.pending('postLikes', ids),
     ])

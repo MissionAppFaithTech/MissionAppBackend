@@ -11,6 +11,7 @@ import type {
   CounterOverlay,
   CounterTargetName,
 } from '#types/services/shared/counter_buffer'
+import { settleAll } from '#utils/settle_all'
 import logger from '@adonisjs/core/services/logger'
 
 /**
@@ -132,7 +133,7 @@ export class CounterBufferService {
       return new Set()
     }
 
-    const [pending, processing] = await Promise.all([
+    const [pending, processing] = await settleAll([
       cache.hmget(this.pendingKey(target), unique),
       cache.hmget(this.processingKey(target), unique),
     ])
@@ -185,7 +186,7 @@ export class CounterBufferService {
    */
   async clearAll(): Promise<void> {
     const targets = Object.keys(COUNTER_TARGETS) as CounterTargetName[]
-    await Promise.all(
+    await settleAll(
       targets.flatMap((target) => [
         cache.del(this.pendingKey(target)),
         cache.del(this.processingKey(target)),
@@ -200,7 +201,7 @@ export class CounterBufferService {
     }
 
     const reads = this.overlayReads ?? optionalCache
-    const [pending, processing] = await Promise.all([
+    const [pending, processing] = await settleAll([
       reads.hmget(this.pendingKey(target), unique),
       reads.hmget(this.processingKey(target), unique),
     ])

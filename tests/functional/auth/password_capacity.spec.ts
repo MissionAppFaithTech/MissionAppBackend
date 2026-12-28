@@ -15,6 +15,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { DateTime } from 'luxon'
 import env from '#start/env'
+import { settleAll } from '#utils/settle_all'
 
 type ErrorBody = { code: string; meta?: { retryAfterSeconds?: number } }
 
@@ -43,7 +44,7 @@ function occupyAllSlots() {
   return {
     release: async () => {
       resolve()
-      await Promise.all(work)
+      await settleAll(work)
     },
   }
 }
@@ -119,7 +120,7 @@ test.group('Capacidade de senhas - fila cheia (ADR-0047)', (group) => {
     assert.equal(connectionsInUse(), 0)
 
     await slots.release()
-    const responses = await Promise.all(attempts)
+    const responses = await settleAll(attempts)
     const refused = responses.filter((response) => response.status() === 503)
     assert.lengthOf(refused, 42)
     for (const response of refused) {

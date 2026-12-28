@@ -2,6 +2,8 @@ import { failFastConnection } from '#config/redis'
 import { RateLimiter } from '#services/shared/rate_limit/rate_limiter'
 import { validateRateLimitConfiguration } from '#services/shared/rate_limit/validate_rate_limit_config'
 import env from '#start/env'
+import { closeGracefully } from '#utils/close_gracefully'
+import logger from '@adonisjs/core/services/logger'
 import type { ApplicationService } from '@adonisjs/core/types'
 import { Redis } from 'ioredis'
 
@@ -32,6 +34,20 @@ export default class RateLimitProvider {
   }
 
   async shutdown() {
-    await this.#limiter?.quit()
+    const limiter = this.#limiter
+    if (!limiter) return
+
+    await closeGracefully({
+      steps: [
+        [
+          {
+            name: 'RateLimiter',
+            close: async () => limiter.quit(),
+            abort: () => limiter.disconnect(),
+          },
+        ],
+      ],
+      logger,
+    })
   }
 }

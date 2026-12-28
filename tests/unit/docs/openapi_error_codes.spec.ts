@@ -1,3 +1,4 @@
+import { settleAll } from '#utils/settle_all'
 import { test } from '@japa/runner'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -42,7 +43,7 @@ async function loadSpec(relativePath: string): Promise<Spec> {
 
 async function domainCodes(dir = join(ROOT, 'app/exceptions')): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true })
-  const codes = await Promise.all(
+  const codes = await settleAll(
     entries.map(async (entry) => {
       const path = join(dir, entry.name)
       if (entry.isDirectory()) return domainCodes(path)
@@ -67,7 +68,7 @@ function operations(spec: Spec) {
 
 /** Every documented error response of the domain specs, flattened. */
 async function errorResponses() {
-  const specs = await Promise.all(
+  const specs = await settleAll(
     DOMAIN_SPECS.map(async (file) => ({ file, spec: await loadSpec(file) }))
   )
   return specs.flatMap(({ file, spec }) =>

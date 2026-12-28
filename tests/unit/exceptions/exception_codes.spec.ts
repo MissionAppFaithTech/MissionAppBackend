@@ -1,4 +1,5 @@
 import { normalizeError } from '#utils/error_envelope'
+import { settleAll } from '#utils/settle_all'
 import { test } from '@japa/runner'
 import { readdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
@@ -8,7 +9,7 @@ const EXCEPTIONS_DIR = fileURLToPath(new URL('../../../app/exceptions', import.m
 
 async function exceptionFiles(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true })
-  const nested = await Promise.all(
+  const nested = await settleAll(
     entries.map((entry) => {
       const path = join(dir, entry.name)
       if (entry.isDirectory()) return exceptionFiles(path)

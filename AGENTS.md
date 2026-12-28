@@ -256,15 +256,22 @@ export default class IndexPostWorker extends BaseCommand {
       },
       { connection }
     )
-    // close BullMQ connections on SIGTERM (e.g. docker stop), or the process never exits
-    this.app.terminating(() => worker.close())
+    // on SIGTERM (e.g. docker stop): finish the current job, then close, with a deadline
+    this.app.terminating(() =>
+      closeGracefully({
+        steps: [[queueResource(worker)]],
+        logger,
+        timeoutMs: WORKER_CLOSE_TIMEOUT_MS,
+      })
+    )
     await new Promise(() => {}) // keep process alive
   }
 }
 ```
 
 - `startApp: true` is mandatory — starts the app (providers + preloads) so Lucid, Env and DI are available, without an HTTP server ([docs](https://docs.adonisjs.com/guides/ace/creating-commands))
-- Register `this.app.terminating(...)` to close every BullMQ `Worker`/`Queue` the command opens — `app.terminate()` runs on SIGTERM but does not know about them
+- Register `this.app.terminating(...)` with `closeGracefully` for every BullMQ `Worker`/`Queue` the command opens — `app.terminate()` runs on SIGTERM but does not know about them, and `close()` alone never returns while Dragonfly is down ([process lifecycle](./docs/operations/process-lifecycle.md))
+- Add the command to `tests/functional/lifecycle/workers.spec.ts`
 - Job payload carries **IDs only** — worker fetches fresh data from PostgreSQL at runtime
 - Lives in `commands/`, created with `node ace make:command`
 
@@ -510,18 +517,19 @@ Additional rules — violations block merge:
 
 ## Prohibited patterns
 
-| Pattern                                                | Why                                                                        |
-| ------------------------------------------------------ | -------------------------------------------------------------------------- |
-| Edit `database/schema.ts` manually                     | Auto-generated, changes are lost on next migration run                     |
-| Business logic or DB queries in Listeners              | Listeners are routers; latency must stay < 1ms                             |
-| Side effects in Lucid hooks (`@afterCreate` etc.)      | Couples persistence layer to infrastructure; breaks transaction isolation  |
-| Direct calls to Elasticsearch/SMTP/storage in Services | Must go through emitter → Listener → Job pipeline                          |
-| Separate `Dockerfile` per worker                       | Breaks Docker layer cache reuse; creates maintenance duplication           |
-| Standalone `.ts`/`.js` worker scripts                  | Workers must be Ace commands to access AdonisJS lifecycle                  |
-| `npm install` or `yarn`                                | pnpm-only repo; `package-lock.json`/`yarn.lock` in PRs are rejected        |
-| `process.env` access                                   | Use `env` service from `#start/env`                                        |
-| Committing secrets or tokens in `.bru` files           | Bruno collection is public; use `{{variavel}}` referencing `.env`          |
-| New high-coupling dependency without ADR               | Every external service or framework-level dependency requires an ADR first |
+| Pattern                                                | Why                                                                                                                                                      |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Edit `database/schema.ts` manually                     | Auto-generated, changes are lost on next migration run                                                                                                   |
+| Business logic or DB queries in Listeners              | Listeners are routers; latency must stay < 1ms                                                                                                           |
+| Side effects in Lucid hooks (`@afterCreate` etc.)      | Couples persistence layer to infrastructure; breaks transaction isolation                                                                                |
+| Direct calls to Elasticsearch/SMTP/storage in Services | Must go through emitter → Listener → Job pipeline                                                                                                        |
+| Separate `Dockerfile` per worker                       | Breaks Docker layer cache reuse; creates maintenance duplication                                                                                         |
+| Standalone `.ts`/`.js` worker scripts                  | Workers must be Ace commands to access AdonisJS lifecycle                                                                                                |
+| `npm install` or `yarn`                                | pnpm-only repo; `package-lock.json`/`yarn.lock` in PRs are rejected                                                                                      |
+| `process.env` access                                   | Use `env` service from `#start/env`                                                                                                                      |
+| Committing secrets or tokens in `.bru` files           | Bruno collection is public; use `{{variavel}}` referencing `.env`                                                                                        |
+| `Promise.all`                                          | Abandons the other operations on the first failure; use `settleAll` (`#utils/settle_all`), or `closeGracefully` to release resources. ESLint enforces it |
+| New high-coupling dependency without ADR               | Every external service or framework-level dependency requires an ADR first                                                                               |
 
 ---
 

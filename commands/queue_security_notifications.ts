@@ -7,7 +7,9 @@ import {
   SECURITY_NOTIFICATION_QUEUE_NAME,
 } from '#constants/security_notification'
 import { purgeSecurityNotifications } from '#jobs/security_notification/purge_security_notifications_job'
-import { closeQueues } from '#queues/close_queues'
+import { WORKER_CLOSE_TIMEOUT_MS } from '#constants/shutdown'
+import { queueResource } from '#queues/queue_resource'
+import { closeGracefully } from '#utils/close_gracefully'
 import { BaseCommand } from '@adonisjs/core/ace'
 import applicationLogger from '@adonisjs/core/services/logger'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
@@ -67,7 +69,12 @@ export default class QueueSecurityNotifications extends BaseCommand {
     )
 
     this.app.terminating(() =>
-      closeQueues({ worker, queues: [queue, emailQueue], logger: applicationLogger })
+      closeGracefully({
+        // O worker primeiro: o job em andamento ainda pode usar as filas
+        steps: [[queueResource(worker)], [queueResource(queue), queueResource(emailQueue)]],
+        logger: applicationLogger,
+        timeoutMs: WORKER_CLOSE_TIMEOUT_MS,
+      })
     )
 
     // NOTE: mantém o processo do comando vivo enquanto o worker escuta a fila

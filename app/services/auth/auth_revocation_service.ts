@@ -3,6 +3,7 @@ import type { RefreshTokenService } from '#services/auth/refresh_token_service'
 import type { AuthContext } from '#types/http/context'
 import { parseDurationToSeconds, secondsUntil } from '#utils/duration'
 import env from '#start/env'
+import { settleAll } from '#utils/settle_all'
 
 /**
  * Gerencia os três mecanismos de revogação via DragonflyDB descritos na ADR-0023:
@@ -125,7 +126,7 @@ export class AuthRevocationService {
    * await service.revokeAllSessions(user.id, new RefreshTokenService())
    */
   async revokeAllSessions(userId: string, refreshTokenService: RefreshTokenService): Promise<void> {
-    await Promise.all([this.bumpAuthVersion(userId), refreshTokenService.revokeAllForUser(userId)])
+    await settleAll([this.bumpAuthVersion(userId), refreshTokenService.revokeAllForUser(userId)])
   }
 
   /**
@@ -146,7 +147,7 @@ export class AuthRevocationService {
     userId: string,
     refreshTokenService: RefreshTokenService
   ): Promise<void> {
-    await Promise.all([
+    await settleAll([
       refreshTokenService.revokeFamily(familyId, userId),
       this.blockFamily(familyId),
     ])

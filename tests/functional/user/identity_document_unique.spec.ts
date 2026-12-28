@@ -8,6 +8,7 @@ import {
   uniqueClientIp,
   uniqueCpf,
 } from '#tests/functional/missionary/helpers'
+import { settleAll } from '#utils/settle_all'
 import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
 import { test } from '@japa/runner'
@@ -228,7 +229,7 @@ test.group('Documento de identidade único - concorrência', (group) => {
     )
     emails.push(...payloads.map((payload) => payload.email))
 
-    const responses = await Promise.all(payloads.map((payload) => signup(client, payload)))
+    const responses = await settleAll(payloads.map((payload) => signup(client, payload)))
     const statuses = responses.map((response) => response.status())
 
     assert.equal(statuses.filter((status) => status === 200).length, 1)

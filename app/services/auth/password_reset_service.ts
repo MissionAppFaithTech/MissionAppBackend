@@ -8,6 +8,7 @@ import { PasswordHasherService } from '#services/auth/password_hasher_service'
 import type { RefreshTokenService } from '#services/auth/refresh_token_service'
 import { SecurityNotificationsService } from '#services/security_notification/security_notifications_service'
 import env from '#start/env'
+import { settleAll } from '#utils/settle_all'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
 import { createHash, randomBytes } from 'node:crypto'
@@ -126,7 +127,7 @@ export class PasswordResetService {
 
     const loginAttemptService = new LoginAttemptService()
 
-    await Promise.all([
+    await settleAll([
       authRevocationService.revokeAllSessions(user.id, refreshTokenService),
       loginAttemptService.recordSuccess(user),
     ])

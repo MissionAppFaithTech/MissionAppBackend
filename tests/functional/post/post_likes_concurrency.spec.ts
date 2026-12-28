@@ -13,6 +13,7 @@ import {
   createFollowableMissionary,
   pendingDelta,
 } from '#tests/functional/user/follow_helpers'
+import { settleAll } from '#utils/settle_all'
 import router from '@adonisjs/core/services/router'
 import { test } from '@japa/runner'
 import { v7 as uuidv7 } from 'uuid'
@@ -63,7 +64,7 @@ test.group('Posts - likes concorrência real', (group) => {
 
     const token = await loginAs(client, supporter, password)
 
-    const likes = await Promise.all(
+    const likes = await settleAll(
       Array.from({ length: PARALLEL_SAME_USER }, () =>
         client.post(likeUrl.store(post.id)).bearerToken(token)
       )
@@ -73,7 +74,7 @@ test.group('Posts - likes concorrência real', (group) => {
     assert.lengthOf(await Like.query().where('postId', post.id), 1)
     assert.equal(await pendingDelta('postLikes', post.id), 1)
 
-    const unlikes = await Promise.all(
+    const unlikes = await settleAll(
       Array.from({ length: PARALLEL_SAME_USER }, () =>
         client.delete(likeUrl.destroy(post.id)).bearerToken(token)
       )
@@ -98,15 +99,15 @@ test.group('Posts - likes concorrência real', (group) => {
       slug: uuidv7(),
     })
 
-    const users = await Promise.all(
+    const users = await settleAll(
       Array.from({ length: PARALLEL_DISTINCT_USERS }, () => createActiveUser())
     )
     userIds.push(...users.map((u) => u.user.id))
 
-    const tokens = await Promise.all(users.map((u) => loginAs(client, u.user, u.password)))
+    const tokens = await settleAll(users.map((u) => loginAs(client, u.user, u.password)))
 
-    const [responses] = await Promise.all([
-      Promise.all(tokens.map((token) => client.post(likeUrl.store(post.id)).bearerToken(token))),
+    const [responses] = await settleAll([
+      settleAll(tokens.map((token) => client.post(likeUrl.store(post.id)).bearerToken(token))),
       flushCounters(),
     ])
 

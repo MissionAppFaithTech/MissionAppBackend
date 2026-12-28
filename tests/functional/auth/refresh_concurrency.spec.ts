@@ -1,6 +1,7 @@
 import { createTestUser } from '#tests/functional/auth/helpers'
 import RefreshToken from '#models/refresh_token'
 import User from '#models/user'
+import { settleAll } from '#utils/settle_all'
 import router from '@adonisjs/core/services/router'
 import { test } from '@japa/runner'
 import { CompactEncrypt, importJWK } from 'jose'
@@ -67,7 +68,7 @@ test.group('Auth - refresh concorrente', (group) => {
     login.assertStatus(200)
     const rt1 = (login.body() as TokensBody).data.refreshToken
 
-    const responses = await Promise.all(
+    const responses = await settleAll(
       Array.from({ length: PARALLEL_REFRESHES }, () =>
         client
           .post(router.builder().make('v1.auth.refresh_tokens.store')!)
