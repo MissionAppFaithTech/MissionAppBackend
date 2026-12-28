@@ -77,7 +77,7 @@ test.group('Documento de identidade único', (group) => {
       client,
       signupPayload(agency.id, { identityType: 'CPF', identityDocument: formatCpf(cpf) })
     )
-    first.assertStatus(200)
+    first.assertStatus(201)
     const saved = await Missionary.query()
       .where('identity_document_hash', new BlindIndex().identityDocument('CPF', cpf))
       .firstOrFail()
@@ -99,7 +99,7 @@ test.group('Documento de identidade único', (group) => {
       client,
       signupPayload(agency.id, { identityType: 'PASSPORT', identityDocument: passport })
     )
-    response1.assertStatus(200)
+    response1.assertStatus(201)
 
     const duplicate = await signup(
       client,
@@ -126,13 +126,13 @@ test.group('Documento de identidade único', (group) => {
       client,
       signupPayload(agency.id, { identityType: 'PASSPORT', identityDocument: digits })
     )
-    response2.assertStatus(200)
+    response2.assertStatus(201)
     // NOTE: a unicidade é por tipo: passaporte estrangeiro de 11 dígitos não é CPF
     const response3 = await signup(
       client,
       signupPayload(agency.id, { identityType: 'CPF', identityDocument: digits })
     )
-    response3.assertStatus(200)
+    response3.assertStatus(201)
   })
 
   test('recusa CPF que não tem 11 dígitos e documento só com pontuação', async ({
@@ -232,7 +232,7 @@ test.group('Documento de identidade único - concorrência', (group) => {
     const responses = await settleAll(payloads.map((payload) => signup(client, payload)))
     const statuses = responses.map((response) => response.status())
 
-    assert.equal(statuses.filter((status) => status === 200).length, 1)
+    assert.equal(statuses.filter((status) => status === 201).length, 1)
     assert.equal(statuses.filter((status) => status === 422).length, 2)
     for (const response of responses.filter((r) => r.status() === 422)) {
       assert.equal((response.body() as ErrorBody).errors[0].field, 'identityDocument')

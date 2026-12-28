@@ -56,6 +56,7 @@
     "#validators/missionary/*": "./app/validators/missionary/*.js",
     "#validators/impact_project/*": "./app/validators/impact_project/*.js",
     "#validators/post/*": "./app/validators/post/*.js",
+    "#validators/admin/*": "./app/validators/admin/*.js",
     "#validators/user/*": "./app/validators/user/*.js",
     "#validators/financial_config/*": "./app/validators/financial_config/*.js",
     "#providers/*": "./providers/*.js",

@@ -1,3 +1,4 @@
+import { MembershipStatus } from '#enums/user/membership_status'
 import { WELCOME_EMAIL_JOB_NAME } from '#constants/welcome_email'
 import { MISSIONARY_INDEXING_JOB_NAME } from '#constants/missionary_search'
 import { searchIndexingQueue } from '#queues/search_indexing_queue'
@@ -112,6 +113,36 @@ test.group('Conta - criação', (group) => {
 
     const job = await findEnqueuedJob(email)
     assert.equal((job?.data as { role?: string } | undefined)?.role, 'SUPPORTER')
+    await job?.remove()
+  })
+
+  test('o apoiador já nasce ativo e com perfil público, sem marcar o e-mail como verificado', async ({
+    client,
+    assert,
+  }) => {
+    const email = `test_${uuidv7()}@example.com`
+    const username = `test_${uuidv7().replaceAll('-', '').slice(-20)}`
+
+    const response = await client.post(router.builder().make('v1.account.store')!).json({
+      fullName: 'Apoiadora Nova',
+      username,
+      phoneNumber: '+5511912345678',
+      gender: 'FEMALE',
+      email,
+      password: SIGNUP_PASSWORD,
+      passwordConfirmation: SIGNUP_PASSWORD,
+    })
+    response.assertStatus(200)
+
+    const profile = await client.get(
+      router.builder().params({ username }).make('v1.public.supporters.show')!
+    )
+    profile.assertStatus(200)
+    const user = await User.findByEmailOrFail(email)
+    assert.equal(user.membershipStatus, MembershipStatus.ACTIVE)
+    assert.isNotNull(user.activedAt)
+    assert.isNull(user.emailVerifiedAt)
+    const job = await findEnqueuedJob(email)
     await job?.remove()
   })
 

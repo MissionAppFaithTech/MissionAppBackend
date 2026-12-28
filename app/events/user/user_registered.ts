@@ -3,11 +3,9 @@ import { BaseEvent } from '@adonisjs/core/events'
 
 /**
  * Disparado após a criação bem-sucedida de uma conta — desacopla
- * `AccountController` dos efeitos colaterais do cadastro. Consumido por:
- * - `SendWelcomeEmailListener` (`app/listeners/user/send_welcome_email_listener.ts`),
- *   que enfileira o email de boas-vindas via BullMQ.
- * - `IndexMissionaryListener` (`app/listeners/user/index_missionary_listener.ts`),
- *   que enfileira a indexação no Elasticsearch quando `role === MISSIONARY`.
+ * `AccountController` dos efeitos colaterais do cadastro. Consumido por
+ * `SendWelcomeEmailListener` (`app/listeners/user/send_welcome_email_listener.ts`),
+ * que enfileira o email de boas-vindas via BullMQ.
  */
 export default class UserRegistered extends BaseEvent {
   constructor(

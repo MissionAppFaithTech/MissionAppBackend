@@ -67,19 +67,17 @@ paths:
       tags: [user]
       summary: Cadastro de missionário
       description: >-
-        Cria, numa única transação, a conta já com role MISSIONARY e o perfil
-        missionário, com os dados das três etapas do cadastro. Agência e
+        Cria, numa única transação, a conta e o perfil missionário, com os dados
+        das três etapas do cadastro. Os dois ficam aguardando aprovação: não há
+        tokens na resposta e o login responde 403 `E_APPROVAL_PENDING` até um
+        administrador liberar o acesso (ADR-0048). Agência e
         comunidade de fé chegam como id de um item do catálogo ou como objeto
         para cadastrar um novo (registrado em nome do novo usuário; um item com
         o mesmo nome e cidade é reaproveitado). Qualquer falha desfaz tudo.
-        Emite o par de tokens como o login (ADR-0023); o access token já sai
-        com o role MISSIONARY. O limite de cadastros por IP é o mesmo dos apoiadores (ADR-0047).
+        O limite de cadastros por IP é o mesmo dos apoiadores (ADR-0047).
       security: []
       parameters:
         - $ref: '../auth/auth.openapi.yaml#/components/parameters/ClientType'
-        - $ref: '../auth/auth.openapi.yaml#/components/parameters/DeviceName'
-        - $ref: '../auth/auth.openapi.yaml#/components/parameters/DeviceId'
-        - $ref: '../auth/auth.openapi.yaml#/components/parameters/DeviceKind'
       requestBody:
         required: true
         content:
@@ -87,8 +85,8 @@ paths:
             schema:
               $ref: '#/components/schemas/MissionarySignupRequest'
       responses:
-        '200':
-          description: Conta e perfil missionário criados.
+        '201':
+          description: Conta e perfil criados, aguardando aprovação.
           content:
             application/json:
               schema:
@@ -957,6 +955,10 @@ components:
         data:
           type: object
           properties:
+            next:
+              type: string
+              const: await_approval
+              description: O que acontece agora; a tela mostra a espera, sem sessão.
             user:
               $ref: '../auth/auth.openapi.yaml#/components/schemas/UserSummary'
             missionary:
@@ -970,10 +972,6 @@ components:
               oneOf:
                 - $ref: '#/components/schemas/CatalogReference'
                 - type: 'null'
-            accessToken:
-              type: string
-            refreshToken:
-              type: string
 
     ChangeEmailRequest:
       type: object

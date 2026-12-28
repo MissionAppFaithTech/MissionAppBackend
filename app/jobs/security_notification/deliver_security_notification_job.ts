@@ -9,6 +9,7 @@ import { SecurityNotificationType } from '#enums/security_notification/security_
 import { sendPasswordChangedEmail } from '#jobs/auth/send_password_changed_email_job'
 import { sendPasswordResetEmail } from '#jobs/auth/send_password_reset_email_job'
 import { sendDonationSettingsUpdatedEmail } from '#jobs/financial_config/send_donation_settings_updated_email_job'
+import { sendMissionaryApprovedEmail } from '#jobs/missionary/send_missionary_approved_email_job'
 import { sendEmailChangedEmail } from '#jobs/user/send_email_changed_email_job'
 import SecurityNotification from '#models/security_notification'
 import { openSecurityNotification } from '#services/security_notification/security_notifications_service'
@@ -28,6 +29,7 @@ const SENDERS: Senders = {
   [SecurityNotificationType.EMAIL_CHANGED]: sendEmailChangedEmail,
   [SecurityNotificationType.DONATION_SETTINGS_UPDATED]: sendDonationSettingsUpdatedEmail,
   [SecurityNotificationType.PASSWORD_RESET_REQUESTED]: sendPasswordResetEmail,
+  [SecurityNotificationType.MISSIONARY_APPROVED]: sendMissionaryApprovedEmail,
 }
 
 async function send<Type extends SecurityNotificationType>(

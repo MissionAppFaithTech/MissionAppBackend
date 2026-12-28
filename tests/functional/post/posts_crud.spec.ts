@@ -1,3 +1,4 @@
+import { MembershipStatus } from '#enums/user/membership_status'
 import { POST_IMAGES_PER_MISSIONARY_LIMIT } from '#constants/post'
 import { MediaAssetPurpose } from '#enums/media_asset/media_asset_purpose'
 import { MediaAssetStatus } from '#enums/media_asset/media_asset_status'
@@ -596,9 +597,10 @@ test.group('Posts - leitura pública (RF 1.4 / RF 24.3)', (group) => {
   })
 
   test('o dono com a conta ainda pendente vê as próprias postagens', async ({ client, assert }) => {
-    // Missionário recém-cadastrado: a conta ainda não está ativa.
     const owner = await createMissionaryTestUser()
     const { token, id } = await createPost(client, owner, 'Antes da aprovação')
+    // A conta volta a esperar aprovação, com a sessão ainda aberta
+    await owner.user.merge({ membershipStatus: MembershipStatus.PENDING_APPROVAL }).save()
 
     const anonymous = await client.get(url.index()).qs({ missionaryId: owner.missionary.id })
     assert.lengthOf(contentsOf(anonymous), 0)

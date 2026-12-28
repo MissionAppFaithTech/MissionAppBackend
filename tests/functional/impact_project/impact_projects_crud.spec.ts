@@ -1,3 +1,4 @@
+import { MembershipStatus } from '#enums/user/membership_status'
 import { MediaAssetPurpose } from '#enums/media_asset/media_asset_purpose'
 import { MediaAssetStatus } from '#enums/media_asset/media_asset_status'
 import { MissionaryStatus } from '#enums/missionary/missionary_status'
@@ -432,9 +433,10 @@ test.group('Impact projects - leitura pública (RF 9.3)', (group) => {
     client,
     assert,
   }) => {
-    // Missionário aprovado, mas com a conta ainda pendente (sem perfil público).
     const owner = await createMissionaryTestUser()
     const { token, id } = await createProject(client, owner, 'Projeto Pendente')
+    // Perfil aprovado, mas com a conta pendente (sem perfil público).
+    await owner.user.merge({ membershipStatus: MembershipStatus.PENDING_APPROVAL }).save()
     const other = await createActiveMissionary()
     const otherToken = await loginAs(client, other.user, other.password)
     const byOwner = { missionaryId: owner.missionary.id }

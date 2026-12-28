@@ -52,6 +52,7 @@ const STATUS_CODES: Record<number, string> = {
 const FRAMEWORK_MESSAGES: Record<string, string> = {
   E_ROUTE_NOT_FOUND: 'Rota não encontrada.',
   E_ROW_NOT_FOUND: 'Recurso não encontrado.',
+  E_AUTHORIZATION_FAILURE: 'Você não tem permissão para realizar esta ação.',
 }
 
 /**
