@@ -102,7 +102,7 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Muitas confirmações de senha: 20 por sessão ou 600 por IP em 15 minutos (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+            Muitas confirmações de senha em 15 minutos: 5 erradas ou em andamento por conta, somando Pix, senha, e-mail e encerramento (ADR-0048), 20 por sessão ou 600 por IP (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até poder tentar de novo.
@@ -236,7 +236,7 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
         '429':
           description: >-
-            Muitas confirmações de senha: 20 por sessão ou 600 por IP em 15 minutos (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+            Muitas confirmações de senha em 15 minutos: 5 erradas ou em andamento por conta, somando Pix, senha, e-mail e encerramento (ADR-0048), 20 por sessão ou 600 por IP (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
           headers:
             Retry-After:
               description: Segundos até poder tentar de novo.

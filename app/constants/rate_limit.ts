@@ -9,7 +9,7 @@ const USER_MESSAGE = 'Muitas requisições em sequência. Tente novamente em ins
 const FORGOT_PASSWORD_MESSAGE =
   'Muitos pedidos de redefinição de senha. Tente novamente mais tarde.'
 const RESET_PASSWORD_MESSAGE = 'Muitas tentativas de redefinir a senha. Tente novamente mais tarde.'
-const PASSWORD_CONFIRMATION_MESSAGE =
+export const PASSWORD_CONFIRMATION_MESSAGE =
   'Muitas confirmações de senha em sequência. Tente novamente mais tarde.'
 const LOGOUT_MESSAGE = 'Muitos pedidos para sair em sequência. Tente novamente em instantes.'
 

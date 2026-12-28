@@ -2,6 +2,7 @@ import { sanitizeConfidentialResponse } from '#services/shared/crypto/confidenti
 import { ChangeEmailService } from '#services/user/change_email_service'
 import UserTransformer from '#transformers/user_transformer'
 import { clientGoneSignal } from '#utils/client_gone_signal'
+import { resolveClientIp } from '#utils/client_ip'
 import { changeEmailValidator } from '#validators/user/change_email'
 import type { HttpContext } from '@adonisjs/core/http'
 
@@ -10,7 +11,10 @@ export default class AccountEmailController {
     const { auth, request, serialize } = ctx
     const user = auth.getUserOrFail()
     const payload = await request.validateUsing(changeEmailValidator)
-    const updatedUser = await new ChangeEmailService().execute(user, payload, clientGoneSignal(ctx))
+    const updatedUser = await new ChangeEmailService().execute(user, payload, {
+      ipAddress: resolveClientIp(request),
+      signal: clientGoneSignal(ctx),
+    })
 
     const serialized = await serialize({
       user: UserTransformer.transform(updatedUser),

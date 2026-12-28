@@ -3,8 +3,8 @@ import { BaseEvent } from '@adonisjs/core/events'
 
 /**
  * Disparado a cada tentativa de login, sucesso ou falha — de dentro de
- * `User.verifyCredentials()` (único ponto de entrada de verificação de
- * credenciais, ver ADR-0023), único lugar que sabe o motivo exato da falha
+ * `LoginService` (único ponto de entrada da verificação de credenciais do
+ * login, ver ADR-0048), único lugar que sabe o motivo exato da falha
  * (usuário inexistente vs senha errada vs conta bloqueada) sem expor essa
  * distinção na resposta HTTP — a proteção contra timing attack/enumeração
  * continua intacta, esse evento é consumido só internamente (audit trail),

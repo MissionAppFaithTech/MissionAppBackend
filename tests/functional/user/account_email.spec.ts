@@ -207,10 +207,11 @@ test.group('User - account email update (concorrência)', (group) => {
     await User.query().where('id', snapshot.id).update({ email: replaced })
     const newEmail = `final.${Date.now()}@example.com`
 
-    const updated = await new ChangeEmailService().execute(snapshot, {
-      email: newEmail,
-      currentPassword: password,
-    })
+    const updated = await new ChangeEmailService().execute(
+      snapshot,
+      { email: newEmail, currentPassword: password },
+      { ipAddress: null }
+    )
 
     assert.equal(updated.email, newEmail)
     const notified = await findEmailChanged(replaced)
