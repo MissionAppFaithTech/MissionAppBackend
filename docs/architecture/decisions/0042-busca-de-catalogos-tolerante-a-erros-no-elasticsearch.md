@@ -47,7 +47,7 @@ O autocomplete do cadastro depende dessa busca, e quem não acha a própria agê
    - cria `<alias>_<timestamp>` e carrega o banco em lotes de 500;
    - troca o alias numa única operação atômica e apaga os índices antigos.
 6. **Reserva no PostgreSQL:** com o Elasticsearch fora do ar ou sem índice, a busca usa a versão tolerante a erros no banco (`applySearchFilters`). Essa versão casa as palavras em qualquer ordem, por trecho, por semelhança `pg_trgm` ≥ 0,45 ou por até 1–2 edições com `levenshtein_less_equal` (extensão `fuzzystrmatch`). Os resultados são os mesmos; a reserva só fica mais lenta em catálogos grandes. A troca para a reserva é registrada como aviso no log.
-7. **Isolamento por ambiente:** `ELASTIC_INDEX_PREFIX` prefixa os aliases, com `test_` nos testes e `e2e_` na suíte E2E do frontend. Assim, todos usam o mesmo cluster local sem tocar nos índices de desenvolvimento.
+7. **Isolamento por ambiente:** `ELASTIC_INDEX_PREFIX` prefixa os aliases de catálogo e o índice de missionários, com `test_` nos testes e `e2e_` na suíte E2E do frontend. Assim, todos usam o mesmo cluster local sem tocar nos índices de desenvolvimento.
 
 Termos de 1 ou 2 caracteres e a listagem sem termo continuam no PostgreSQL (prefixo no B-tree, ADR-0041). O contrato não muda (`search`, `limit`, `meta.hasMore`), nem o cache do BFF no frontend.
 

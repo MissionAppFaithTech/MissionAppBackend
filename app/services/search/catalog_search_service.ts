@@ -6,7 +6,7 @@ import { normalizeCatalogKey } from '#services/shared/find_catalog_duplicate'
 import { searchWords } from '#services/shared/apply_search_filters'
 import type { SearchFilters } from '#services/shared/apply_search_filters'
 import searchClient from '#services/shared/search/search_client'
-import env from '#start/env'
+import { searchIndexName } from '#services/shared/search/search_index_name'
 import type { estypes as ES } from '@elastic/elasticsearch'
 
 /** Campos de um item de catálogo que a busca usa. */
@@ -76,7 +76,7 @@ export const CATALOG_INDEX_MAPPINGS: ES.MappingTypeMapping = {
 
 /** Alias do catálogo, com o prefixo do ambiente (`ELASTIC_INDEX_PREFIX`). */
 export function catalogAlias(kind: CatalogSearchKind): string {
-  return `${env.get('ELASTIC_INDEX_PREFIX') ?? ''}catalog_${kind}`
+  return searchIndexName(`catalog_${kind}`)
 }
 
 /**
