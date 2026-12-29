@@ -7,7 +7,8 @@ const ALGORITHM = 'dir'
 const ENCRYPTION = 'A256GCM'
 const TYPE = 'ma-refresh-recovery+jwe'
 const VERSION = 1
-const KEY_BYTES = 32
+/** Conteúdo da cópia de prova, sem nenhum dado de usuário. */
+const PROBE = 'prova'
 
 /** O que prende a cópia a uma troca. A ordem é fixa: o texto inteiro é comparado. */
 const describe = (links: CapsuleLinks): string =>
@@ -32,14 +33,8 @@ const describe = (links: CapsuleLinks): string =>
 export class RefreshCapsuleService {
   readonly #ring: KeyRing
 
-  /**
-   * @param ring Chaves só desta finalidade (`refreshRecoveryKeys`).
-   * @throws {Error} Chave sem os 32 bytes que o AES-256 exige.
-   */
+  /** @param ring Chaves só desta finalidade (`refreshRecoveryKeys`). */
   constructor(ring: KeyRing) {
-    if ([...ring.keys.values()].some((key) => key.length !== KEY_BYTES)) {
-      throw new Error('REFRESH_RECOVERY_KEYS_JSON só aceita chaves de 32 bytes.')
-    }
     this.#ring = ring
   }
 
@@ -51,10 +46,7 @@ export class RefreshCapsuleService {
    * const capsule = await capsules.seal(refreshToken, links)
    */
   seal(secret: string, links: CapsuleLinks): Promise<string> {
-    const { keys, activeKid } = this.#ring
-    return new CompactEncrypt(Buffer.from(JSON.stringify({ links: describe(links), secret })))
-      .setProtectedHeader({ alg: ALGORITHM, enc: ENCRYPTION, typ: TYPE, kid: activeKid })
-      .encrypt(keys.get(activeKid)!)
+    return this.#encrypt({ links: describe(links), secret }, this.#ring.activeKid)
   }
 
   /**
@@ -73,6 +65,40 @@ export class RefreshCapsuleService {
     const secret = String(content.secret)
     const actual = refreshDigest(secret)
     return actual && equalBytes(Buffer.from(actual), Buffer.from(digest)) ? secret : null
+  }
+
+  /** `kid` de cada chave que esta réplica conhece. */
+  get kids(): string[] {
+    return [...this.#ring.keys.keys()]
+  }
+
+  /**
+   * Cópia de prova, para as réplicas descobrirem se têm mesmo a mesma chave.
+   *
+   * @param kid Chave que a cifra.
+   * @returns A cópia, sem nenhum dado de usuário.
+   * @example
+   * const probe = await capsules.sealProbe('r1')
+   */
+  sealProbe(kid: string): Promise<string> {
+    return this.#encrypt({ links: PROBE }, kid)
+  }
+
+  /**
+   * @param probe Cópia de prova feita por qualquer réplica.
+   * @returns `false` se a chave desta réplica com aquele `kid` é outra.
+   * @example
+   * const agrees = await capsules.opensProbe(probe)
+   */
+  async opensProbe(probe: string): Promise<boolean> {
+    const content = await this.#decrypt(probe)
+    return content?.links === PROBE
+  }
+
+  #encrypt(content: { links: string; secret?: string }, kid: string): Promise<string> {
+    return new CompactEncrypt(Buffer.from(JSON.stringify(content)))
+      .setProtectedHeader({ alg: ALGORITHM, enc: ENCRYPTION, typ: TYPE, kid })
+      .encrypt(this.#keyOf(kid))
   }
 
   async #decrypt(capsule: string): Promise<{ links?: unknown; secret?: unknown } | null> {

@@ -607,6 +607,11 @@ flowchart LR
       <tr>
          <td><a href="./0049-sessoes-de-uso-unico-com-escritor-isolado.md">ADR-0049</a></td>
          <td align="left">Sessões com Renovação de Uso Único e Escritor Isolado</td>
+         <td>🔵 Em Uso (renovação sem tolerância substituída pelo ADR-0050)</td>
+      </tr>
+      <tr>
+         <td><a href="./0050-chave-do-navegador-e-recuperacao-da-renovacao.md">ADR-0050</a></td>
+         <td align="left">Chave do Navegador e Recuperação da Renovação</td>
          <td>🟢 Aceito</td>
       </tr>
    </tbody>

@@ -66,6 +66,10 @@ paths:
     $ref: './auth/openapi.yaml#/paths/~1auth~1reset-password'
   /auth/refresh:
     $ref: './auth/openapi.yaml#/paths/~1auth~1refresh'
+  /auth/refresh/check:
+    $ref: './auth/openapi.yaml#/paths/~1auth~1refresh~1check'
+  /auth/refresh/resume:
+    $ref: './auth/openapi.yaml#/paths/~1auth~1refresh~1resume'
   /auth/logout:
     $ref: './auth/openapi.yaml#/paths/~1auth~1logout'
   /auth/session:

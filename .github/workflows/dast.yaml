@@ -23,6 +23,8 @@ jobs:
         env:
           STAGING_TEST_EMAIL: ${{ secrets.STAGING_TEST_EMAIL }}
           STAGING_TEST_PASSWORD: ${{ secrets.STAGING_TEST_PASSWORD }}
+        # NOTE: desde o ADR-0050 o login exige o segredo do site, a chave do navegador e o
+        # formulário cifrado (veja bruno/lib/seal.js). Ajustar quando houver staging.
         # NOTE: age como o servidor do site: um access token só vale junto do vínculo do
         # navegador e do contexto da sessão (ADR-0049).
         run: |

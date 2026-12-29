@@ -34,7 +34,7 @@ test.group('Ciclo de vida - servidor HTTP', (group) => {
     assert.isTrue(await becomes('ready', 200))
     assert.deepEqual(await health('ready'), {
       status: 200,
-      checks: { database: 'up', redis: 'up', kms: 'up', sessionWriter: 'up' },
+      checks: { database: 'up', redis: 'up', kms: 'up', sessionWriter: 'up', recoveryKeys: 'up' },
     })
 
     const stopped = await app.stop()
@@ -187,12 +187,21 @@ test.group('Ciclo de vida - servidor HTTP', (group) => {
 
   test('não sobe sem as chaves de sessão, nem com uma chave fraca', async ({ assert }) => {
     const weak = randomBytes(8).toString('base64url')
+    const long = randomBytes(64).toString('base64url')
+    const sharedBytes = randomBytes(32)
+    const shared = sharedBytes.toString('base64url')
+    const signing = JSON.stringify({ k1: shared })
     const invalid: Record<string, string>[] = [
       { JWT_KEYS_JSON: '' },
       { JWT_KEYS_JSON: JSON.stringify({ k1: weak }), JWT_ACTIVE_KID: 'k1' },
       { JWT_ACTIVE_KID: weak },
       { REFRESH_ROUTING_KEY: weak },
       { REFRESH_WRITER_EPOCH: '' },
+      { REFRESH_RECOVERY_KEYS_JSON: '' },
+      { REFRESH_RECOVERY_KEYS_JSON: JSON.stringify({ r1: long }) },
+      // A mesma chave em duas finalidades, mesmo escrita de outra forma
+      { REFRESH_RECOVERY_KEYS_JSON: JSON.stringify({ r1: shared }), JWT_KEYS_JSON: signing },
+      { REFRESH_ROUTING_KEY: sharedBytes.toString('hex'), JWT_KEYS_JSON: signing },
     ]
 
     await eachCase(invalid, JSON.stringify, async (settings, cleanup) => {
@@ -203,6 +212,27 @@ test.group('Ciclo de vida - servidor HTTP', (group) => {
       assert.isNotNull(code, app.output.slice(-1500))
       assert.notEqual(code, 0)
     })
+  })
+
+  test('uma réplica com outra chave de recuperação sai do tráfego; as outras continuam', async ({
+    assert,
+    cleanup,
+  }) => {
+    const REFRESH_WRITER_EPOCH = `prova-${randomBytes(4).toString('hex')}`
+    const other = JSON.stringify({ r1: randomBytes(32).toString('base64url') })
+    const first = await startServer(cleanup, { REFRESH_WRITER_EPOCH })
+    assert.isTrue(await first.becomes('ready', 200))
+
+    const wrong = await startServer(cleanup, {
+      REFRESH_WRITER_EPOCH,
+      REFRESH_RECOVERY_KEYS_JSON: other,
+    })
+    assert.isTrue(await wrong.becomes('ready', 503))
+    assert.containsSubset(await wrong.health('ready'), { checks: { recoveryKeys: 'down' } })
+
+    const same = await startServer(cleanup, { REFRESH_WRITER_EPOCH })
+    assert.isTrue(await same.becomes('ready', 200))
+    assert.containsSubset(await first.health('ready'), { status: 200 })
   })
 
   test('porta ocupada: encerra com erro', async ({ assert, cleanup }) => {

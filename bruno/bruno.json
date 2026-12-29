@@ -2,5 +2,6 @@
   "version": "1",
   "name": "MissionApp Backend",
   "type": "collection",
+  "scripts": { "moduleWhitelist": ["crypto"] },
   "ignore": ["node_modules", ".git"]
 }

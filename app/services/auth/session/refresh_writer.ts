@@ -251,6 +251,26 @@ export class RefreshWriter {
   }
 
   /**
+   * Guarda a primeira cópia de prova de uma chave de recuperação e a devolve a todas as
+   * réplicas. Uma chave trocada precisa de um `kid` novo.
+   *
+   * @param kid Chave da cópia.
+   * @param probe Cópia desta réplica, usada só se ainda não há nenhuma.
+   * @returns A cópia que vale para todas.
+   * @throws {AuthUnavailableException} Sem confirmação do escritor.
+   * @example
+   * const shared = await writer.sharedProbe('r1', await capsules.sealProbe('r1'))
+   */
+  async sharedProbe(kid: string, probe: string): Promise<string> {
+    const { environment, epoch } = this.#namespace
+    const key = `probe:${environment}:${epoch}:${kid}`
+    return this.#run(async () => {
+      await this.#redis.set(key, probe, 'NX')
+      return String(await this.#redis.get(key))
+    })
+  }
+
+  /**
    * @returns Nada; falha se o escritor não responde.
    * @throws {AuthUnavailableException} Escritor fora do ar.
    */

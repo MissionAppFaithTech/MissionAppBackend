@@ -2,6 +2,7 @@ import env from '#start/env'
 import { parseKeyRing } from '#utils/key_ring'
 import type { KeyRing } from '#utils/key_ring'
 
+const AES_256_KEY_BYTES = 32
 const EPOCH = /^[a-z0-9-]{1,32}$/
 
 /** Chaves e identificação dos access tokens. */
@@ -77,9 +78,15 @@ let recovery: KeyRing | undefined
  * const capsules = new RefreshCapsuleService(refreshRecoveryKeys())
  */
 export function refreshRecoveryKeys(): KeyRing {
-  recovery ??= parseKeyRing('REFRESH_RECOVERY', {
+  if (recovery) return recovery
+
+  const ring = parseKeyRing('REFRESH_RECOVERY', {
     keysJson: env.get('REFRESH_RECOVERY_KEYS_JSON')?.release(),
     activeKid: env.get('REFRESH_RECOVERY_ACTIVE_KID'),
   })
+  if ([...ring.keys.values()].some((key) => key.length !== AES_256_KEY_BYTES)) {
+    throw new Error('REFRESH_RECOVERY_KEYS_JSON só aceita chaves de 32 bytes.')
+  }
+  recovery = ring
   return recovery
 }

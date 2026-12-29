@@ -1,0 +1,40 @@
+meta {
+  name: Refresh Resume
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{base_url}}/api/v1/auth/refresh/resume
+  body: json
+  auth: none
+}
+
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
+body:json {
+  {
+    "sub": "{{session_sub}}",
+    "fid": "{{session_fid}}",
+    "writerEpoch": "{{session_epoch}}",
+    "generation": {{session_generation}},
+    "refreshToken": "{{refresh_token}}"
+  }
+}
+
+vars:post-response {
+  auth_token: res.body.data.accessToken
+  refresh_token: res.body.data.refreshToken
+  session_context: res.body.data.session.contextId
+  session_sub: res.body.data.session.sub
+  session_fid: res.body.data.session.fid
+  session_epoch: res.body.data.session.writerEpoch
+  session_generation: res.body.data.session.generation
+}
+
+docs {
+  Repete uma renovação cuja resposta se perdeu (ADR-0050). Em até 30 segundos devolve os
+  mesmos tokens; vir tarde responde 409 E_REFRESH_RECOVERY_EXPIRED e encerra só esta sessão.
+}

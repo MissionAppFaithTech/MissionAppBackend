@@ -24,6 +24,7 @@ import type {
   RenewalOutcome,
   SecretStatus,
 } from '#types/services/auth/session'
+import { settleAll } from '#utils/settle_all'
 import { newRefreshSecret, refreshDigest } from '#utils/session_secret'
 import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
@@ -176,6 +177,29 @@ export class SessionService {
     if (state === 'held') throw new RevocationPendingException()
     if (state === 'ended') throw new SessionEndedException()
     return { state }
+  }
+
+  /**
+   * Confere se esta réplica tem as mesmas chaves de recuperação que as outras. Uma chave
+   * diferente recusaria as renovações perdidas das outras réplicas.
+   *
+   * @returns `false` se alguma chave é outra; `true` também sem o escritor, que é outra falha.
+   * @example
+   * const agrees = await sessions.sharesRecoveryKeys()
+   */
+  async sharesRecoveryKeys(): Promise<boolean> {
+    const { writer, capsules } = this.#engine
+    try {
+      const answers = await settleAll(
+        capsules.kids.map(async (kid) =>
+          capsules.opensProbe(await writer.sharedProbe(kid, await capsules.sealProbe(kid)))
+        )
+      )
+      return answers.every(Boolean)
+    } catch (error) {
+      if (error instanceof AuthUnavailableException) return true
+      throw error
+    }
   }
 
   /**
