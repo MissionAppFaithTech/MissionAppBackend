@@ -45,6 +45,8 @@ export type ScannedRoutes = {
     'v1.auth.access_tokens.store': { paramsTuple?: []; params?: {} }
     'v1.auth.access_tokens.destroy': { paramsTuple?: []; params?: {} }
     'v1.auth.refresh_tokens.store': { paramsTuple?: []; params?: {} }
+    'v1.auth.refresh_checks.store': { paramsTuple?: []; params?: {} }
+    'v1.auth.refresh_resumptions.store': { paramsTuple?: []; params?: {} }
     'v1.auth.forgot_password.store': { paramsTuple?: []; params?: {} }
     'v1.auth.reset_password.update': { paramsTuple?: []; params?: {} }
     'v1.auth.session.show': { paramsTuple?: []; params?: {} }
@@ -152,6 +154,8 @@ export type ScannedRoutes = {
     'v1.faith_communities.store': { paramsTuple?: []; params?: {} }
     'v1.auth.access_tokens.store': { paramsTuple?: []; params?: {} }
     'v1.auth.refresh_tokens.store': { paramsTuple?: []; params?: {} }
+    'v1.auth.refresh_checks.store': { paramsTuple?: []; params?: {} }
+    'v1.auth.refresh_resumptions.store': { paramsTuple?: []; params?: {} }
     'v1.auth.forgot_password.store': { paramsTuple?: []; params?: {} }
     'v1.internal.auth.browser_admission.store': { paramsTuple?: []; params?: {} }
     'v1.user_follows.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

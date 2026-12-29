@@ -148,11 +148,12 @@ router
     // NOTE: os dois cadastros dividem `signup_ip`: alternar o perfil não dá mais vagas
     router
       .post('accounts', [controllers.user.Account, 'store'])
-      .use(middleware.access('lifecycle'))
+      .use(middleware.access('signedLifecycle'))
       .use(middleware.rateLimit(['signup_ip', 'supporter_signup_browser']))
       .use(
         middleware.unsealPiiEnvelope({
           purpose: 'account.signup',
+          boundTo: 'browser',
           confidentialFields: ['email', 'phoneNumber', 'password', 'passwordConfirmation'],
         })
       )
@@ -286,24 +287,29 @@ router
       .group(() => {
         router
           .post('login', [controllers.auth.AccessTokens, 'store'])
-          .use(middleware.access('lifecycle'))
+          .use(middleware.access('signedLifecycle'))
           .use(middleware.rateLimit(['login_ip', 'login_browser']))
           .use(
             middleware.unsealPiiEnvelope({
               purpose: 'auth.login',
+              boundTo: 'browser',
               confidentialFields: ['login', 'password'],
             })
           )
           .use(middleware.rateLimit(['login_email']))
         router
           .delete('logout', [controllers.auth.AccessTokens, 'destroy'])
-          .use(middleware.access('lifecycle'))
-          .use(middleware.bffOnly())
+          .use(middleware.access('signedLifecycle'))
           .use(middleware.rateLimit(['logout_session']))
+        // NOTE: as três contam no mesmo limite: conferir e retomar também são renovar
         router
-          .post('refresh', [controllers.auth.RefreshTokens, 'store'])
-          .use(middleware.access('lifecycle'))
-          .use(middleware.bffOnly())
+          .group(() => {
+            router.post('/', [controllers.auth.RefreshTokens, 'store'])
+            router.post('check', [controllers.auth.RefreshChecks, 'store'])
+            router.post('resume', [controllers.auth.RefreshResumptions, 'store'])
+          })
+          .prefix('refresh')
+          .use(middleware.access('signedLifecycle'))
           .use(middleware.rateLimit(['refresh_session']))
         router
           .post('forgot-password', [controllers.auth.ForgotPassword, 'store'])
@@ -331,7 +337,7 @@ router
         router.get('session', [controllers.auth.Sessions, 'show']).use(reads).as('session.show')
         router
           .delete('sessions', [controllers.auth.AllSessions, 'destroy'])
-          .use(writes)
+          .use(middleware.access('signedWrite'))
           .use(middleware.rateLimit(['logout_all_user']))
       })
       .prefix('auth')

@@ -1,6 +1,8 @@
 import InvalidEncryptedEnvelopeException from '#exceptions/shared/invalid_encrypted_envelope_exception'
 import { isWebBffRequest } from '#services/shared/crypto/confidential_response_sealer'
 import { getSecurityEnvelopeService } from '#services/shared/crypto/security_envelope_service'
+import type { RequestContext } from '#types/http/context'
+import { BROWSER_KEY_HEADER, SESSION_CONTEXT_HEADER } from '#utils/browser_binding'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 
@@ -11,6 +13,21 @@ export type UnsealPiiEnvelopeOptions = {
    * claro quando a requisição passa pelo BFF web (`x-client-type: web`).
    */
   confidentialFields?: readonly string[]
+  /**
+   * Prende o envelope ao pedido (ADR-0050): `browser`, à chave de quem está entrando;
+   * `session`, à sessão que o enviou. Um envelope capturado não serve em outro lugar.
+   */
+  boundTo?: 'browser' | 'session'
+}
+
+/** O que o envelope precisa trazer, lido dos headers que o site já conferiu. */
+function bindingOf(
+  request: RequestContext,
+  boundTo: UnsealPiiEnvelopeOptions['boundTo']
+): string | undefined {
+  if (boundTo === undefined) return undefined
+  const name = boundTo === 'browser' ? BROWSER_KEY_HEADER : SESSION_CONTEXT_HEADER
+  return request.header(name) ?? ''
 }
 
 const FORBIDDEN_MERGE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
@@ -93,7 +110,8 @@ export default class UnsealPiiEnvelopeMiddleware {
     if (envelope !== undefined) {
       const decrypted = await getSecurityEnvelopeService().unseal<Record<string, unknown>>(
         typeof envelope === 'string' ? envelope : '',
-        options.purpose
+        options.purpose,
+        bindingOf(ctx.request, options.boundTo)
       )
       const outerWithoutEnvelope: Record<string, unknown> = { ...body }
       delete outerWithoutEnvelope.encryptedEnvelope

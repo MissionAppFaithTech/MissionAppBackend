@@ -68,6 +68,7 @@ export class AuthRevocationEventSchema extends BaseModel {
 
 export class AuthSessionSchema extends BaseModel {
   static $columns = [
+    'browserJkt',
     'channel',
     'contextId',
     'expiresAt',
@@ -81,6 +82,8 @@ export class AuthSessionSchema extends BaseModel {
     'writerEpoch',
   ] as const
   $columns = AuthSessionSchema.$columns
+  @column()
+  declare browserJkt: Buffer
   @column()
   declare channel: string
   @column()

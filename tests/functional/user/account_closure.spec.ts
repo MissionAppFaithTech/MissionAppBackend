@@ -27,7 +27,7 @@ import type { ApiBody } from '#tests/functional/media_asset/helpers'
 import router from '@adonisjs/core/services/router'
 import testUtils from '@adonisjs/core/services/test_utils'
 import type { ApiClient } from '@japa/api-client'
-import { refreshAs } from '#tests/helpers/browser_helper'
+import { expireAccess, refreshAs } from '#tests/helpers/browser_helper'
 import type { IssuedSession } from '#types/services/auth/session'
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
@@ -213,6 +213,7 @@ test.group('User - encerramento de conta de missionário (desativação)', (grou
       .header('Authorization', `Bearer ${tokens.accessToken}`)
     profile.assertStatus(401)
 
+    await expireAccess(tokens)
     const refresh = await refreshAs(client, tokens)
     // A renovação não consulta o banco (ADR-0049); o acesso novo continua sem valer
     refresh.assertStatus(200)

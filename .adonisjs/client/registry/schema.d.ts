@@ -532,13 +532,39 @@ export interface Registry {
     methods: ["POST"]
     pattern: '/api/v1/auth/refresh'
     types: {
-      body: ExtractBody<InferInput<(typeof import('#validators/user/refresh_session').refreshSessionValidator)>>
+      body: {}
       paramsTuple: []
       params: {}
-      query: ExtractQuery<InferInput<(typeof import('#validators/user/refresh_session').refreshSessionValidator)>>
+      query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/auth/refresh_tokens_controller').default['store']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/auth/refresh_tokens_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/auth/refresh_tokens_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/auth/refresh_tokens_controller').default['store']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/auth/refresh_tokens_controller').default['store']>>>
+    }
+  }
+  'v1.auth.refresh_checks.store': {
+    methods: ["POST"]
+    pattern: '/api/v1/auth/refresh/check'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/auth/refresh_checks_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/auth/refresh_checks_controller').default['store']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/auth/refresh_checks_controller').default['store']>>>
+    }
+  }
+  'v1.auth.refresh_resumptions.store': {
+    methods: ["POST"]
+    pattern: '/api/v1/auth/refresh/resume'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/auth/refresh_resumptions_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/auth/refresh_resumptions_controller').default['store']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/auth/refresh_resumptions_controller').default['store']>>>
     }
   }
   'v1.auth.forgot_password.store': {

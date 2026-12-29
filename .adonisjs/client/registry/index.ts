@@ -254,6 +254,18 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"auth"],[0,"refresh"]],
     types: placeholder as Registry['v1.auth.refresh_tokens.store']['types'],
   },
+  'v1.auth.refresh_checks.store': {
+    methods: ["POST"],
+    pattern: '/api/v1/auth/refresh/check',
+    tokens: [[0,"api"],[0,"v1"],[0,"auth"],[0,"refresh"],[0,"check"]],
+    types: placeholder as Registry['v1.auth.refresh_checks.store']['types'],
+  },
+  'v1.auth.refresh_resumptions.store': {
+    methods: ["POST"],
+    pattern: '/api/v1/auth/refresh/resume',
+    tokens: [[0,"api"],[0,"v1"],[0,"auth"],[0,"refresh"],[0,"resume"]],
+    types: placeholder as Registry['v1.auth.refresh_resumptions.store']['types'],
+  },
   'v1.auth.forgot_password.store': {
     methods: ["POST"],
     pattern: '/api/v1/auth/forgot-password',

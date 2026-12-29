@@ -2,7 +2,7 @@ import { MembershipStatus } from '#enums/user/membership_status'
 import User from '#models/user'
 import { PasswordHasherService } from '#services/auth/password_hasher_service'
 import { sessionEngine } from '#services/auth/session/session_engine'
-import type { IssuedSession } from '#types/services/auth/session'
+import type { BrowserProof, IssuedSession } from '#types/services/auth/session'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
 
@@ -12,8 +12,8 @@ type SupporterSignupPayload = Pick<User, 'fullName' | 'username' | 'gender' | 'e
 }
 
 type SupporterSignupContext = {
-  /** Vínculo com o navegador que se cadastra (`browserBindingOrFail`). */
-  binding: Buffer
+  /** O navegador que se cadastra (`signedBrowserOrFail`). */
+  browser: BrowserProof
   /** Cancelamento (`clientGoneSignal`). */
   signal?: AbortSignal
 }
@@ -25,16 +25,16 @@ export class SupporterSignupService {
    * fica criada e a pessoa pode tentar de novo com o mesmo e-mail.
    *
    * @param payload Dados validados do cadastro.
-   * @param context Vínculo do navegador e cancelamento.
+   * @param context Navegador e cancelamento.
    * @returns A conta e a sessão nova.
    * @throws {AuthBusyException} Fila de senhas cheia.
    * @throws {AuthUnavailableException} Escritor das sessões fora do ar.
    * @example
-   * const { user, issued } = await new SupporterSignupService().execute(payload, { binding })
+   * const { user, issued } = await new SupporterSignupService().execute(payload, { browser })
    */
   async execute(
     payload: SupporterSignupPayload,
-    { binding, signal }: SupporterSignupContext
+    { browser, signal }: SupporterSignupContext
   ): Promise<{ user: User; issued: IssuedSession }> {
     const { sessions } = await sessionEngine()
     const prepared = await new PasswordHasherService().prepare('signup', payload.password, signal)
@@ -56,7 +56,7 @@ export class SupporterSignupService {
       // NOTE: `create` não relê os defaults do banco (`role`, `biography`...), e a sessão
       // e a resposta precisam deles
       await user.refresh()
-      return { user, issued: await sessions.open(user, binding, trx) }
+      return { user, issued: await sessions.open(user, browser, trx) }
     })
   }
 }

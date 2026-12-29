@@ -7,10 +7,18 @@ import { sessionEngine } from '#services/auth/session/session_engine'
 import { createActiveMissionary, createActiveSupporter } from '#tests/functional/follower/helpers'
 import { proxyFor, startServer } from '#tests/functional/lifecycle/helpers'
 import { eventually } from '#tests/helpers/app_process'
-import { newBrowserBinding, refreshBody, siteHeaders } from '#tests/helpers/browser_helper'
+import {
+  expireAccess,
+  newBrowserBinding,
+  refreshBody,
+  signedLogin,
+  siteHeaders,
+} from '#tests/helpers/browser_helper'
+import { newCandidate } from '#tests/helpers/refresh_writer_helper'
+import { newBrowser } from '#tests/helpers/session_engine_helper'
 import type { IssuedSession } from '#types/services/auth/session'
 import { BROWSER_BINDING_HEADER, SESSION_CONTEXT_HEADER } from '#utils/browser_binding'
-import { refreshDigest, browserBinding, newRefreshSecret } from '#utils/session_secret'
+import { refreshDigest } from '#utils/session_secret'
 import { test } from '@japa/runner'
 import { Redis } from 'ioredis'
 import type { RedisOptions } from 'ioredis'
@@ -48,8 +56,14 @@ class RemoteBrowser {
     return { status: response.status, body: text ? JSON.parse(text) : null }
   }
 
-  signIn({ user, password }: Account) {
-    return this.call('POST', '/auth/login', { body: { login: user.email, password } })
+  async signIn({ user, password }: Account) {
+    const { body } = await this.call('GET', '/security/envelope-key')
+    const credentials = { login: user.email, password }
+    return this.call(
+      'POST',
+      '/auth/login',
+      await signedLogin(body.data.envelopeKey, credentials, this.#binding)
+    )
   }
 
   /** Entra e devolve a sessão; falha se o login não responder 200. */
@@ -70,6 +84,16 @@ class RemoteBrowser {
     })
   }
 
+  /** Encerrar todas é assinado pelo navegador, e só o servidor do site pode pedir. */
+  endAll(issued: IssuedSession) {
+    return this.call('DELETE', '/auth/sessions', {
+      headers: {
+        ...siteHeaders(issued, this.#binding),
+        authorization: `Bearer ${issued.accessToken}`,
+      },
+    })
+  }
+
   refresh(issued: IssuedSession) {
     return this.call('POST', '/auth/refresh', {
       headers: siteHeaders(issued, this.#binding),
@@ -86,7 +110,6 @@ const STRICT_ROUTES = [
   ['PATCH', '/account/profile'],
   ['PATCH', '/missionaries/donation-settings'],
   ['POST', '/posts'],
-  ['DELETE', '/auth/sessions'],
 ] as const
 
 /** Todo o conteúdo de um Dragonfly: chaves, valores, filas e eventos. */
@@ -144,7 +167,7 @@ test.group('Ciclo de vida - sessões (ADR-0049)', (group) => {
     assert.equal(before.status, 200)
     await proxy.refuse()
 
-    const ended = await browser.as(issued, 'DELETE', '/auth/sessions')
+    const ended = await browser.endAll(issued)
 
     assert.equal(ended.status, 204)
     for (const [method, path] of STRICT_ROUTES) {
@@ -152,6 +175,8 @@ test.group('Ciclo de vida - sessões (ADR-0049)', (group) => {
       assert.equal(refused.status, 401, `${method} ${path}`)
       assert.equal(refused.body.code, 'E_SESSION_ENDED', `${method} ${path}`)
     }
+    const again = await elsewhere.endAll(issued)
+    assert.equal(again.status, 401)
   })
 
   test('com o escritor parado ou travado, quem já entrou continua; entrar e renovar esperam', async ({
@@ -209,6 +234,7 @@ test.group('Ciclo de vida - sessões (ADR-0049)', (group) => {
     assert.isTrue(await becomes('ready', 200))
     const browser = new RemoteBrowser(port)
     const issued = await browser.open(track(await createActiveSupporter()))
+    await expireAccess(issued)
 
     await proxy.refuse()
     const refused = await browser.refresh(issued)
@@ -234,19 +260,24 @@ test.group('Ciclo de vida - sessões (ADR-0049)', (group) => {
     const { user } = track(await createActiveSupporter())
     await user.refresh()
     const { sessions, writer } = await sessionEngine()
-    const binding = browserBinding(newBrowserBinding())!
-    const issued = await User.transaction((trx) => sessions.open(user, binding, trx))
+    const browser = newBrowser()
+    const issued = await User.transaction((trx) => sessions.open(user, browser, trx))
     const { sub: userId, fid: familyId, contextId } = issued.session
-    // O escritor bloqueou a conta e o processo caiu antes de gravar no banco
-    const incident = await writer.rotate({
-      userId,
-      familyId,
-      contextId,
-      binding,
-      generation: 0,
-      secretDigest: refreshDigest(newRefreshSecret())!,
-      nextSecretDigest: refreshDigest(newRefreshSecret())!,
-    })
+    // Duas trocas depois, o primeiro segredo volta: o escritor bloqueia a conta, e o
+    // processo cai antes de gravar no banco
+    const presented = { ...{ userId, familyId, contextId }, ...browser }
+    const [first, second] = [refreshDigest(issued.refreshToken)!, newCandidate()]
+    await expireAccess(issued)
+    await writer.rotate({ ...presented, generation: 0, secretDigest: first }, second)
+    await expireAccess(issued)
+    await writer.rotate(
+      { ...presented, generation: 1, secretDigest: second.secretDigest },
+      newCandidate()
+    )
+    const incident = await writer.rotate(
+      { ...presented, generation: 0, secretDigest: first },
+      newCandidate()
+    )
     assert.equal(incident.kind, 'incident')
 
     const { becomes } = await startServer(cleanup)
@@ -273,6 +304,7 @@ test.group('Ciclo de vida - sessões (ADR-0049)', (group) => {
     const browser = new RemoteBrowser(port)
     const account = track(await createActiveMissionary())
     const first = await browser.open(account)
+    await expireAccess(first)
 
     const renewed = await browser.refresh(first)
     assert.equal(renewed.status, 200)
@@ -286,6 +318,7 @@ test.group('Ciclo de vida - sessões (ADR-0049)', (group) => {
     })
     assert.equal(change.status, 422)
     // O segredo já usado: incidente, auditoria e avisos
+    await expireAccess(first)
     const reused = await browser.refresh(first)
     assert.equal(reused.body.code, 'E_REFRESH_REUSED')
     const refused = await browser.as(second, 'GET', '/account/profile')

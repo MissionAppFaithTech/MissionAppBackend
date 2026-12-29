@@ -28,6 +28,12 @@ async function checkKmsHealth(): Promise<boolean> {
   }
 }
 
+/** `false` só com a prova de que a chave é outra (ADR-0050). */
+async function checkRecoveryKeys(): Promise<boolean> {
+  const { sessions } = await sessionEngine()
+  return sessions.sharesRecoveryKeys()
+}
+
 async function checkSessionWriter(): Promise<boolean> {
   try {
     const { writer } = await sessionEngine()
@@ -51,7 +57,7 @@ export default class HealthController {
   async ready({ response }: HttpContext) {
     response.header('Cache-Control', 'no-store')
 
-    const [database, redis, kms, sessionWriter] = await settleAll([
+    const [database, redis, kms, sessionWriter, recoveryKeys] = await settleAll([
       db
         .rawQuery('SELECT 1')
         .timeout(HEALTH_CHECK_TIMEOUT_MS)
@@ -62,6 +68,7 @@ export default class HealthController {
       optionalCache.ping().catch(() => false),
       checkKmsHealth(),
       checkSessionWriter(),
+      checkRecoveryKeys(),
     ])
 
     const checks = {
@@ -69,11 +76,13 @@ export default class HealthController {
       redis: redis ? 'up' : 'down',
       kms: kms ? 'up' : 'down',
       sessionWriter: sessionWriter ? 'up' : 'down',
+      recoveryKeys: recoveryKeys ? 'up' : 'down',
     }
 
     // NOTE: sem o escritor só o login e a renovação param (ADR-0049): tirar a réplica do
     // ar derrubaria também quem já entrou e as páginas públicas. O estado sai no corpo.
-    if (database && redis && kms) {
+    // Com outra chave de recuperação, só esta réplica sai: as outras têm a certa.
+    if (database && redis && kms && recoveryKeys) {
       return response.ok({ status: 'ok', checks })
     }
 

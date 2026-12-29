@@ -565,18 +565,18 @@ Full index (including infrastructure ADRs): `docs/architecture/decisions/README.
 
 The table below lists only the ADRs that directly affect daily code decisions — patterns, conventions, and architecture rules:
 
-| Area                  | ADR                                                                 |
-| --------------------- | ------------------------------------------------------------------- |
-| Framework & ecosystem | ADR-0001 (AdonisJS)                                                 |
-| Async operations      | ADR-0012 (EDA + BullMQ)                                             |
-| Migration conventions | ADR-0020 (ordering, comments, types)                                |
-| Primary key strategy  | ADR-0021 (UUID v7, all tables without exception)                    |
-| Model mixin pattern   | ADR-0022 (compose(), never @column on Model)                        |
-| Authentication        | ADR-0049 (single-use sessions; every route declares `access`)       |
-| JSDoc convention      | ADR-0024 (selective, why-focused documentation)                     |
-| Controller & routing  | ADR-0025 (5 standard methods, dedicated controllers, nesting rules) |
-| Query filters         | ADR-0026 (adonis-lucid-filter, filter class per model)              |
-| API documentation     | ADR-0027 (OpenAPI static YAML + Scalar)                             |
+| Area                  | ADR                                                                       |
+| --------------------- | ------------------------------------------------------------------------- |
+| Framework & ecosystem | ADR-0001 (AdonisJS)                                                       |
+| Async operations      | ADR-0012 (EDA + BullMQ)                                                   |
+| Migration conventions | ADR-0020 (ordering, comments, types)                                      |
+| Primary key strategy  | ADR-0021 (UUID v7, all tables without exception)                          |
+| Model mixin pattern   | ADR-0022 (compose(), never @column on Model)                              |
+| Authentication        | ADR-0049, ADR-0050 (single-use, signed sessions; routes declare `access`) |
+| JSDoc convention      | ADR-0024 (selective, why-focused documentation)                           |
+| Controller & routing  | ADR-0025 (5 standard methods, dedicated controllers, nesting rules)       |
+| Query filters         | ADR-0026 (adonis-lucid-filter, filter class per model)                    |
+| API documentation     | ADR-0027 (OpenAPI static YAML + Scalar)                                   |
 
 When creating a new ADR, **always** use `docs/architecture/templates/adr-template.md` as the structural reference. If any section of the template is ambiguous, consult the existing ADRs in `docs/architecture/decisions/` as reference implementations — they represent the canonical style for this project.
 

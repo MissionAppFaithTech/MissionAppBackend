@@ -1,13 +1,12 @@
 import env from '#start/env'
+import { parseKeyRing } from '#utils/key_ring'
+import type { KeyRing } from '#utils/key_ring'
 
-const MIN_KEY_BYTES = 32
-const KID = /^[A-Za-z0-9._-]{1,32}$/
+const AES_256_KEY_BYTES = 32
 const EPOCH = /^[a-z0-9-]{1,32}$/
 
 /** Chaves e identificação dos access tokens. */
-export type AccessTokenConfig = {
-  keys: ReadonlyMap<string, Uint8Array>
-  activeKid: string
+export type AccessTokenConfig = KeyRing & {
   issuer: string
   audience: string
   writerEpoch: string
@@ -16,43 +15,6 @@ export type AccessTokenConfig = {
 function required(name: string, value: string | undefined): string {
   if (!value?.trim()) throw new Error(`${name} é obrigatória para emitir sessões (ADR-0049).`)
   return value.trim()
-}
-
-/** Pega chaves curtas, em outro formato ou de preenchimento, como `AAAA...`. */
-function isStrongKey(value: unknown, bytes: Buffer): boolean {
-  const checks = [
-    bytes.toString('base64url') === value,
-    bytes.length >= MIN_KEY_BYTES,
-    new Set(bytes).size >= MIN_KEY_BYTES / 4,
-  ]
-  return checks.every(Boolean)
-}
-
-function parseKey(kid: string, value: unknown): [string, Uint8Array] {
-  if (!KID.test(kid)) throw new Error('JWT_KEYS_JSON tem um kid fora do formato.')
-  const bytes = Buffer.from(String(value), 'base64url')
-  if (!isStrongKey(value, bytes)) {
-    throw new Error(`JWT_KEYS_JSON: a chave "${kid}" precisa de 32 bytes aleatórios em base64url.`)
-  }
-  return [kid, new Uint8Array(bytes)]
-}
-
-function parseKeyObject(json: string): object {
-  try {
-    const parsed: unknown = JSON.parse(json)
-    if (parsed instanceof Object && !Array.isArray(parsed)) return parsed
-  } catch {
-    // NOTE: o erro original traria um trecho das chaves para o log
-  }
-  throw new Error('JWT_KEYS_JSON deve ser um objeto JSON de kid para chave.')
-}
-
-function parseKeys(json: string): Map<string, Uint8Array> {
-  const entries = Object.entries(parseKeyObject(json))
-  if (new Set(entries.map(([, value]) => value)).size !== entries.length) {
-    throw new Error('JWT_KEYS_JSON tem chaves repetidas.')
-  }
-  return new Map(entries.map(([kid, value]) => parseKey(kid, value)))
 }
 
 /**
@@ -72,16 +34,13 @@ export function parseAccessTokenConfig(source: {
   audience?: string
   writerEpoch?: string
 }): AccessTokenConfig {
-  const keys = parseKeys(required('JWT_KEYS_JSON', source.keysJson))
-  const activeKid = required('JWT_ACTIVE_KID', source.activeKid)
-  if (!keys.has(activeKid)) throw new Error('JWT_ACTIVE_KID não está em JWT_KEYS_JSON.')
+  const ring = parseKeyRing('JWT', source)
   const writerEpoch = required('REFRESH_WRITER_EPOCH', source.writerEpoch)
   if (!EPOCH.test(writerEpoch)) {
     throw new Error('REFRESH_WRITER_EPOCH aceita até 32 letras minúsculas, números e hífens.')
   }
   return {
-    keys,
-    activeKid,
+    ...ring,
     writerEpoch,
     issuer: required('JWT_ISSUER', source.issuer),
     audience: required('JWT_AUDIENCE', source.audience),
@@ -106,4 +65,28 @@ export function accessTokenConfig(): AccessTokenConfig {
     writerEpoch: env.get('REFRESH_WRITER_EPOCH'),
   })
   return current
+}
+
+let recovery: KeyRing | undefined
+
+/**
+ * Chaves das cópias cifradas de renovação (ADR-0050) deste processo, lidas uma vez.
+ *
+ * @returns Chaves conferidas.
+ * @throws {Error} Chave ausente, fraca ou repetida.
+ * @example
+ * const capsules = new RefreshCapsuleService(refreshRecoveryKeys())
+ */
+export function refreshRecoveryKeys(): KeyRing {
+  if (recovery) return recovery
+
+  const ring = parseKeyRing('REFRESH_RECOVERY', {
+    keysJson: env.get('REFRESH_RECOVERY_KEYS_JSON')?.release(),
+    activeKid: env.get('REFRESH_RECOVERY_ACTIVE_KID'),
+  })
+  if ([...ring.keys.values()].some((key) => key.length !== AES_256_KEY_BYTES)) {
+    throw new Error('REFRESH_RECOVERY_KEYS_JSON só aceita chaves de 32 bytes.')
+  }
+  recovery = ring
+  return recovery
 }

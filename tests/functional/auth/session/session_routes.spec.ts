@@ -5,15 +5,25 @@ import type User from '#models/user'
 import UserActionAudit from '#models/user_action_audit'
 import { createTestUser, randomPassword } from '#tests/functional/auth/helpers'
 import { createActiveMissionary } from '#tests/functional/follower/helpers'
+import { clearRateLimits } from '#tests/functional/rate_limit/helpers'
 import {
+  browserKeyFor,
+  expireAccess,
   failSessionRemoval,
   newBrowserBinding,
   refreshAs,
   refreshBody,
+  sealForm,
   siteHeaders,
 } from '#tests/helpers/browser_helper'
+import { getSecurityEnvelopeService } from '#services/shared/crypto/security_envelope_service'
 import type { IssuedSession } from '#types/services/auth/session'
-import { BROWSER_BINDING_HEADER, SESSION_CONTEXT_HEADER } from '#utils/browser_binding'
+import {
+  BROWSER_BINDING_HEADER,
+  BROWSER_KEY_HEADER,
+  SESSION_CONTEXT_HEADER,
+} from '#utils/browser_binding'
+import { BFF_SECRET_HEADER } from '#utils/client_ip'
 import router from '@adonisjs/core/services/router'
 import testUtils from '@adonisjs/core/services/test_utils'
 import type { ApiClient } from '@japa/api-client'
@@ -82,6 +92,7 @@ test.group('Sessões - rotas (ADR-0049)', (group) => {
   }) => {
     const { user, password } = await createTestUser()
     const issued = await signIn(client, user, password)
+    await expireAccess(issued)
 
     const response = await refreshAs(client, issued)
 
@@ -89,7 +100,7 @@ test.group('Sessões - rotas (ADR-0049)', (group) => {
     const renewed = (response.body() as { data: IssuedSession }).data
     assert.notEqual(renewed.refreshToken, issued.refreshToken)
     assert.equal(renewed.session.generation, 1)
-    for (const field of ['sub', 'fid', 'contextId', 'loginAt', 'absoluteExpiresAt'] as const) {
+    for (const field of ['sub', 'fid', 'contextId'] as const) {
       assert.equal(renewed.session[field], issued.session[field])
     }
     for (const { accessToken } of [issued, renewed]) {
@@ -98,23 +109,109 @@ test.group('Sessões - rotas (ADR-0049)', (group) => {
     }
   })
 
-  test('renovar e sair são rotas só do servidor do site', async ({ client }) => {
+  test('sem o servidor do site ou sem a assinatura do navegador, nenhuma rota de sessão responde', async ({
+    client,
+    assert,
+  }) => {
     const { user, password } = await createTestUser()
     const issued = await signIn(client, user, password)
+    await expireAccess(issued)
+    const requests = [
+      () => client.post(urlOf('v1.auth.access_tokens.store')).json({ login: user.email, password }),
+      () => client.post(urlOf('v1.account.store')).json({}),
+      () => client.post(urlOf('v1.auth.refresh_tokens.store')).json(refreshBody(issued)),
+      () => client.post(urlOf('v1.auth.refresh_checks.store')).json(refreshBody(issued)),
+      () => client.post(urlOf('v1.auth.refresh_resumptions.store')).json(refreshBody(issued)),
+      () => client.delete(urlOf('v1.auth.access_tokens.destroy')).json({ fid: issued.session.fid }),
+      () => client.delete(urlOf('v1.auth.all_sessions.destroy')).bearerToken(issued.accessToken),
+    ]
 
-    const refresh = await client
-      .post(urlOf('v1.auth.refresh_tokens.store'))
-      .header(SESSION_CONTEXT_HEADER, issued.session.contextId)
-      .json(refreshBody(issued))
-    const logout = await client
-      .delete(urlOf('v1.auth.access_tokens.destroy'))
-      .header(SESSION_CONTEXT_HEADER, issued.session.contextId)
-      .json({ fid: issued.session.fid })
-
-    refresh.assertStatus(403)
-    logout.assertStatus(403)
+    for (const missing of [BFF_SECRET_HEADER, BROWSER_KEY_HEADER]) {
+      for (const request of requests) {
+        const response = await request().headers({
+          [SESSION_CONTEXT_HEADER]: issued.session.contextId,
+          [missing]: '',
+        })
+        response.assertStatus(403)
+        assert.equal(codeOf(response), 'E_UNSIGNED_REQUEST')
+      }
+    }
     const own = await profile(client, issued.accessToken)
     own.assertStatus(200)
+    await user.refresh()
+    assert.equal(user.loginAttempts, 0, 'a senha nem foi conferida')
+  })
+
+  test('com os cookies copiados e outra chave, sair e encerrar todas são recusados', async ({
+    client,
+    assert,
+  }) => {
+    const { user, password } = await createTestUser()
+    const issued = await signIn(client, user, password)
+    const otherKey = { [BROWSER_KEY_HEADER]: browserKeyFor('outro navegador') }
+
+    const logout = await client
+      .delete(urlOf('v1.auth.access_tokens.destroy'))
+      .headers({ ...siteHeaders(issued), ...otherKey })
+      .json({ fid: issued.session.fid })
+    const all = await client
+      .delete(urlOf('v1.auth.all_sessions.destroy'))
+      .bearerToken(issued.accessToken)
+      .headers(otherKey)
+
+    logout.assertStatus(401)
+    all.assertStatus(403)
+    assert.equal(codeOf(all), 'E_UNSIGNED_REQUEST')
+    const own = await profile(client, issued.accessToken)
+    own.assertStatus(200)
+  })
+
+  test('o formulário de entrada só vale com a chave que está dentro dele', async ({
+    client,
+    assert,
+  }) => {
+    const { user, password } = await createTestUser()
+    const key = await getSecurityEnvelopeService().publicKeyDescriptor()
+    const data = { login: user.email, password }
+    const send = async (boundTo?: string) =>
+      client.post(urlOf('v1.auth.access_tokens.store')).json({
+        encryptedEnvelope: await sealForm(key, { purpose: 'auth.login', boundTo, data }),
+      })
+
+    for (const boundTo of [undefined, '', browserKeyFor('outro navegador')]) {
+      const response = await send(boundTo)
+      response.assertStatus(422)
+      assert.equal(codeOf(response), 'E_INVALID_ENCRYPTED_ENVELOPE')
+    }
+  })
+
+  test('conferir e retomar entregam a renovação cuja resposta se perdeu', async ({
+    client,
+    assert,
+  }) => {
+    const { user, password } = await createTestUser()
+    const issued = await signIn(client, user, password)
+    const ask = (name: string) =>
+      client.post(urlOf(name)).headers(siteHeaders(issued)).json(refreshBody(issued))
+
+    const early = await ask('v1.auth.refresh_resumptions.store')
+    early.assertStatus(409)
+    assert.equal(codeOf(early), 'E_REFRESH_NOT_DUE')
+    await expireAccess(issued)
+    const before = await ask('v1.auth.refresh_checks.store')
+    before.assertBody({ data: { state: 'current' } })
+    // NOTE: daqui em diante são os três pedidos de uma recuperação real, que cabem no limite
+    await clearRateLimits()
+
+    const lost = await refreshAs(client, issued)
+    const check = await ask('v1.auth.refresh_checks.store')
+    const resumed = await ask('v1.auth.refresh_resumptions.store')
+
+    check.assertStatus(200)
+    check.assertBody({ data: { state: 'recoverable' } })
+    resumed.assertStatus(200)
+    assert.deepEqual(resumed.body(), lost.body())
+    assert.equal(resumed.header('cache-control'), 'private, no-store')
   })
 
   test('um segredo já usado encerra todas as sessões da conta', async ({ client, assert }) => {
@@ -123,8 +220,10 @@ test.group('Sessões - rotas (ADR-0049)', (group) => {
       await signIn(client, user, password),
       await signIn(client, user, password),
     ]
+    await expireAccess(stolen)
     const first = await refreshAs(client, stolen)
     first.assertStatus(200)
+    await expireAccess(stolen)
 
     const reused = await refreshAs(client, stolen)
 

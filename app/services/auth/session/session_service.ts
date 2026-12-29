@@ -1,22 +1,33 @@
 import { SESSION_ABSOLUTE_SECONDS, WEB_CHANNEL } from '#constants/auth_session'
-import type { SessionRevocationReason } from '#enums/auth/session_revocation_reason'
+import { SessionRevocationReason } from '#enums/auth/session_revocation_reason'
+import AuthUnavailableException from '#exceptions/auth/auth_unavailable_exception'
+import RefreshNotDueException from '#exceptions/auth/refresh_not_due_exception'
+import RefreshRecoveryExpiredException from '#exceptions/auth/refresh_recovery_expired_exception'
 import RefreshReusedException from '#exceptions/auth/refresh_reused_exception'
 import RefreshUncertainException from '#exceptions/auth/refresh_uncertain_exception'
 import RevocationPendingException from '#exceptions/auth/revocation_pending_exception'
 import SessionEndedException from '#exceptions/auth/session_ended_exception'
 import AuthSession from '#models/auth_session'
-import type User from '#models/user'
+import User from '#models/user'
 import type { AccessTokenService } from '#services/auth/session/access_token_service'
+import type { RefreshCapsuleService } from '#services/auth/session/refresh_capsule_service'
 import type { RefreshIncidentService } from '#services/auth/session/refresh_incident_service'
 import type { RefreshWriter } from '#services/auth/session/refresh_writer'
 import type {
+  AccessTokenIdentity,
   AccessTokenSubject,
+  BrowserProof,
+  CapsuleLinks,
   IssuedSession,
+  PresentedSecret,
   RefreshInput,
-  RotationOutcome,
+  RenewalOutcome,
+  SecretStatus,
 } from '#types/services/auth/session'
+import { settleAll } from '#utils/settle_all'
 import { newRefreshSecret, refreshDigest } from '#utils/session_secret'
 import logger from '@adonisjs/core/services/logger'
+import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { DateTime } from 'luxon'
 import { randomUUID } from 'node:crypto'
@@ -26,6 +37,7 @@ type SessionEngine = {
   writer: RefreshWriter
   tokens: AccessTokenService
   incidents: RefreshIncidentService
+  capsules: RefreshCapsuleService
   writerEpoch: string
 }
 
@@ -46,26 +58,39 @@ export class SessionService {
    * depois do commit: se ele falhar, a chave criada no escritor não serve para nada.
    *
    * @param user Conta apta a entrar, com a linha travada por `trx`.
-   * @param binding Vínculo com o navegador (`browserBinding`).
+   * @param browser O navegador que entra; a sessão só renova a partir dele.
    * @param trx Transação do login ou do cadastro.
    * @returns Tokens e prazos da sessão nova.
    * @throws {RevocationPendingException} A conta tem um incidente ainda não concluído.
    * @throws {AuthUnavailableException} Sem confirmação do escritor.
    * @example
-   * const issued = await sessions.open(user, binding, trx)
+   * const issued = await sessions.open(user, { binding, browserKey }, trx)
    */
-  async open(user: User, binding: Buffer, trx: TransactionClientContract): Promise<IssuedSession> {
+  async open(
+    user: User,
+    browser: BrowserProof,
+    trx: TransactionClientContract
+  ): Promise<IssuedSession> {
     const { writer, writerEpoch } = this.#engine
     const [familyId, contextId, refreshToken] = [uuidv7(), randomUUID(), newRefreshSecret()]
 
     // NOTE: o segundo do login é lido uma vez só, no banco; escritor e site o copiam
     const inserted = await trx.rawQuery<{ rows: [{ login_at: string }] }>(
       `INSERT INTO auth_sessions
-         (id, user_id, context_id, channel, proof_hash, writer_epoch, started_at, expires_at)
-       SELECT ?, ?, ?, ?, ?, ?, login.at, login.at + make_interval(secs => ?)
+         (id, user_id, context_id, channel, proof_hash, browser_jkt, writer_epoch, started_at, expires_at)
+       SELECT ?, ?, ?, ?, ?, ?, ?, login.at, login.at + make_interval(secs => ?)
        FROM (SELECT date_trunc('second', clock_timestamp()) AS at) AS login
        RETURNING extract(epoch FROM started_at)::bigint AS login_at`,
-      [familyId, user.id, contextId, WEB_CHANNEL, binding, writerEpoch, SESSION_ABSOLUTE_SECONDS]
+      [
+        familyId,
+        user.id,
+        contextId,
+        WEB_CHANNEL,
+        browser.binding,
+        browser.browserKey,
+        writerEpoch,
+        SESSION_ABSOLUTE_SECONDS,
+      ]
     )
     const loginAt = Number(inserted.rows[0].login_at)
 
@@ -75,7 +100,7 @@ export class SessionService {
       contextId,
       role: user.role,
       secretDigest: refreshDigest(refreshToken)!,
-      binding,
+      ...browser,
       loginAt,
     })
     if (created.kind === 'held') throw new RevocationPendingException()
@@ -88,7 +113,7 @@ export class SessionService {
         role: user.role,
         familyId,
         contextId,
-        binding,
+        ...browser,
         loginAt,
         idleExpiresAt,
         absoluteExpiresAt,
@@ -98,44 +123,83 @@ export class SessionService {
   }
 
   /**
-   * Renova a sessão sem consultar o banco. Um segredo já usado encerra todas as
-   * sessões da conta antes de a recusa sair.
+   * Renova a sessão sem consultar o banco. Se a mesma renovação já aconteceu há menos de
+   * 30 s, devolve os mesmos tokens dela. Um segredo antigo encerra todas as sessões da
+   * conta antes de a recusa sair.
    *
-   * @param input Pedido já autenticado como vindo do site.
-   * @returns O par novo; o segredo recebido deixou de valer.
+   * @param input Pedido já autenticado como vindo do site, assinado pelo navegador.
+   * @returns O par que vale agora; o segredo recebido deixou de valer.
    * @throws {SessionEndedException} Sessão vencida, encerrada ou de outro navegador.
    * @throws {RefreshReusedException} Segredo já usado, com a revogação confirmada.
+   * @throws {RefreshNotDueException} Ainda é cedo: nada mudou.
    * @throws {RevocationPendingException} Incidente ainda sem confirmação no banco.
    * @throws {AuthUnavailableException} O pedido não chegou ao escritor: nada mudou.
    * @throws {RefreshUncertainException} Não se sabe se a troca aconteceu.
    * @example
    * const issued = await sessions.refresh({ userId, familyId, contextId, ... })
    */
-  async refresh(input: RefreshInput): Promise<IssuedSession> {
-    const { userId, familyId, contextId, binding, generation } = input
-    const secretDigest = refreshDigest(input.refreshToken)
-    if (!secretDigest || input.writerEpoch !== this.#engine.writerEpoch) {
-      throw new SessionEndedException()
+  refresh(input: RefreshInput): Promise<IssuedSession> {
+    return this.#renew('rotate', input)
+  }
+
+  /**
+   * Repete uma renovação cuja resposta se perdeu. Vir tarde encerra só esta sessão: não é
+   * sinal de roubo.
+   *
+   * @param input O mesmo pedido, assinado de novo.
+   * @returns O par que vale agora.
+   * @throws {RefreshRecoveryExpiredException} A renovação aconteceu há mais de 30 s.
+   * @throws {SessionEndedException} Sessão vencida, encerrada ou de outro navegador.
+   * @throws {RefreshNotDueException} Ainda é cedo: nada mudou.
+   * @throws {RevocationPendingException} Incidente ainda sem confirmação no banco.
+   * @throws {AuthUnavailableException} O pedido não chegou ao escritor: nada mudou.
+   * @throws {RefreshUncertainException} Não se sabe se a troca aconteceu.
+   * @example
+   * const issued = await sessions.resume(input)
+   */
+  resume(input: RefreshInput): Promise<IssuedSession> {
+    return this.#renew('resume', input)
+  }
+
+  /**
+   * Diz em que estado está o segredo do site, sem mudar nada.
+   *
+   * @param input Segredo e navegador.
+   * @returns Se ele vale, se a troca dele ainda pode ser entregue ou se já é antigo.
+   * @throws {SessionEndedException} Sessão vencida, encerrada ou de outro navegador.
+   * @throws {RevocationPendingException} Conta com um incidente em andamento.
+   * @throws {AuthUnavailableException} Sem confirmação do escritor.
+   * @example
+   * const { state } = await sessions.check(input)
+   */
+  async check(input: RefreshInput): Promise<{ state: Exclude<SecretStatus, 'held' | 'ended'> }> {
+    const state = await this.#engine.writer.check(this.#presented(input))
+    if (state === 'held') throw new RevocationPendingException()
+    if (state === 'ended') throw new SessionEndedException()
+    return { state }
+  }
+
+  /**
+   * Confere se esta réplica tem as mesmas chaves de recuperação que as outras. Uma chave
+   * diferente recusaria as renovações perdidas das outras réplicas.
+   *
+   * @returns `false` se alguma chave é outra; `true` também sem o escritor, que é outra falha.
+   * @example
+   * const agrees = await sessions.sharesRecoveryKeys()
+   */
+  async sharesRecoveryKeys(): Promise<boolean> {
+    const { writer, capsules } = this.#engine
+    try {
+      const answers = await settleAll(
+        capsules.kids.map(async (kid) =>
+          capsules.opensProbe(await writer.sharedProbe(kid, await capsules.sealProbe(kid)))
+        )
+      )
+      return answers.every(Boolean)
+    } catch (error) {
+      if (error instanceof AuthUnavailableException) return true
+      throw error
     }
-
-    const refreshToken = newRefreshSecret()
-    const outcome = await this.#engine.writer.rotate({
-      userId,
-      familyId,
-      contextId,
-      binding,
-      generation,
-      secretDigest,
-      nextSecretDigest: refreshDigest(refreshToken)!,
-    })
-
-    if (outcome.kind !== 'rotated') return this.#refuse(outcome, userId)
-
-    const { role, loginAt, idleExpiresAt, absoluteExpiresAt } = outcome
-    return this.#issueRotated(
-      { userId, role, familyId, contextId, binding, loginAt, idleExpiresAt, absoluteExpiresAt },
-      { refreshToken, generation: outcome.generation, issuedAt: outcome.rotatedAt }
-    )
   }
 
   /**
@@ -178,27 +242,110 @@ export class SessionService {
     return ids.length
   }
 
+  /** O pedido no formato do escritor; outra época ou um segredo sem formato não renovam. */
+  #presented({ refreshToken, writerEpoch, ...presented }: RefreshInput): PresentedSecret {
+    const secretDigest = refreshDigest(refreshToken)
+    if (!secretDigest || writerEpoch !== this.#engine.writerEpoch) throw new SessionEndedException()
+    return { ...presented, secretDigest }
+  }
+
+  async #renew(operation: 'rotate' | 'resume', input: RefreshInput): Promise<IssuedSession> {
+    const { writer, tokens, capsules, writerEpoch } = this.#engine
+    const presented = this.#presented(input)
+    const { userId, familyId, contextId, binding, browserKey, generation } = presented
+    const identity = tokens.newIdentity()
+    const refreshToken = newRefreshSecret()
+    const linksOf = (accessTokenId: string): CapsuleLinks => ({
+      ...{ userId, familyId, contextId, writerEpoch, binding, browserKey, generation },
+      previousDigest: presented.secretDigest,
+      accessTokenId,
+    })
+
+    const outcome = await writer[operation](presented, {
+      secretDigest: refreshDigest(refreshToken)!,
+      capsule: await capsules.seal(refreshToken, linksOf(identity.accessTokenId)),
+      ...identity,
+    })
+    if (outcome.kind !== 'rotated' && outcome.kind !== 'recovered') {
+      return this.#refuse(outcome, presented)
+    }
+
+    const { role, loginAt, idleExpiresAt, absoluteExpiresAt, rotatedAt } = outcome
+    const subject = {
+      ...{ userId, role, familyId, contextId, binding, browserKey },
+      ...{ loginAt, idleExpiresAt, absoluteExpiresAt },
+    }
+    const renewed = { generation: outcome.generation, issuedAt: rotatedAt }
+    if (outcome.kind === 'rotated') {
+      return this.#issueRenewed(subject, { ...renewed, refreshToken, identity })
+    }
+
+    const { capsule, secretDigest, accessTokenId, accessKeyId } = outcome
+    const recovered = await capsules.open(capsule, linksOf(accessTokenId), secretDigest)
+    if (!recovered) {
+      // NOTE: chave diferente nesta réplica ou cópia de outra troca: é falha de operação, e
+      // nunca se entrega o candidato novo no lugar
+      logger.fatal({ event: 'refresh_capsule_unreadable' }, 'could not open a recovery capsule')
+      throw new AuthUnavailableException()
+    }
+    return this.#issueRenewed(subject, {
+      ...renewed,
+      refreshToken: recovered,
+      identity: { accessTokenId, accessKeyId },
+    })
+  }
+
   async #refuse(
-    outcome: Exclude<RotationOutcome, { kind: 'rotated' }>,
-    userId: string
+    outcome: Exclude<RenewalOutcome, { kind: 'rotated' | 'recovered' }>,
+    { userId, familyId }: PresentedSecret
   ): Promise<never> {
-    if (outcome.kind === 'held') throw new RevocationPendingException()
-    if (outcome.kind === 'ended') throw new SessionEndedException()
-    await this.#engine.incidents.revokeAll({ ...outcome, userId })
-    throw outcome.reason === 'REUSED' ? new RefreshReusedException() : new SessionEndedException()
+    switch (outcome.kind) {
+      case 'held':
+        throw new RevocationPendingException()
+      case 'ended':
+        throw new SessionEndedException()
+      case 'early':
+        throw new RefreshNotDueException()
+      case 'unrecoverable':
+        await this.#endLost(userId, familyId)
+        throw new RefreshRecoveryExpiredException()
+      case 'incident':
+        await this.#engine.incidents.revokeAll({ ...outcome, userId })
+        throw outcome.reason === 'REUSED'
+          ? new RefreshReusedException()
+          : new SessionEndedException()
+      default: {
+        const unhandled: never = outcome
+        return unhandled
+      }
+    }
+  }
+
+  /** Ninguém tem o segredo que vale: sem isto, a sessão ficaria aberta até vencer. */
+  async #endLost(userId: string, familyId: string): Promise<void> {
+    await db.transaction(async (trx) => {
+      // NOTE: a conta antes da sessão, a mesma ordem das demais mudanças
+      await User.query({ client: trx }).select('id').where('id', userId).forUpdate()
+      await this.end(userId, { reason: SessionRevocationReason.RECOVERY_EXPIRED, familyId }, trx)
+    })
   }
 
   /** Depois da troca, qualquer falha é incerta: o segredo antigo já não vale. */
-  async #issueRotated(
+  async #issueRenewed(
     subject: AccessTokenSubject,
-    renewed: { refreshToken: string; generation: number; issuedAt: number }
+    renewed: {
+      refreshToken: string
+      generation: number
+      issuedAt: number
+      identity: AccessTokenIdentity
+    }
   ): Promise<IssuedSession> {
     try {
       return await this.#issue(subject, renewed)
     } catch (error) {
       logger.error(
         { err: error, event: 'refresh_issue_failed' },
-        'could not sign a rotated session'
+        'could not sign a renewed session'
       )
       throw new RefreshUncertainException()
     }
@@ -210,9 +357,19 @@ export class SessionService {
       refreshToken,
       generation,
       issuedAt,
-    }: { refreshToken: string; generation: number; issuedAt: number }
+      identity,
+    }: {
+      refreshToken: string
+      generation: number
+      issuedAt: number
+      identity?: AccessTokenIdentity
+    }
   ): Promise<IssuedSession> {
-    const { accessToken, accessExpiresAt } = await this.#engine.tokens.issue(subject, issuedAt)
+    const { accessToken, accessExpiresAt } = await this.#engine.tokens.issue(
+      subject,
+      issuedAt,
+      identity
+    )
     return {
       accessToken,
       refreshToken,
