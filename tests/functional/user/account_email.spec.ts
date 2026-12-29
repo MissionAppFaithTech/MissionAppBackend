@@ -8,7 +8,7 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import { test } from '@japa/runner'
 
 type TokensBody = { data: { accessToken: string } }
-type UserBody = { data: { user: { email: string } } }
+type UserBody = { data: { user: { email: string | null } } }
 
 /** O envio roda no worker; aqui só conferimos o aviso gravado para o endereço anterior. */
 async function findEmailChanged(previousEmail: string) {
@@ -47,7 +47,7 @@ test.group('User - account email update', (group) => {
 
     response.assertStatus(200)
     const body = response.body() as UserBody
-    assert.equal(body.data.user.email, newEmail)
+    assert.isNull(body.data.user.email, 'o servidor do site não recebe o e-mail aberto')
 
     const persisted = await User.findOrFail(user.id)
     assert.equal(persisted.email, newEmail)

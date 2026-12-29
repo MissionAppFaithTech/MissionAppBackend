@@ -11,10 +11,10 @@ const base64url = (value) => Buffer.from(value).toString('base64url')
 
 /**
  * Cifra um formulário como o navegador faria (JWE RSA-OAEP-256 + A256GCM, ADR-0046), para
- * as rotas que só o servidor do site pode chamar (ADR-0050).
+ * as rotas que só o servidor do site pode chamar (ADR-0050). Quem está entrando prende o
+ * formulário à chave do navegador; quem já entrou, à sessão.
  */
-async function seal(bru, { purpose, data }) {
-  const boundTo = bru.getEnvVar('browser_key')
+async function seal(bru, { purpose, data, boundTo = bru.getEnvVar('browser_key') }) {
   const response = await bru.sendRequest({
     method: 'GET',
     url: `${bru.getEnvVar('base_url')}/api/v1/security/envelope-key`,

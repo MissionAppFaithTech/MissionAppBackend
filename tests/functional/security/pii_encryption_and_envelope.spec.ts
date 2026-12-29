@@ -544,7 +544,11 @@ test.group(
         })
       loginRes.assertStatus(200)
       const loginBody = loginRes.body() as unknown as {
-        data: { accessToken: string; user: { email: string | null; phoneNumber: string | null } }
+        data: {
+          accessToken: string
+          session: { contextId: string }
+          user: { email: string | null; phoneNumber: string | null }
+        }
       }
       assert.isNull(loginBody.data.user.email)
       assert.isNull(loginBody.data.user.phoneNumber)
@@ -600,12 +604,12 @@ test.group(
         .header('x-client-encryption-key', encodedClientKey)
         .bearerToken(token)
         .json({
-          revision: 0,
           donationMessage: 'Obrigado pela generosidade!',
           encryptedEnvelope: await sealForBackend(
             envelopeKey,
             'missionary.donation_settings.update',
             {
+              revision: 0,
               currentPassword: password,
               pix: { keyType: 'EMAIL', key: 'ofertas@zt.org' },
               bankTransfer: {
@@ -617,7 +621,8 @@ test.group(
                 holderName: 'Missionário Zero Trust',
                 holderDocument: '52998224725',
               },
-            }
+            },
+            loginBody.data.session.contextId
           ),
         })
       saveDonationRes.assertStatus(200)

@@ -305,8 +305,15 @@ paths:
         garantindo que o novo endereço seja diferente do atual e único na plataforma.
         Em seguida enfileira um aviso de segurança para o endereço anterior, com o
         novo endereço mascarado.
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da
+        sessão. Os dois campos vão cifrados num `encryptedEnvelope` preso a ela (ADR-0050).
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -324,6 +331,14 @@ paths:
           description: >-
             Access token ausente, inválido ou revogado. Códigos:
             `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda, e a senha nem é
+            conferida. Códigos: `E_UNSIGNED_REQUEST`.
           content:
             application/json:
               schema:
@@ -372,8 +387,15 @@ paths:
         Valida a senha atual, grava a nova e encerra todas as sessões da conta,
         inclusive a que fez o pedido (ADR-0049). Em seguida enfileira um
         aviso de segurança para o e-mail da conta (RF 15.4).
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da
+        sessão. As senhas vão cifradas num `encryptedEnvelope` preso a ela (ADR-0050).
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -391,6 +413,14 @@ paths:
           description: >-
             Access token ausente, inválido ou revogado. Códigos:
             `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda, e a senha nem é
+            conferida. Códigos: `E_UNSIGNED_REQUEST`.
           content:
             application/json:
               schema:
@@ -446,8 +476,15 @@ paths:
         comentários são apagados, catálogos que ele cadastrou ficam sem dono e
         os arquivos que enviou (foto de perfil incluída) são removidos do
         storage. Administradores não encerram a própria conta.
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da
+        sessão. A senha vai cifrada num `encryptedEnvelope` preso a ela (ADR-0050).
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -471,8 +508,9 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Só missionários e apoiadores encerram a própria conta. Códigos:
-            `E_ACCOUNT_CLOSURE_FORBIDDEN`.
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda, e a senha nem é
+            conferida. Só missionários e apoiadores encerram a própria conta.
+            Códigos: `E_UNSIGNED_REQUEST`, `E_ACCOUNT_CLOSURE_FORBIDDEN`.
           content:
             application/json:
               schema:
