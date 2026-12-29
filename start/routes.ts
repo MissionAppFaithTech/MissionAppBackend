@@ -80,6 +80,8 @@ router
 /** Rotas privadas: `GET` lê, os demais métodos gravam (ADR-0049). */
 const reads = middleware.access('strictRead')
 const writes = middleware.access('strictWrite')
+/** Mudanças que só o navegador da sessão pode pedir (ADR-0050). */
+const signedWrites = middleware.access('signedWrite')
 
 /** Rotas que conferem a senha atual: limite por IP e por sessão antes do hash. */
 const confirmsPassword = middleware.rateLimit([
@@ -120,12 +122,15 @@ function missionaryDataRoutes() {
   router.get('donation-settings', [controllers.financialConfig.DonationSettings, 'show']).use(reads)
   router
     .patch('donation-settings', [controllers.financialConfig.DonationSettings, 'update'])
-    .use(writes)
+    .use(signedWrites)
     .use(confirmsPassword)
     .use(
       middleware.unsealPiiEnvelope({
         purpose: 'missionary.donation_settings.update',
+        boundTo: 'session',
         confidentialFields: [
+          // NOTE: sigilosa para que um formulário capturado não valha sobre outra versão
+          'revision',
           'currentPassword',
           'pix.key',
           'bankTransfer.agency',
@@ -337,7 +342,7 @@ router
         router.get('session', [controllers.auth.Sessions, 'show']).use(reads).as('session.show')
         router
           .delete('sessions', [controllers.auth.AllSessions, 'destroy'])
-          .use(middleware.access('signedWrite'))
+          .use(signedWrites)
           .use(middleware.rateLimit(['logout_all_user']))
       })
       .prefix('auth')
@@ -356,32 +361,35 @@ router
     router.patch('account/profile', [controllers.user.Profile, 'update']).use(writes)
     router
       .patch('account/email', [controllers.user.AccountEmail, 'update'])
-      .use(writes)
+      .use(signedWrites)
       .use(confirmsPassword)
       .use(
         middleware.unsealPiiEnvelope({
           purpose: 'account.email.update',
+          boundTo: 'session',
           confidentialFields: ['email', 'currentPassword'],
         })
       )
     // Encerramento de conta pelo titular (RF 15.5): missionário é desativado, apoiador excluído
     router
       .delete('account', [controllers.user.Account, 'destroy'])
-      .use(writes)
+      .use(signedWrites)
       .use(confirmsPassword)
       .use(
         middleware.unsealPiiEnvelope({
           purpose: 'account.close',
+          boundTo: 'session',
           confidentialFields: ['currentPassword'],
         })
       )
     router
       .patch('account/password', [controllers.user.AccountPassword, 'update'])
-      .use(writes)
+      .use(signedWrites)
       .use(confirmsPassword)
       .use(
         middleware.unsealPiiEnvelope({
           purpose: 'account.password.update',
+          boundTo: 'session',
           confidentialFields: ['currentPassword', 'newPassword', 'newPasswordConfirmation'],
         })
       )

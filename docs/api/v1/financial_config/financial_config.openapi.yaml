@@ -52,8 +52,15 @@ paths:
         limpa o método (volta a `PENDING`) e objeto substitui o método inteiro.
         Pix só com a chave, sem QR Code (ADR-0039), validada conforme o
         `keyType`. Os pagamentos acontecem fora do app (RF 12.3). Informe em `revision` a versão recebida na leitura: se outra gravação veio antes, a resposta é 409 e nada é salvo. Só o que difere do que está salvo conta como mudança; sem diferença, a senha não é pedida e nada é gravado (ADR-0048).
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da
+        sessão. A versão, a senha, a chave Pix e os dados da conta vão cifrados num `encryptedEnvelope` preso a ela (ADR-0050).
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -77,8 +84,9 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Usuário que não é missionário, ou ADMIN sem informar o missionário.
-            Códigos: `E_MISSIONARY_PROFILE_FORBIDDEN`.
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda, e a senha nem é
+            conferida. Ou usuário que não é missionário, ou ADMIN sem informar o missionário.
+            Códigos: `E_UNSIGNED_REQUEST`, `E_MISSIONARY_PROFILE_FORBIDDEN`.
           content:
             application/json:
               schema:
@@ -190,9 +198,15 @@ paths:
       summary: Configura a área de doação de um missionário (ADMIN)
       description: >-
         Muda só a mensagem aos apoiadores, que também é gravada no perfil do missionário do `id`. Pix e transferência só mudam pelo próprio missionário: com qualquer um deles no corpo, o pedido inteiro é recusado com 403 (ADR-0048).
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da
+        sessão. A versão vai cifrada num `encryptedEnvelope` preso a ela (ADR-0050).
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
         - $ref: '../missionary/missionary.openapi.yaml#/components/parameters/MissionaryId'
       requestBody:
         required: true
@@ -217,9 +231,9 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Usuário sem permissão sobre o missionário do `id`, ou ADMIN enviando
-            Pix ou transferência. Códigos: `E_MISSIONARY_PROFILE_FORBIDDEN`,
-            `E_DONATION_METHODS_FORBIDDEN`.
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda, e a senha nem é
+            conferida. Ou usuário sem permissão sobre o missionário do `id`, ou ADMIN enviando Pix ou transferência.
+            Códigos: `E_UNSIGNED_REQUEST`, `E_MISSIONARY_PROFILE_FORBIDDEN`, `E_DONATION_METHODS_FORBIDDEN`.
           content:
             application/json:
               schema:

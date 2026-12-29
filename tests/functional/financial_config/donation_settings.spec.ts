@@ -172,7 +172,8 @@ test.group('Área de doação', (group) => {
 
     response.assertStatus(200)
     assert.include(response.header('cache-control') ?? '', 'no-store')
-    const settings = (response.body() as ApiBody).data.donationSettings
+    const current = await client.get(url.own()).bearerToken(token)
+    const settings = (current.body() as ApiBody).data.donationSettings
     assert.equal(settings.donationMessage, 'Obrigado por apoiar!')
     assert.deepEqual(settings.pix, { status: 'ACTIVE', keyType: 'CPF', key: '12345678909' })
     assert.deepInclude(settings.bankTransfer, {
@@ -381,6 +382,7 @@ test.group('Área de doação', (group) => {
         .bearerToken(ownerToken)
         .json({ revision: 0, currentPassword: password, pix, bankTransfer })
       saved.assertStatus(200)
+      const before = await client.get(url.own()).bearerToken(ownerToken)
 
       const response = await client
         .patch(url.adminUpdate(missionary.id))
@@ -390,7 +392,7 @@ test.group('Área de doação', (group) => {
       response.assertStatus(403)
       response.assertBodyContains({ code: 'E_DONATION_METHODS_FORBIDDEN' })
       const current = await client.get(url.own()).bearerToken(ownerToken)
-      assert.deepEqual(current.body(), saved.body())
+      assert.deepEqual(current.body(), before.body())
     })
 
   test('uma tela desatualizada recebe 409 e não sobrescreve a outra', async ({

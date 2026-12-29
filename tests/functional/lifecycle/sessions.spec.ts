@@ -11,13 +11,14 @@ import {
   expireAccess,
   newBrowserBinding,
   refreshBody,
+  sessionRequest,
   signedLogin,
   siteHeaders,
 } from '#tests/helpers/browser_helper'
 import { newCandidate } from '#tests/helpers/refresh_writer_helper'
 import { newBrowser } from '#tests/helpers/session_engine_helper'
 import type { IssuedSession } from '#types/services/auth/session'
-import { BROWSER_BINDING_HEADER, SESSION_CONTEXT_HEADER } from '#utils/browser_binding'
+import { BROWSER_BINDING_HEADER } from '#utils/browser_binding'
 import { refreshDigest } from '#utils/session_secret'
 import { test } from '@japa/runner'
 import { Redis } from 'ioredis'
@@ -56,13 +57,18 @@ class RemoteBrowser {
     return { status: response.status, body: text ? JSON.parse(text) : null }
   }
 
-  async signIn({ user, password }: Account) {
+  /** Cada processo tem a sua chave, e o navegador pergunta ao que vai atendê-lo. */
+  async #envelopeKey() {
     const { body } = await this.call('GET', '/security/envelope-key')
+    return body.data.envelopeKey
+  }
+
+  async signIn({ user, password }: Account) {
     const credentials = { login: user.email, password }
     return this.call(
       'POST',
       '/auth/login',
-      await signedLogin(body.data.envelopeKey, credentials, this.#binding)
+      await signedLogin(await this.#envelopeKey(), credentials, this.#binding)
     )
   }
 
@@ -73,25 +79,15 @@ class RemoteBrowser {
     return body.data
   }
 
-  /** Sem o segredo do site: com ele, a API só aceita os dados sigilosos cifrados. */
-  as({ accessToken, session }: IssuedSession, method: string, path: string, body?: object) {
-    return this.call(method, path, {
-      headers: {
-        authorization: `Bearer ${accessToken}`,
-        [SESSION_CONTEXT_HEADER]: session.contextId,
-      },
-      body,
-    })
+  /** Assina e cifra as mudanças que só o navegador da sessão pode fazer. */
+  async as(issued: IssuedSession, method: string, path: string, body?: object) {
+    const request = { method, path: `/api/v1${path}`, body }
+    const key = await this.#envelopeKey()
+    return this.call(method, path, await sessionRequest(issued, request, this.#binding, key))
   }
 
-  /** Encerrar todas é assinado pelo navegador, e só o servidor do site pode pedir. */
   endAll(issued: IssuedSession) {
-    return this.call('DELETE', '/auth/sessions', {
-      headers: {
-        ...siteHeaders(issued, this.#binding),
-        authorization: `Bearer ${issued.accessToken}`,
-      },
-    })
+    return this.as(issued, 'DELETE', '/auth/sessions')
   }
 
   refresh(issued: IssuedSession) {

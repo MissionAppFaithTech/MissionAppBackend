@@ -914,9 +914,14 @@ paths:
       tags:
         - user
       summary: Encerramento da própria conta
-      description: 'Encerra a conta do usuário autenticado mediante a senha atual (RF 15.5). Missionário é desativado (exclusão lógica, `closure: DEACTIVATED`): todas as sessões são revogadas, o perfil público, as postagens, o projeto de impacto, o feed dos seguidores e a busca deixam de mostrá-lo, os vínculos de seguidores são mantidos e o e-mail e o username continuam reservados; o login passa a responder 403 `E_ACCOUNT_DEACTIVATED`. Apoiador é excluído de fato (`closure: DELETED`): sessões, seguidas, curtidas e comentários são apagados, catálogos que ele cadastrou ficam sem dono e os arquivos que enviou (foto de perfil incluída) são removidos do storage. Administradores não encerram a própria conta.'
+      description: 'Encerra a conta do usuário autenticado mediante a senha atual (RF 15.5). Missionário é desativado (exclusão lógica, `closure: DEACTIVATED`): todas as sessões são revogadas, o perfil público, as postagens, o projeto de impacto, o feed dos seguidores e a busca deixam de mostrá-lo, os vínculos de seguidores são mantidos e o e-mail e o username continuam reservados; o login passa a responder 403 `E_ACCOUNT_DEACTIVATED`. Apoiador é excluído de fato (`closure: DELETED`): sessões, seguidas, curtidas e comentários são apagados, catálogos que ele cadastrou ficam sem dono e os arquivos que enviou (foto de perfil incluída) são removidos do storage. Administradores não encerram a própria conta. Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão. A senha vai cifrada num `encryptedEnvelope` preso a ela (ADR-0050).'
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/BffSecret'
+        - $ref: '#/components/parameters/BrowserBinding'
+        - $ref: '#/components/parameters/BrowserKey'
+        - $ref: '#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -937,7 +942,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: 'Só missionários e apoiadores encerram a própria conta. Códigos: `E_ACCOUNT_CLOSURE_FORBIDDEN`.'
+          description: 'Pedido sem a assinatura do navegador que abriu a sessão: nada muda, e a senha nem é conferida. Só missionários e apoiadores encerram a própria conta. Códigos: `E_UNSIGNED_REQUEST`, `E_ACCOUNT_CLOSURE_FORBIDDEN`.'
           content:
             application/json:
               schema:
@@ -978,9 +983,14 @@ paths:
       tags:
         - user
       summary: Troca de e-mail de login
-      description: Valida a senha atual e atualiza o e-mail de acesso do usuário autenticado, garantindo que o novo endereço seja diferente do atual e único na plataforma. Em seguida enfileira um aviso de segurança para o endereço anterior, com o novo endereço mascarado.
+      description: Valida a senha atual e atualiza o e-mail de acesso do usuário autenticado, garantindo que o novo endereço seja diferente do atual e único na plataforma. Em seguida enfileira um aviso de segurança para o endereço anterior, com o novo endereço mascarado. Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão. Os dois campos vão cifrados num `encryptedEnvelope` preso a ela (ADR-0050).
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/BffSecret'
+        - $ref: '#/components/parameters/BrowserBinding'
+        - $ref: '#/components/parameters/BrowserKey'
+        - $ref: '#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -996,6 +1006,12 @@ paths:
                 $ref: '#/components/schemas/UserProfileResponse'
         '401':
           description: 'Access token ausente, inválido ou revogado. Códigos: `E_UNAUTHORIZED_ACCESS`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 'Pedido sem a assinatura do navegador que abriu a sessão: nada muda, e a senha nem é conferida. Códigos: `E_UNSIGNED_REQUEST`.'
           content:
             application/json:
               schema:
@@ -1036,9 +1052,14 @@ paths:
       tags:
         - user
       summary: Troca de senha
-      description: Valida a senha atual, grava a nova e encerra todas as sessões da conta, inclusive a que fez o pedido (ADR-0049). Em seguida enfileira um aviso de segurança para o e-mail da conta (RF 15.4).
+      description: Valida a senha atual, grava a nova e encerra todas as sessões da conta, inclusive a que fez o pedido (ADR-0049). Em seguida enfileira um aviso de segurança para o e-mail da conta (RF 15.4). Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão. As senhas vão cifradas num `encryptedEnvelope` preso a ela (ADR-0050).
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/BffSecret'
+        - $ref: '#/components/parameters/BrowserBinding'
+        - $ref: '#/components/parameters/BrowserKey'
+        - $ref: '#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -1054,6 +1075,12 @@ paths:
                 $ref: '#/components/schemas/ReauthRequiredResponse'
         '401':
           description: 'Access token ausente, inválido ou revogado. Códigos: `E_UNAUTHORIZED_ACCESS`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 'Pedido sem a assinatura do navegador que abriu a sessão: nada muda, e a senha nem é conferida. Códigos: `E_UNSIGNED_REQUEST`.'
           content:
             application/json:
               schema:
@@ -2490,9 +2517,14 @@ paths:
       tags:
         - financial_config
       summary: Configura a área de doação do próprio missionário
-      description: 'Atualização parcial (RF 12.1): campo omitido fica como está, `null` limpa o método (volta a `PENDING`) e objeto substitui o método inteiro. Pix só com a chave, sem QR Code (ADR-0039), validada conforme o `keyType`. Os pagamentos acontecem fora do app (RF 12.3). Informe em `revision` a versão recebida na leitura: se outra gravação veio antes, a resposta é 409 e nada é salvo. Só o que difere do que está salvo conta como mudança; sem diferença, a senha não é pedida e nada é gravado (ADR-0048).'
+      description: 'Atualização parcial (RF 12.1): campo omitido fica como está, `null` limpa o método (volta a `PENDING`) e objeto substitui o método inteiro. Pix só com a chave, sem QR Code (ADR-0039), validada conforme o `keyType`. Os pagamentos acontecem fora do app (RF 12.3). Informe em `revision` a versão recebida na leitura: se outra gravação veio antes, a resposta é 409 e nada é salvo. Só o que difere do que está salvo conta como mudança; sem diferença, a senha não é pedida e nada é gravado (ADR-0048). Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão. A versão, a senha, a chave Pix e os dados da conta vão cifrados num `encryptedEnvelope` preso a ela (ADR-0050).'
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/BffSecret'
+        - $ref: '#/components/parameters/BrowserBinding'
+        - $ref: '#/components/parameters/BrowserKey'
+        - $ref: '#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -2513,7 +2545,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: 'Usuário que não é missionário, ou ADMIN sem informar o missionário. Códigos: `E_MISSIONARY_PROFILE_FORBIDDEN`.'
+          description: 'Pedido sem a assinatura do navegador que abriu a sessão: nada muda, e a senha nem é conferida. Ou usuário que não é missionário, ou ADMIN sem informar o missionário. Códigos: `E_UNSIGNED_REQUEST`, `E_MISSIONARY_PROFILE_FORBIDDEN`.'
           content:
             application/json:
               schema:
@@ -2607,10 +2639,14 @@ paths:
       tags:
         - financial_config
       summary: Configura a área de doação de um missionário (ADMIN)
-      description: 'Muda só a mensagem aos apoiadores, que também é gravada no perfil do missionário do `id`. Pix e transferência só mudam pelo próprio missionário: com qualquer um deles no corpo, o pedido inteiro é recusado com 403 (ADR-0048).'
+      description: 'Muda só a mensagem aos apoiadores, que também é gravada no perfil do missionário do `id`. Pix e transferência só mudam pelo próprio missionário: com qualquer um deles no corpo, o pedido inteiro é recusado com 403 (ADR-0048). Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão. A versão vai cifrada num `encryptedEnvelope` preso a ela (ADR-0050).'
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/BffSecret'
+        - $ref: '#/components/parameters/BrowserBinding'
+        - $ref: '#/components/parameters/BrowserKey'
+        - $ref: '#/components/parameters/SessionContext'
         - $ref: '#/components/parameters/MissionaryId'
       requestBody:
         required: true
@@ -2632,7 +2668,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: 'Usuário sem permissão sobre o missionário do `id`, ou ADMIN enviando Pix ou transferência. Códigos: `E_MISSIONARY_PROFILE_FORBIDDEN`, `E_DONATION_METHODS_FORBIDDEN`.'
+          description: 'Pedido sem a assinatura do navegador que abriu a sessão: nada muda, e a senha nem é conferida. Ou usuário sem permissão sobre o missionário do `id`, ou ADMIN enviando Pix ou transferência. Códigos: `E_UNSIGNED_REQUEST`, `E_MISSIONARY_PROFILE_FORBIDDEN`, `E_DONATION_METHODS_FORBIDDEN`.'
           content:
             application/json:
               schema:

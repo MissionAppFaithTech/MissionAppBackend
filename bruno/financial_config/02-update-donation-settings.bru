@@ -14,22 +14,38 @@ auth:bearer {
   token: {{auth_token}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
-    "revision": 0,
-    "currentPassword": "{{test_password}}",
     "donationMessage": "Obrigado por apoiar a missao!",
-    "pix": { "keyType": "EMAIL", "key": "doacoes@example.com" },
-    "bankTransfer": {
-      "bankName": "Banco do Brasil",
-      "bankNumber": "001",
-      "agency": "1234-5",
-      "accountNumber": "12345-6",
-      "accountType": "CHECKING",
-      "holderName": "Missionario Exemplo",
-      "holderDocument": "123.456.789-09"
-    }
+    "encryptedEnvelope": "{{donation_envelope}}"
   }
+}
+
+script:pre-request {
+  const { seal } = require('./lib/seal')
+
+  bru.setVar('donation_envelope', await seal(bru, {
+    purpose: 'missionary.donation_settings.update',
+    boundTo: bru.getVar('session_context'),
+    data: {
+      revision: 0,
+      currentPassword: bru.getEnvVar('test_password'),
+      pix: { keyType: 'EMAIL', key: 'doacoes@example.com' },
+      bankTransfer: {
+        bankName: 'Banco do Brasil',
+        bankNumber: '001',
+        agency: '1234-5',
+        accountNumber: '12345-6',
+        accountType: 'CHECKING',
+        holderName: 'Missionario Exemplo',
+        holderDocument: '123.456.789-09',
+      },
+    },
+  }))
 }
 
 docs {
@@ -41,4 +57,7 @@ docs {
   revision e a versao recebida no GET: se outra gravacao veio antes, responde
   409 E_DONATION_SETTINGS_STALE. currentPassword so e pedida quando Pix ou
   transferencia mudam de fato (ADR-0048).
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`, e o script cifra os dados
+  sigilosos, presos a esta sessão. Use o "Developer Mode" do Bruno.
 }
