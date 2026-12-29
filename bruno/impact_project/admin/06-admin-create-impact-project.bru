@@ -14,6 +14,10 @@ auth:bearer {
   token: {{auth_token_admin}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
     "missionaryId": "{{missionary_id}}",
@@ -33,4 +37,6 @@ docs {
   Cria o projeto de impacto de um missionario especifico usando credencial admin.
   A capa precisa ter sido enviada pelo proprio admin (Request Media Upload com
   auth_token_admin e purpose IMPACT_PROJECT_COVER).
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`.
 }

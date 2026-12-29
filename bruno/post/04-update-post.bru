@@ -14,6 +14,10 @@ auth:bearer {
   token: {{auth_token}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
     "content": "Atualizacao do campo missionario"
@@ -26,4 +30,6 @@ docs {
   Se as novas imagens passarem do limite de 50 por missionario, a API responde 409
   E_POST_IMAGE_LIMIT_REACHED; repita com "replaceOldestImages": true para
   substituir as mais antigas.
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`.
 }

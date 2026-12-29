@@ -13,9 +13,15 @@ auth:bearer {
   token: {{auth_token}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 docs {
   Remove uma agencia missionaria por id.
 
   Agencia com missionarios vinculados nao e excluida: responde 409
   `E_MISSIONARY_AGENCY_IN_USE`.
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`.
 }

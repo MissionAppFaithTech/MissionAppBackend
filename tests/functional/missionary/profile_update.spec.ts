@@ -154,7 +154,9 @@ test.group('Missionary - profile update', (group) => {
     const body = (response.body() as { data: Record<string, any> }).data
     assert.equal(body.missionary.missionaryAgencyId, newAgency.id)
     assert.deepEqual(body.missionaryAgency, { id: newAgency.id, name: 'Nova Agência' })
-    assert.containsSubset(body.workAddress, workAddress)
+    // O site só recebe o lugar exato cifrado para o navegador
+    const hidden = { zip: null, district: null }
+    assert.containsSubset(body.workAddress, { ...workAddress, ...hidden })
     assert.equal(body.faithCommunity.name, 'Comunidade Teste')
     assert.equal(body.missionary.aboutMe, 'Sobre mim original')
 
@@ -167,6 +169,8 @@ test.group('Missionary - profile update', (group) => {
     const rows = await MissionaryWorkAddress.query().where('missionaryId', missionary.id)
     assert.lengthOf(rows, 1)
     assert.equal(rows[0].city, 'Maricá')
+    assert.equal(rows[0].zip, workAddress.zip)
+    assert.equal(rows[0].district, workAddress.district)
     const persisted = await Missionary.findOrFail(missionary.id)
     assert.equal(persisted.missionaryAgencyId, newAgency.id)
   })

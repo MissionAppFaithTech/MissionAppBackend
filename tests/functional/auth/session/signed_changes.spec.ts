@@ -1,5 +1,6 @@
 import FinancialConfig from '#models/financial_config'
 import Missionary from '#models/missionary'
+import Post from '#models/post'
 import { getSecurityEnvelopeService } from '#services/shared/crypto/security_envelope_service'
 import { randomPassword } from '#tests/functional/auth/helpers'
 import { createActiveMissionary } from '#tests/functional/follower/helpers'
@@ -79,6 +80,35 @@ test.group('Mudanças sensíveis assinadas (ADR-0050)', (group) => {
     }
   })
 
+  test('toda gravação é assinada; só curtir, seguir e aprovar cadastros ficam de fora', ({
+    assert,
+  }) => {
+    const unsigned = declaredRoutes().filter(({ policies }) => policies.includes('strictWrite'))
+    assert.sameMembers(
+      unsigned.map(({ name }) => name),
+      [
+        // Continuam funcionando com o Dragonfly principal fora do ar
+        'v1.post_likes.store',
+        'v1.post_likes.destroy',
+        'v1.user_follows.store',
+        'v1.user_follows.destroy',
+        // Passa a ser assinada junto com a confirmação por senha do administrador
+        'v1.admin.missionary_approvals.store',
+      ]
+    )
+  })
+
+  test('todo formulário cifrado de quem já entrou fica preso à sessão', ({ assert }) => {
+    const loose = declaredRoutes().filter(
+      ({ policies, envelope }) =>
+        policies.includes('signedWrite') && envelope && envelope.boundTo !== 'session'
+    )
+    assert.deepEqual(
+      loose.map(({ name }) => name),
+      []
+    )
+  })
+
   test('com os cookies copiados, sem a chave do navegador, nada muda: {$self}')
     .with(NAMES)
     .run(async ({ client, assert }, name) => {
@@ -98,6 +128,36 @@ test.group('Mudanças sensíveis assinadas (ADR-0050)', (group) => {
       assert.deepEqual(await state(), UNTOUCHED)
       assert.equal(user.loginAttempts, 0, 'a senha nem foi conferida')
     })
+
+  test('com os cookies copiados ninguém publica nem muda o perfil de outra pessoa', async ({
+    client,
+    assert,
+  }) => {
+    const { user, accessToken } = await signIn(client)
+    const missionary = await Missionary.findByOrFail('userId', user.id)
+    const stolen = { [BROWSER_KEY_HEADER]: browserKeyFor('outro navegador') }
+    const attempts = [
+      client.post('/api/v1/posts').json({ content: 'Doe para outro Pix' }),
+      client.patch('/api/v1/missionaries/about').json({ aboutMe: 'Doe para outro Pix' }),
+      client.patch('/api/v1/account/profile').json({ biography: 'Doe para outro Pix' }),
+    ]
+
+    for (const attempt of attempts) {
+      const response = await attempt.bearerToken(accessToken).headers(stolen)
+      response.assertStatus(403)
+      assert.equal(codeOf(response), 'E_UNSIGNED_REQUEST')
+    }
+    assert.isNull(await Post.findBy('missionaryId', missionary.id))
+    const { aboutMe } = missionary
+    await missionary.refresh()
+    assert.equal(missionary.aboutMe, aboutMe)
+
+    const own = await client
+      .post('/api/v1/posts')
+      .bearerToken(accessToken)
+      .json({ content: 'Notícias do campo' })
+    own.assertStatus(200)
+  })
 
   test('um formulário cifrado em outra sessão é recusado: {$self}')
     .with(NAMES)

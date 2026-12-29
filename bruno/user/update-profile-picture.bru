@@ -14,6 +14,10 @@ auth:bearer {
   token: {{auth_token}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
     "profilePictureId": "{{media_asset_id}}"
@@ -26,4 +30,6 @@ docs {
   media_asset/02). A resposta traz `profilePictureUrl`, que fica `null` até o
   worker terminar de comprimir a imagem. Enviar `null` remove a foto; a foto
   anterior é apagada do storage depois da troca.
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`.
 }

@@ -14,6 +14,10 @@ auth:bearer {
   token: {{auth_token}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
     "title": "Escola na Comunidade",
@@ -35,4 +39,6 @@ docs {
   e com upload confirmado. ADMIN deve informar missionaryId. O video e opcional e
   e so um link do YouTube ou do Vimeo (RF 9.2), guardado no formato de embed;
   outros links respondem 422.
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`.
 }

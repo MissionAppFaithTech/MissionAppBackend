@@ -16,7 +16,14 @@ import router from '@adonisjs/core/services/router'
 import testUtils from '@adonisjs/core/services/test_utils'
 import db from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
-import { CompactEncrypt, compactDecrypt, exportJWK, generateKeyPair, importJWK } from 'jose'
+import {
+  CompactEncrypt,
+  compactDecrypt,
+  decodeJwt,
+  exportJWK,
+  generateKeyPair,
+  importJWK,
+} from 'jose'
 import type { JWK } from 'jose'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
@@ -182,10 +189,13 @@ test.group(
       )
 
       // 1. Escrita de identidade via envelope JWE opaco (1ª tentativa -> 200)
-      const identityEnvelope = await sealForBackend(envelopeKey, 'missionary.identity.update', {
-        identityType: 'CPF',
-        identityDocument: '11144477735',
-      })
+      const { ctx: contextId } = decodeJwt<{ ctx: string }>(token)
+      const identityEnvelope = await sealForBackend(
+        envelopeKey,
+        'missionary.identity.update',
+        { identityType: 'CPF', identityDocument: '11144477735' },
+        contextId
+      )
       const identityUpdate = await client
         .patch(router.builder().make('v1.missionary.identity.update')!)
         .bearerToken(token)
@@ -201,10 +211,15 @@ test.group(
       replayedUpdate.assertBodyContains({ code: 'E_INVALID_ENCRYPTED_ENVELOPE' })
 
       // 3. Escrita de endereço de atuação com zip/district selados no envelope
-      const addrEnvelope = await sealForBackend(envelopeKey, 'missionary.work_address.update', {
-        zip: '20040-020',
-        district: 'Centro',
-      })
+      const addrEnvelope = await sealForBackend(
+        envelopeKey,
+        'missionary.work_address.update',
+        {
+          zip: '20040-020',
+          district: 'Centro',
+        },
+        contextId
+      )
       const addrUpdate = await client
         .patch(router.builder().make('v1.missionary.work_address.update')!)
         .bearerToken(token)
@@ -560,9 +575,12 @@ test.group(
         .bearerToken(token)
         .json({
           workAddress: { city: 'Recife', state: 'PE', country: 'Brasil' },
-          encryptedEnvelope: await sealForBackend(envelopeKey, 'missionary.about.update', {
-            workAddress: { zip: '50010-000', district: 'Santo Antônio' },
-          }),
+          encryptedEnvelope: await sealForBackend(
+            envelopeKey,
+            'missionary.about.update',
+            { workAddress: { zip: '50010-000', district: 'Santo Antônio' } },
+            loginBody.data.session.contextId
+          ),
         })
       aboutRes.assertStatus(200)
       const aboutBody = aboutRes.body() as unknown as {
