@@ -68,6 +68,9 @@ test.group('Avisos de segurança - envio', (group) => {
 
   group.each.setup(async () => {
     const rollback = await testUtils.db().wrapInGlobalTransaction()
+    // NOTE: o envio pega os 50 avisos mais antigos; os que outros testes deixaram no banco
+    // tomariam a vez do aviso deste
+    await SecurityNotification.query().delete()
     mailer = mail.fake()
     return async () => {
       mail.restore()
