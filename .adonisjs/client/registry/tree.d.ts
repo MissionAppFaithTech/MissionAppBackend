@@ -88,6 +88,12 @@ export interface ApiDefinition {
       refreshTokens: {
         store: typeof routes['v1.auth.refresh_tokens.store']
       }
+      refreshChecks: {
+        store: typeof routes['v1.auth.refresh_checks.store']
+      }
+      refreshResumptions: {
+        store: typeof routes['v1.auth.refresh_resumptions.store']
+      }
       forgotPassword: {
         store: typeof routes['v1.auth.forgot_password.store']
       }

@@ -35,9 +35,9 @@ vars:post-response {
 }
 
 docs {
-  Renova a sessão (ADR-0049). Só o servidor do site: exige `bff_shared_secret`.
+  Renova a sessão (ADR-0050). Só o servidor do site: exige `bff_shared_secret`.
 
-  Cada segredo vale uma única vez, sem tolerância. Reenviar um já usado responde 401
-  E_REFRESH_REUSED e encerra todas as sessões da conta. A resposta já preenche as
-  variáveis com o par novo.
+  Vale nos últimos 45 segundos do acesso, ou depois dele. Repetir em até 30 segundos
+  devolve os mesmos tokens; depois disso responde 401 E_REFRESH_REUSED e encerra todas as
+  sessões da conta. A resposta já preenche as variáveis com o par novo.
 }

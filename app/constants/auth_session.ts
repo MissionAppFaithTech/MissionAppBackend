@@ -7,6 +7,11 @@ export const SESSION_IDLE_SECONDS = 7 * UNIT_SECONDS.d
 /** Teto da sessão desde o login; nenhuma renovação passa dele. */
 export const SESSION_ABSOLUTE_SECONDS = 90 * UNIT_SECONDS.d
 
+/** Quanto antes do fim do access uma renovação é aceita. */
+export const RENEWAL_WINDOW_SECONDS = 45
+/** Por quanto tempo uma renovação cuja resposta se perdeu pode ser entregue de novo (ADR-0050). */
+export const REFRESH_RECOVERY_MS = 30_000
+
 /** Único canal que recebe sessão hoje: o site, pelo servidor do Next. */
 export const WEB_CHANNEL = 'web'
 

@@ -6,14 +6,14 @@ import { LoginAttemptService } from '#services/auth/login_attempt_service'
 import type { LoginOutcome, LoginReservation } from '#services/auth/login_attempt_service'
 import { PasswordHasherService } from '#services/auth/password_hasher_service'
 import { sessionEngine } from '#services/auth/session/session_engine'
-import type { IssuedSession } from '#types/services/auth/session'
+import type { BrowserProof, IssuedSession } from '#types/services/auth/session'
 import { errors } from '@adonisjs/auth'
 
 type LoginInput = {
   login: string
   password: string
-  /** Vínculo com o navegador que está entrando (`browserBindingOrFail`). */
-  binding: Buffer
+  /** O navegador que está entrando (`signedBrowserOrFail`). */
+  browser: BrowserProof
   /** Cancelamento (`clientGoneSignal`). */
   signal?: AbortSignal
 }
@@ -26,7 +26,7 @@ export class LoginService {
   #attempts = new LoginAttemptService()
 
   /**
-   * @param input E-mail, senha, vínculo do navegador e cancelamento.
+   * @param input E-mail, senha, navegador e cancelamento.
    * @returns O usuário e a sessão nova.
    * @throws {errors.E_INVALID_CREDENTIALS} Conta inexistente ou senha errada, sem distinção.
    * @throws {AccountLockedException} Conta bloqueada por excesso de tentativas.
@@ -35,12 +35,12 @@ export class LoginService {
    * @throws {AuthBusyException} Fila de senhas cheia: nada foi conferido nem contado.
    * @throws {AuthUnavailableException} Escritor das sessões fora do ar.
    * @example
-   * const { user, issued } = await new LoginService().execute({ login, password, binding })
+   * const { user, issued } = await new LoginService().execute({ login, password, browser })
    */
   async execute({
     login,
     password,
-    binding,
+    browser,
     signal,
   }: LoginInput): Promise<{ user: User; issued: IssuedSession }> {
     const reserved = await this.#attempts.reserve(login)
@@ -58,7 +58,7 @@ export class LoginService {
 
     const { reservation } = reserved
     const valid = await this.#verify(reservation, password, signal)
-    const outcome = await this.#finish(reservation, valid, binding)
+    const outcome = await this.#finish(reservation, valid, browser)
 
     switch (outcome.kind) {
       case 'signed_in': {
@@ -85,12 +85,12 @@ export class LoginService {
   async #finish(
     reservation: LoginReservation,
     valid: boolean,
-    binding: Buffer
+    browser: BrowserProof
   ): Promise<LoginOutcome<IssuedSession>> {
     const { sessions } = await sessionEngine()
     try {
       return await this.#attempts.finish(reservation, valid, (user, trx) =>
-        sessions.open(user, binding, trx)
+        sessions.open(user, browser, trx)
       )
     } catch (error) {
       await this.#attempts.abandon(reservation)

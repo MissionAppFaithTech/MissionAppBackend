@@ -1,3 +1,4 @@
+import { DEFAULT_BROWSER_KEY } from '#tests/helpers/browser_helper'
 import { MissionaryStatus } from '#enums/missionary/missionary_status'
 import Missionary from '#models/missionary'
 import { MembershipStatus } from '#enums/user/membership_status'
@@ -34,13 +35,14 @@ type EnvelopeKeyBody = {
 async function sealForBackend(
   pub: EnvelopeKeyBody['data']['envelopeKey'],
   purpose: string,
-  data: Record<string, unknown>
+  data: Record<string, unknown>,
+  boundTo?: string
 ): Promise<string> {
   const key = await importJWK(pub.jwk, 'RSA-OAEP-256')
   const now = Math.floor(Date.now() / 1000)
   return new CompactEncrypt(
     new TextEncoder().encode(
-      JSON.stringify({ purpose, jti: randomUUID(), iat: now, exp: now + 300, data })
+      JSON.stringify({ purpose, jti: randomUUID(), iat: now, exp: now + 300, boundTo, data })
     )
   )
     .setProtectedHeader({
@@ -397,7 +399,7 @@ test.group(
       ready.assertStatus(200)
       assert.deepEqual(ready.body(), {
         status: 'ok',
-        checks: { database: 'up', redis: 'up', kms: 'up', sessionWriter: 'up' },
+        checks: { database: 'up', redis: 'up', kms: 'up', sessionWriter: 'up', recoveryKeys: 'up' },
       })
     })
 
@@ -530,10 +532,15 @@ test.group(
         .post(router.builder().make('v1.auth.access_tokens.store')!)
         .header('x-client-type', 'web')
         .json({
-          encryptedEnvelope: await sealForBackend(envelopeKey, 'auth.login', {
-            login: email,
-            password,
-          }),
+          encryptedEnvelope: await sealForBackend(
+            envelopeKey,
+            'auth.login',
+            {
+              login: email,
+              password,
+            },
+            DEFAULT_BROWSER_KEY
+          ),
         })
       loginRes.assertStatus(200)
       const loginBody = loginRes.body() as unknown as {

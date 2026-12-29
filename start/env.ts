@@ -109,6 +109,9 @@ export default await Env.create(new URL('../', import.meta.url), {
   REFRESH_WRITER_EPOCH: Env.schema.string.optional(),
   // NOTE: chave HMAC que esconde o titular no nome das chaves do escritor
   REFRESH_ROUTING_KEY: Env.schema.secret.optional(),
+  // NOTE: chaves da cópia cifrada de uma renovação (ADR-0050): só da API, iguais em toda réplica
+  REFRESH_RECOVERY_KEYS_JSON: Env.schema.secret.optional(),
+  REFRESH_RECOVERY_ACTIVE_KID: Env.schema.string.optional(),
 
   /*
   |----------------------------------------------------------

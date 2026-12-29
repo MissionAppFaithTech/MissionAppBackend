@@ -5,4 +5,6 @@ export enum SessionRevocationReason {
   /** Senha, e-mail, conversão ou encerramento da conta. */
   IDENTITY_CHANGED = 'IDENTITY_CHANGED',
   REFRESH_INCIDENT = 'REFRESH_INCIDENT',
+  /** A resposta de uma renovação se perdeu e já não podia ser entregue. */
+  RECOVERY_EXPIRED = 'RECOVERY_EXPIRED',
 }

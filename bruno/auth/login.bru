@@ -10,11 +10,23 @@ post {
   auth: none
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
-    "login": "usuario@example.com",
-    "password": "senha12345"
+    "encryptedEnvelope": "{{login_envelope}}"
   }
+}
+
+script:pre-request {
+  const { seal } = require('./lib/seal')
+  
+  bru.setVar('login_envelope', await seal(bru, {
+    purpose: 'auth.login',
+    data: { login: bru.getEnvVar('login_email'), password: bru.getEnvVar('login_password') },
+  }))
 }
 
 vars:post-response {
@@ -28,10 +40,11 @@ vars:post-response {
 }
 
 docs {
-  Entra com e-mail e senha e abre uma sessão (ADR-0049): acesso de 90 minutos, 7 dias
-  sem uso e 90 dias no total. Um novo login não encerra as outras sessões.
+  Entra com `login_email` e `login_password` do ambiente e abre uma sessão (ADR-0049):
+  acesso de 90 minutos, 7 dias sem uso e 90 dias no total. Um novo login não encerra as
+  outras sessões.
 
-  Exige `x-missionapp-browser-binding`, que a coleção envia; sem ele responde 400
-  E_MISSING_BROWSER_BINDING antes de conferir a senha. A resposta preenche as
-  variáveis usadas pelas demais requisições.
+  Só o servidor do site entra (ADR-0050): exige `bff_shared_secret`, a prova e a chave do
+  navegador, que a coleção envia. O script cifra o formulário como o navegador faria; use
+  o "Developer Mode" do Bruno. A resposta preenche as variáveis das demais requisições.
 }

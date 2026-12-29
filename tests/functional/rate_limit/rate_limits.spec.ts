@@ -1,6 +1,6 @@
 import { USER_POLICY_BY_ROUTE } from '#constants/rate_limit'
 import { createTestUser } from '#tests/functional/auth/helpers'
-import { refreshAs, siteHeaders } from '#tests/helpers/browser_helper'
+import { expireAccess, refreshAs, siteHeaders } from '#tests/helpers/browser_helper'
 import type { IssuedSession } from '#types/services/auth/session'
 import type { ApiClient } from '@japa/api-client'
 import { createActiveMissionary } from '#tests/functional/follower/helpers'
@@ -197,6 +197,8 @@ test.group('Rate limit - usuário autenticado (ADR-0047)', (group) => {
       await expectStatus(check(), 200)
       await expectStatus(check(), 429)
     })
+    await expireAccess(issued)
+    await expireAccess(other.issued)
     await withPaceLimit('refresh_session', 1, async () => {
       const first = await refreshAs(client, issued)
       first.assertStatus(200)

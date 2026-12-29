@@ -9,7 +9,9 @@ paths:
         sessão, a conta também não é criada. Mesma resposta do login.
       security: []
       parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
         - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
       requestBody:
         required: true
         content:
@@ -27,6 +29,14 @@ paths:
           description: >-
             Sem o vínculo do navegador, ou fora do formato: nenhuma conta foi
             criada. Códigos: `E_MISSING_BROWSER_BINDING`.
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            Pedido sem a assinatura do navegador que se cadastra. Nenhuma conta foi criada.
+            Códigos: `E_UNSIGNED_REQUEST`.
           content:
             application/json:
               schema:

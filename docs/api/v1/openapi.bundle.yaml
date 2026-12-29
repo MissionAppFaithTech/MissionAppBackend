@@ -31,10 +31,12 @@ paths:
       tags:
         - auth
       summary: Login
-      description: 'Autentica com login (email) e senha e abre uma sessão (ADR-0049): um access token JWT de 90 minutos e um segredo de renovação de uso único. A sessão vale 7 dias sem uso e 90 dias no total. O corpo leva tudo que o servidor do site precisa para guardá-la num cookie cifrado; o navegador nunca recebe os tokens. Um novo login não encerra as outras sessões da conta.'
+      description: 'Autentica com login (email) e senha e abre uma sessão (ADR-0049): um access token JWT de 90 minutos e um segredo de renovação de uso único. A sessão vale 7 dias sem uso e 90 dias no total. O corpo leva tudo que o servidor do site precisa para guardá-la num cookie cifrado; o navegador nunca recebe os tokens. Um novo login não encerra as outras sessões da conta. Exclusiva do servidor do site: a sessão pertence à chave que assinou o pedido (ADR-0050).'
       security: []
       parameters:
+        - $ref: '#/components/parameters/BffSecret'
         - $ref: '#/components/parameters/BrowserBinding'
+        - $ref: '#/components/parameters/BrowserKey'
       requestBody:
         required: true
         content:
@@ -55,7 +57,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: 'Senha correta, mas a conta não pode entrar: foi desativada (`E_ACCOUNT_DEACTIVATED`) ou o cadastro de missionário ainda está em análise (`E_APPROVAL_PENDING`, ADR-0048). Com senha errada a resposta continua 400. Códigos: `E_ACCOUNT_DEACTIVATED`, `E_APPROVAL_PENDING`.'
+          description: 'Pedido sem a assinatura do navegador, recusado antes de conferir a senha (`E_UNSIGNED_REQUEST`), ou senha correta de uma conta que não pode entrar: foi desativada (`E_ACCOUNT_DEACTIVATED`) ou o cadastro de missionário ainda está em análise (`E_APPROVAL_PENDING`, ADR-0048). Com senha errada a resposta continua 400. Códigos: `E_UNSIGNED_REQUEST`, `E_ACCOUNT_DEACTIVATED`, `E_APPROVAL_PENDING`.'
           content:
             application/json:
               schema:
@@ -210,11 +212,12 @@ paths:
       tags:
         - auth
       summary: Renova a sessão (só o site)
-      description: 'Troca o segredo de renovação por um novo e emite outro access token (ADR-0049). Cada segredo vale **uma única vez**, sem tolerância: um segundo uso encerra todas as sessões da conta. Quem não recebe a resposta não deve reenviar o mesmo segredo. A renovação estende os 7 dias sem uso, nunca os 90 dias totais, e não consulta o PostgreSQL. Exclusiva do servidor do site.'
+      description: Troca o segredo de renovação por um novo e emite outro access token (ADR-0050), nos últimos 45 segundos do atual ou depois dele. Repetir em até 30 segundos devolve os mesmos tokens; depois disso, encerra todas as sessões da conta. Quem não recebeu a resposta usa `/auth/refresh/check` e `/auth/refresh/resume`, que nunca encerram as outras. A renovação estende os 7 dias sem uso, nunca os 90 dias totais, e não consulta o PostgreSQL. Exclusiva do servidor do site.
       security: []
       parameters:
         - $ref: '#/components/parameters/BffSecret'
         - $ref: '#/components/parameters/BrowserBinding'
+        - $ref: '#/components/parameters/BrowserKey'
         - $ref: '#/components/parameters/SessionContext'
       requestBody:
         required: true
@@ -242,7 +245,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: 'Pedido que não veio do servidor do site. Códigos: `E_BFF_ONLY`.'
+          description: 'Pedido que não veio do servidor do site ou não foi assinado pelo navegador. Códigos: `E_UNSIGNED_REQUEST`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 'Ainda é cedo para renovar (`E_REFRESH_NOT_DUE`), ou a renovação já aconteceu e não pode mais ser entregue, o que encerra só esta sessão (`E_REFRESH_RECOVERY_EXPIRED`). Códigos: `E_REFRESH_NOT_DUE`, `E_REFRESH_RECOVERY_EXPIRED`.'
           content:
             application/json:
               schema:
@@ -254,7 +263,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
         '429':
-          description: 'Mais de 10 renovações por minuto na mesma sessão, com reserva de 3 (ADR-0047). O segredo não foi usado. Códigos: `E_TOO_MANY_REQUESTS`.'
+          description: 'Mais de 10 renovações por minuto na mesma sessão, com reserva de 3 (ADR-0047), somando conferir e retomar. O segredo não foi usado. Códigos: `E_TOO_MANY_REQUESTS`.'
           headers:
             Retry-After:
               description: Segundos até poder tentar de novo.
@@ -266,7 +275,149 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
-          description: '`E_AUTH_UNAVAILABLE`: o segredo não foi usado; tente de novo após `Retry-After`. `E_REVOCATION_PENDING`: um incidente da conta está sendo concluído. `E_REFRESH_UNCERTAIN`: não se sabe se a troca aconteceu; não reenvie o segredo. Códigos: `E_AUTH_UNAVAILABLE`, `E_REVOCATION_PENDING`, `E_REFRESH_UNCERTAIN`.'
+          description: '`E_AUTH_UNAVAILABLE`: o segredo não foi usado; tente de novo após `Retry-After`. `E_REVOCATION_PENDING`: um incidente da conta está sendo concluído. `E_REFRESH_UNCERTAIN`: não se sabe se a troca aconteceu; use `/auth/refresh/check`. Códigos: `E_AUTH_UNAVAILABLE`, `E_REVOCATION_PENDING`, `E_REFRESH_UNCERTAIN`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /auth/refresh/check:
+    post:
+      operationId: authRefreshCheck
+      tags:
+        - auth
+      summary: Diz se uma renovação aconteceu, sem mudar nada (só o site)
+      description: 'Em que estado está o segredo do site (ADR-0050): ainda vale (`current`), foi trocado e a troca ainda pode ser entregue (`recoverable`) ou já é antigo (`old`). Não renova, não encerra e não devolve nenhum token. Exclusiva do servidor do site.'
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/BffSecret'
+        - $ref: '#/components/parameters/BrowserBinding'
+        - $ref: '#/components/parameters/BrowserKey'
+        - $ref: '#/components/parameters/SessionContext'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Estado do segredo neste instante; pode mudar logo depois.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshCheckResponse'
+        '400':
+          description: 'Sem o vínculo do navegador, ou fora do formato. Códigos: `E_MISSING_BROWSER_BINDING`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Sessão vencida, encerrada ou de outro navegador, sem dizer qual. Códigos: `E_SESSION_ENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 'Pedido que não veio do servidor do site ou não foi assinado pelo navegador. Códigos: `E_UNSIGNED_REQUEST`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: 'Erro de validação da requisição. Códigos: `E_VALIDATION_ERROR`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: 'Mais de 10 renovações por minuto na mesma sessão, com reserva de 3 (ADR-0047), somando conferir e retomar. O segredo não foi usado. Códigos: `E_TOO_MANY_REQUESTS`.'
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: 'Sem resposta do escritor (`E_AUTH_UNAVAILABLE`), ou um incidente da conta sendo concluído (`E_REVOCATION_PENDING`). Nada mudou. Códigos: `E_AUTH_UNAVAILABLE`, `E_REVOCATION_PENDING`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /auth/refresh/resume:
+    post:
+      operationId: authRefreshResume
+      tags:
+        - auth
+      summary: Repete uma renovação cuja resposta se perdeu (só o site)
+      description: O mesmo pedido de `/auth/refresh`, assinado de novo (ADR-0050). Se a troca já aconteceu, há menos de 30 segundos, devolve os mesmos tokens; se não aconteceu, faz a troca. Vir tarde encerra só esta sessão. Exclusiva do servidor do site.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/BffSecret'
+        - $ref: '#/components/parameters/BrowserBinding'
+        - $ref: '#/components/parameters/BrowserKey'
+        - $ref: '#/components/parameters/SessionContext'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: O par que vale agora; o segredo enviado deixou de valer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshResponse'
+        '400':
+          description: 'Sem o vínculo do navegador, ou fora do formato. Códigos: `E_MISSING_BROWSER_BINDING`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Sessão vencida, encerrada ou de outro navegador, sem dizer qual. Códigos: `E_SESSION_ENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 'Pedido que não veio do servidor do site ou não foi assinado pelo navegador. Códigos: `E_UNSIGNED_REQUEST`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 'Ainda é cedo para renovar (`E_REFRESH_NOT_DUE`), ou a renovação já aconteceu e não pode mais ser entregue, o que encerra só esta sessão (`E_REFRESH_RECOVERY_EXPIRED`). Códigos: `E_REFRESH_NOT_DUE`, `E_REFRESH_RECOVERY_EXPIRED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: 'Erro de validação da requisição. Códigos: `E_VALIDATION_ERROR`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: 'Mais de 10 renovações por minuto na mesma sessão, com reserva de 3 (ADR-0047), somando conferir e retomar. O segredo não foi usado. Códigos: `E_TOO_MANY_REQUESTS`.'
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: '`E_AUTH_UNAVAILABLE`: o segredo não foi usado; tente de novo após `Retry-After`. `E_REVOCATION_PENDING`: um incidente da conta está sendo concluído. `E_REFRESH_UNCERTAIN`: não se sabe se a troca aconteceu; use `/auth/refresh/check`. Códigos: `E_AUTH_UNAVAILABLE`, `E_REVOCATION_PENDING`, `E_REFRESH_UNCERTAIN`.'
           content:
             application/json:
               schema:
@@ -277,11 +428,12 @@ paths:
       tags:
         - auth
       summary: Sai desta sessão (só o site)
-      description: Encerra só a sessão `fid`, provada pelo vínculo do navegador e pelo contexto (ADR-0049). Funciona com o access token vencido e não usa o segredo de renovação. Repetir sobre uma sessão já encerrada também responde 204.
+      description: Encerra só a sessão `fid`, provada pelo vínculo do navegador, pela chave que assinou o pedido e pelo contexto (ADR-0050). Funciona com o access token vencido e não usa o segredo de renovação. Repetir sobre uma sessão já encerrada também responde 204.
       security: []
       parameters:
         - $ref: '#/components/parameters/BffSecret'
         - $ref: '#/components/parameters/BrowserBinding'
+        - $ref: '#/components/parameters/BrowserKey'
         - $ref: '#/components/parameters/SessionContext'
       requestBody:
         required: true
@@ -305,7 +457,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: 'Pedido que não veio do servidor do site. Códigos: `E_BFF_ONLY`.'
+          description: 'Pedido que não veio do servidor do site ou não foi assinado pelo navegador. Códigos: `E_UNSIGNED_REQUEST`.'
           content:
             application/json:
               schema:
@@ -393,13 +545,21 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/BffSecret'
         - $ref: '#/components/parameters/BrowserBinding'
+        - $ref: '#/components/parameters/BrowserKey'
         - $ref: '#/components/parameters/SessionContext'
       responses:
         '204':
           description: Todas as sessões foram encerradas.
         '401':
           description: 'Access token ausente (`E_UNAUTHORIZED_ACCESS`), inválido ou de outro navegador (`E_INVALID_TOKEN`), vencido (`E_ACCESS_EXPIRED`) ou de uma sessão encerrada (`E_SESSION_ENDED`). Códigos: `E_UNAUTHORIZED_ACCESS`, `E_INVALID_TOKEN`, `E_ACCESS_EXPIRED`, `E_SESSION_ENDED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 'Pedido sem a assinatura do navegador que abriu a sessão. Nada mudou. Códigos: `E_UNSIGNED_REQUEST`.'
           content:
             application/json:
               schema:
@@ -532,7 +692,9 @@ paths:
       description: 'Cria a conta de apoiador e a primeira sessão juntas (ADR-0049): sem a sessão, a conta também não é criada. Mesma resposta do login.'
       security: []
       parameters:
+        - $ref: '#/components/parameters/BffSecret'
         - $ref: '#/components/parameters/BrowserBinding'
+        - $ref: '#/components/parameters/BrowserKey'
       requestBody:
         required: true
         content:
@@ -548,6 +710,12 @@ paths:
                 $ref: '#/components/schemas/LoginResponse'
         '400':
           description: 'Sem o vínculo do navegador, ou fora do formato: nenhuma conta foi criada. Códigos: `E_MISSING_BROWSER_BINDING`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 'Pedido sem a assinatura do navegador que se cadastra. Nenhuma conta foi criada. Códigos: `E_UNSIGNED_REQUEST`.'
           content:
             application/json:
               schema:
@@ -3626,6 +3794,13 @@ components:
       bearerFormat: JWT
       description: Access token JWT de 90 minutos (ADR-0049). Só vale junto dos headers `x-missionapp-browser-binding` e `x-missionapp-context` da mesma sessão.
   parameters:
+    BffSecret:
+      name: x-missionapp-bff-secret
+      in: header
+      required: true
+      description: Segredo do servidor do site (ADR-0032).
+      schema:
+        type: string
     BrowserBinding:
       name: x-missionapp-browser-binding
       in: header
@@ -3634,13 +3809,14 @@ components:
       schema:
         type: string
         pattern: ^[\w-]{43}$
-    BffSecret:
-      name: x-missionapp-bff-secret
+    BrowserKey:
+      name: x-missionapp-browser-key
       in: header
       required: true
-      description: Segredo do servidor do site (ADR-0032).
+      description: Impressão digital (RFC 7638) da chave que assinou o pedido no navegador. O site só a envia depois de conferir a assinatura (ADR-0050); de outra origem, é ignorada.
       schema:
         type: string
+        pattern: ^[\w-]{43}$
     SessionContext:
       name: x-missionapp-context
       in: header
@@ -3978,6 +4154,20 @@ components:
               description: Segredo de renovação, de uso único.
             session:
               $ref: '#/components/schemas/IssuedSession'
+    RefreshCheckResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          required:
+            - state
+          properties:
+            state:
+              type: string
+              enum:
+                - current
+                - recoverable
+                - old
     LogoutRequest:
       type: object
       required:

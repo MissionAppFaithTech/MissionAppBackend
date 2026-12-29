@@ -15,7 +15,7 @@ const subjectOf = (overrides: Partial<AccessTokenSubject> = {}): AccessTokenSubj
   role: UserRole.SUPPORTER,
   familyId: randomUUID(),
   contextId: randomUUID(),
-  binding: newBrowser(),
+  ...newBrowser(),
   loginAt: now() - 60,
   idleExpiresAt: now() + 604_800,
   absoluteExpiresAt: now() + 7_776_000,
@@ -50,7 +50,7 @@ test.group('AccessTokenService - emissão', () => {
     })
     assert.sameMembers(Object.keys(payload), [
       ...['iss', 'aud', 'sub', 'jti', 'iat', 'exp'],
-      ...['fid', 'ctx', 'bnd', 'channel', 'role', 'writerEpoch'],
+      ...['fid', 'ctx', 'bnd', 'browser_jkt', 'channel', 'role', 'writerEpoch'],
     ])
   })
 })
@@ -65,6 +65,7 @@ test.group('AccessTokenService - conferência', () => {
       ok: true,
       principal: {
         id: subject.userId,
+        browserKey: subject.browserKey,
         role: UserRole.ADMIN,
         familyId: subject.familyId,
         contextId: subject.contextId,
@@ -84,7 +85,7 @@ test.group('AccessTokenService - conferência', () => {
     const invalid = { ok: false, reason: 'invalid' }
 
     assert.deepEqual(
-      await tokens.verify(accessToken, { ...subject, binding: newBrowser() }),
+      await tokens.verify(accessToken, { ...subject, binding: newBrowser().binding }),
       invalid
     )
     assert.deepEqual(await tokens.verify(accessToken, { ...subject, contextId: randomUUID() }), {
@@ -110,10 +111,13 @@ test.group('AccessTokenService - conferência', () => {
     const { accessToken } = await tokens.issue(subject, now() - ACCESS_TTL_SECONDS)
 
     assert.deepEqual(await tokens.verify(accessToken, subject), { ok: false, reason: 'expired' })
-    assert.deepEqual(await tokens.verify(accessToken, { ...subject, binding: newBrowser() }), {
-      ok: false,
-      reason: 'invalid',
-    })
+    assert.deepEqual(
+      await tokens.verify(accessToken, { ...subject, binding: newBrowser().binding }),
+      {
+        ok: false,
+        reason: 'invalid',
+      }
+    )
   })
 
   test('recusa um token bem assinado com {$self}')

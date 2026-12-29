@@ -53,6 +53,18 @@ export function browserBinding(proofDigest: string): Buffer | null {
 }
 
 /**
+ * Impressão digital da chave do navegador (RFC 7638).
+ *
+ * @param thumbprint Valor em base64url.
+ * @returns Os 32 bytes, ou `null` fora do formato canônico.
+ * @example
+ * const browserKey = keyThumbprint(request.header(BROWSER_KEY_HEADER) ?? '')
+ */
+export function keyThumbprint(thumbprint: string): Buffer | null {
+  return secretBytes(thumbprint)
+}
+
+/**
  * Compara dois resumos sem revelar pelo tempo onde diferem.
  *
  * @param a Um dos valores; ausente nunca é igual.

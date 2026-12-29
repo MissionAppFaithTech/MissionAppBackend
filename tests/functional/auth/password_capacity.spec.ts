@@ -12,12 +12,12 @@ import router from '@adonisjs/core/services/router'
 import testUtils from '@adonisjs/core/services/test_utils'
 import db from '@adonisjs/lucid/services/db'
 import type { ApiClient } from '@japa/api-client'
-import { newBrowserBinding } from '#tests/helpers/browser_helper'
-import { BROWSER_BINDING_HEADER } from '#utils/browser_binding'
+import { signedLogin } from '#tests/helpers/browser_helper'
 import { test } from '@japa/runner'
 import { createHash, randomBytes } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { DateTime } from 'luxon'
+import { getSecurityEnvelopeService } from '#services/shared/crypto/security_envelope_service'
 import env from '#start/env'
 import { settleAll } from '#utils/settle_all'
 
@@ -193,16 +193,17 @@ test.group('Capacidade de senhas - fila cheia (ADR-0047)', (group) => {
     const { user, password } = await createUser()
     const slots = occupyAllSlots()
 
+    const request = await signedLogin(await getSecurityEnvelopeService().publicKeyDescriptor(), {
+      login: user.email,
+      password,
+    })
     const connection = new AbortController()
     const pending = fetch(
       new URL(urlOf('v1.auth.access_tokens.store'), `http://${env.get('HOST')}:${env.get('PORT')}`),
       {
         method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          [BROWSER_BINDING_HEADER]: newBrowserBinding(),
-        },
-        body: JSON.stringify({ login: user.email, password }),
+        headers: { 'content-type': 'application/json', ...request.headers },
+        body: JSON.stringify(request.body),
         signal: connection.signal,
       }
     ).catch(() => 'cancelado')

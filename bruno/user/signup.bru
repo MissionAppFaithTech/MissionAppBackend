@@ -10,19 +10,38 @@ post {
   auth: none
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
     "fullName": "QA Missionario",
     "username": "qa_missionario_01",
-    "phoneNumber": "+5511911111111",
     "gender": "MALE",
-    "email": "{{test_email}}",
-    "password": "{{test_password}}",
-    "passwordConfirmation": "{{test_password}}"
+    "encryptedEnvelope": "{{signup_envelope}}"
   }
+}
+
+script:pre-request {
+  const { seal } = require('./lib/seal')
+  
+  const password = bru.getEnvVar('test_password')
+  bru.setVar('signup_envelope', await seal(bru, {
+    purpose: 'account.signup',
+    data: {
+      email: bru.getEnvVar('test_email'),
+      phoneNumber: '+5511911111111',
+      password,
+      passwordConfirmation: password,
+    },
+  }))
 }
 
 docs {
   Cria um novo usuário e emite o par de tokens de autenticação no corpo da
   resposta (access token + refresh token).
+
+  Só o servidor do site cadastra um apoiador (ADR-0050): exige `bff_shared_secret`, e o
+  script cifra os dados sigilosos. Use o "Developer Mode" do Bruno.
 }

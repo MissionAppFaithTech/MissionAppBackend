@@ -54,6 +54,7 @@ jobs:
             echo "$name=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           done
           echo "JWT_KEYS_JSON={\"k1\":\"$(openssl rand 32 | basenc --base64url | tr -d '=')\"}" >> "$GITHUB_ENV"
+          echo "REFRESH_RECOVERY_KEYS_JSON={\"r1\":\"$(openssl rand 32 | basenc --base64url | tr -d '=')\"}" >> "$GITHUB_ENV"
       - name: Confere o registro de rotas sem Dragonfly e o contrato servido pelo build
         timeout-minutes: 2
         run: |
@@ -121,6 +122,7 @@ jobs:
             echo "$name=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           done
           echo "JWT_KEYS_JSON={\"k1\":\"$(openssl rand 32 | basenc --base64url | tr -d '=')\"}" >> "$GITHUB_ENV"
+          echo "REFRESH_RECOVERY_KEYS_JSON={\"r1\":\"$(openssl rand 32 | basenc --base64url | tr -d '=')\"}" >> "$GITHUB_ENV"
       # NOTE: Dragonfly e MinIO via `docker run` porque precisam de argumentos de
       # linha de comando (`services` não aceita). `allow-undeclared-keys` é exigido
       # pelos scripts Lua do BullMQ.

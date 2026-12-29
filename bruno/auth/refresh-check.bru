@@ -1,0 +1,30 @@
+meta {
+  name: Refresh Check
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{base_url}}/api/v1/auth/refresh/check
+  body: json
+  auth: none
+}
+
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
+body:json {
+  {
+    "sub": "{{session_sub}}",
+    "fid": "{{session_fid}}",
+    "writerEpoch": "{{session_epoch}}",
+    "generation": {{session_generation}},
+    "refreshToken": "{{refresh_token}}"
+  }
+}
+
+docs {
+  Diz em que estado está o segredo (ADR-0050): `current`, `recoverable` ou `old`. Não
+  renova, não encerra e não devolve nenhum token.
+}

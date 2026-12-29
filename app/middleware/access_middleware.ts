@@ -3,6 +3,9 @@ import { USER_POLICY_BY_ROUTE } from '#constants/rate_limit'
 import type { PacePolicyName } from '#constants/rate_limit'
 import { UserRole } from '#enums/user/user_role'
 import { RateLimiter } from '#services/shared/rate_limit/rate_limiter'
+import { browserKeyOf, browserKeyOrFail } from '#utils/browser_binding'
+import { equalBytes } from '#utils/session_secret'
+import UnsignedRequestException from '#exceptions/auth/unsigned_request_exception'
 import { rejectWhenOverLimit } from '#utils/rate_limit'
 import { inject } from '@adonisjs/core'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -33,15 +36,27 @@ export default class AccessMiddleware {
    * @param ctx Contexto da requisição.
    * @param next Próximo middleware.
    * @param policy Política da rota.
+   * @throws {UnsignedRequestException} A rota exige a assinatura do navegador da sessão.
    * @returns 429 no envelope de erro (ADR-0034) ao exceder; senão segue.
    */
   async handle(ctx: HttpContext, next: NextFn, policy: AccessPolicy) {
     // NOTE: ignora qualquer token recebido: a resposta é a mesma para todos
     if (policy === 'public' || policy === 'lifecycle') return next()
+    if (policy === 'signedLifecycle') {
+      browserKeyOrFail(ctx.request)
+      return next()
+    }
 
     ctx.response.header('Cache-Control', 'private, no-store')
     const guard = ctx.auth.use('session')
-    const { id, role } = await guard.identify()
+    const { id, role, browserKey } = await guard.identify()
+    // NOTE: cookies copiados não assinam: recusa antes da senha, do limite e do banco
+    if (
+      policy === 'signedWrite' &&
+      !equalBytes(browserKeyOf(ctx.request) ?? undefined, browserKey)
+    ) {
+      throw new UnsignedRequestException()
+    }
 
     const limit = userPolicyFor(ctx)
     if (limit && (await rejectWhenOverLimit(ctx, this.limiter, limit, id))) return
