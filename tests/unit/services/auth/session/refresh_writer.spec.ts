@@ -21,6 +21,7 @@ import {
 import { newRefreshSecret, refreshDigest } from '#utils/session_secret'
 import type { NewWriterSession, RenewalOutcome } from '#types/services/auth/session'
 import { settleAll } from '#utils/settle_all'
+import type { Assert } from '@japa/assert'
 import { test } from '@japa/runner'
 import { Redis } from 'ioredis'
 import { randomUUID } from 'node:crypto'
@@ -30,6 +31,15 @@ import { once } from 'node:events'
 const kindOf = async (rotation: Promise<RenewalOutcome>) => {
   const { kind } = await rotation
   return kind
+}
+
+/**
+ * A cópia some até o limite, nunca depois. O Dragonfly às vezes marca alguns milissegundos
+ * antes do prazo pedido; quem decide a reentrega é o limite exato, gravado na sessão.
+ */
+const assertGoneBy = (assert: Assert, expiresAt: number, limit: number) => {
+  assert.isAtMost(expiresAt, limit)
+  assert.isAbove(expiresAt, limit - 100)
 }
 
 const ROLES = [UserRole.SUPPORTER, UserRole.MISSIONARY, UserRole.ADMIN]
@@ -169,9 +179,11 @@ test.group('RefreshWriter - resposta perdida', (group) => {
   test('a reentrega dura 30 s em ponto', async ({ assert }) => {
     const session = await sandbox.signIn()
     await sandbox.writer.rotate(...renewalOf(session))
-    const changedAt = Number((await sandbox.raw.get(sandbox.sessionKey(session)))!.split(':')[3])
+    const state = (await sandbox.raw.get(sandbox.sessionKey(session)))!.split(':')
+    const changedAt = Number(state[3])
     const copy = sandbox.capsuleKey(session, 0)
-    assert.equal(await sandbox.raw.pexpiretime(copy), changedAt + 30_000)
+    assert.equal(Number(state.at(-1)), changedAt + 30_000)
+    assertGoneBy(assert, await sandbox.raw.pexpiretime(copy), changedAt + 30_000)
 
     // NOTE: a cópia continua guardada, para provar que quem decide é o prazo da sessão
     await sandbox.raw.persist(copy)
@@ -193,8 +205,10 @@ test.group('RefreshWriter - resposta perdida', (group) => {
 
     await sandbox.writer.rotate(...renewalOf(session))
 
-    const limit = await sandbox.raw.pexpiretime(sandbox.capsuleKey(session, 1))
-    assert.equal(limit, idleLimit(lastUsedAt) * 1000)
+    const state = (await sandbox.raw.get(sandbox.sessionKey(session)))!.split(':')
+    const limit = idleLimit(lastUsedAt) * 1000
+    assert.equal(Number(state.at(-1)), limit)
+    assertGoneBy(assert, await sandbox.raw.pexpiretime(sandbox.capsuleKey(session, 1)), limit)
   })
 
   test('retomar um pedido que nunca chegou faz a troca, uma vez', async ({ assert }) => {
