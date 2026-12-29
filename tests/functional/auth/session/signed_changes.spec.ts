@@ -1,6 +1,7 @@
 import FinancialConfig from '#models/financial_config'
 import Missionary from '#models/missionary'
 import { getSecurityEnvelopeService } from '#services/shared/crypto/security_envelope_service'
+import { randomPassword } from '#tests/functional/auth/helpers'
 import { createActiveMissionary } from '#tests/functional/follower/helpers'
 import { browserKeyFor, sealForm } from '#tests/helpers/browser_helper'
 import { declaredRoutes } from '#tests/helpers/route_rules_helper'
@@ -13,6 +14,7 @@ import type { ApiClient, ApiResponse } from '@japa/api-client'
 import { test } from '@japa/runner'
 
 const PIX = { keyType: 'EMAIL', key: 'pix@missao.org' }
+const NEW_PASSWORD = randomPassword()
 
 /** Cada mudança que só o navegador da sessão pode pedir, com um formulário válido. */
 const CHANGES = {
@@ -22,8 +24,8 @@ const CHANGES = {
   }),
   'v1.account_password.update': (password: string) => ({
     currentPassword: password,
-    newPassword: 'Outra@Senha1',
-    newPasswordConfirmation: 'Outra@Senha1',
+    newPassword: NEW_PASSWORD,
+    newPasswordConfirmation: NEW_PASSWORD,
   }),
   'v1.account.destroy': (password: string) => ({ currentPassword: password }),
   'v1.missionary.donation_settings.update': (password: string) => ({
