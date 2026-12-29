@@ -66,7 +66,7 @@ export async function sealForm(
 }
 
 /** Separa os campos sigilosos, só de primeiro nível nas rotas assinadas sem sessão. */
-export function splitForm(body: Form, confidentialFields: readonly string[] = []) {
+function splitForm(body: Form, confidentialFields: readonly string[] = []) {
   const entries = Object.entries(body)
   const isSecret = ([name]: [string, unknown]) => confidentialFields.includes(name)
   return {
@@ -124,7 +124,7 @@ export async function actAsSite(request: ApiRequest): Promise<void> {
 export const DEFAULT_BROWSER_KEY = browserKeyFor(DEFAULT_BINDING)
 
 /** O que o servidor do site acrescenta depois de conferir a assinatura do navegador. */
-export const signedHeaders = (binding = DEFAULT_BINDING): Record<string, string> => ({
+const signedHeaders = (binding = DEFAULT_BINDING): Record<string, string> => ({
   [BFF_SECRET_HEADER]: String(env.get('BFF_SHARED_SECRET')),
   [BROWSER_BINDING_HEADER]: binding,
   [BROWSER_KEY_HEADER]: browserKeyFor(binding),

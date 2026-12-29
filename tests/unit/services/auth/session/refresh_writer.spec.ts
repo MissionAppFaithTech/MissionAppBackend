@@ -22,8 +22,9 @@ import { newRefreshSecret, refreshDigest } from '#utils/session_secret'
 import type { NewWriterSession, RenewalOutcome } from '#types/services/auth/session'
 import { settleAll } from '#utils/settle_all'
 import { test } from '@japa/runner'
-import type { Redis } from 'ioredis'
+import { Redis } from 'ioredis'
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 
 /** Só o tipo da resposta a uma renovação. */
 const kindOf = async (rotation: Promise<RenewalOutcome>) => {
@@ -432,6 +433,24 @@ test.group('RefreshWriter - encerramento e quedas', (group) => {
     assert.equal(removal.code, 'E_AUTH_UNAVAILABLE')
     const refused = await replica.rotate(...renewalOf(session)).catch((error) => error)
     assert.equal(refused.code, 'E_AUTH_UNAVAILABLE')
+  })
+
+  test('numa piscada da conexão, os pedidos esperam ela voltar', async ({ assert, cleanup }) => {
+    const client = new Redis({ ...refreshWriterConnection, lazyConnect: true })
+    cleanup(() => client.disconnect())
+    const replica = new RefreshWriter(client, sandbox.namespace)
+    const session = await sandbox.signIn()
+    await replica.ping()
+    const listeners = client.listenerCount('ready')
+
+    client.disconnect(true)
+    await once(client, 'close')
+    const states = await settleAll(
+      Array.from({ length: 20 }, () => replica.check(presentedBy(session)))
+    )
+
+    assert.deepEqual(new Set(states), new Set(['current']))
+    assert.equal(client.listenerCount('ready'), listeners)
   })
 
   test('um registro adulterado é recusado antes de qualquer troca', async ({ assert }) => {

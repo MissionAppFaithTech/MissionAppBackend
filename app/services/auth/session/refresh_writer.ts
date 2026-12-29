@@ -21,11 +21,14 @@ import logger from '@adonisjs/core/services/logger'
 import { ReplyError } from 'ioredis'
 import type { Redis } from 'ioredis'
 import { createHmac } from 'node:crypto'
+import { once } from 'node:events'
 import { v7 as uuidv7 } from 'uuid'
 
 const HOLD_SCAN_COUNT = 1000
 /** Um aviso por minuto durante a queda, em vez de um por pedido. */
 const OUTAGE_LOG_INTERVAL_MS = 60_000
+/** Cobre uma piscada da conexão sem segurar os pedidos numa queda de verdade. */
+const RECONNECT_WAIT_MS = 400
 
 const ROLE_CODES: Record<UserRole, string> = {
   [UserRole.SUPPORTER]: 'U',
@@ -35,6 +38,8 @@ const ROLE_CODES: Record<UserRole, string> = {
 const ROLE_BY_CODE = new Map(Object.entries(ROLE_CODES).map(([role, code]) => [code, role]))
 
 const INCIDENT_REASONS = new Set<string>(['REUSED', 'STALE_CONTEXT'])
+/** Estados do ioredis entre uma conexão que caiu e a próxima. */
+const RECONNECTING = new Set<string>(['close', 'reconnecting', 'connecting', 'connect'])
 /** Respostas que não mudam nada no escritor. */
 const REFUSALS = new Map<string, RenewalOutcome>([
   ['ACCOUNT_HELD', { kind: 'held' }],
@@ -82,6 +87,7 @@ export class RefreshWriter {
   readonly #namespace: RefreshWriterNamespace
   readonly #renewalWindow: number
   #connecting?: Promise<void>
+  #reconnecting?: Promise<unknown>
   #lastOutageLog = 0
 
   /**
@@ -396,8 +402,8 @@ export class RefreshWriter {
   }
 
   /**
-   * Espera só a conexão inicial. Depois o ioredis reconecta sozinho, e um pedido
-   * durante a queda é recusado antes de sair: assim se sabe que nada foi trocado.
+   * Espera a conexão inicial ou, por um instante, a volta de uma que piscou. Nada foi
+   * enviado ainda: numa queda maior, a recusa prova que nada foi trocado.
    */
   async #ensureReady(): Promise<void> {
     try {
@@ -405,10 +411,19 @@ export class RefreshWriter {
         this.#connecting = this.#redis.connect().finally(() => (this.#connecting = undefined))
       }
       await this.#connecting
+      if (RECONNECTING.has(this.#redis.status)) await this.#reconnection()
     } catch (error) {
       this.#logOutage(error)
     }
     if (this.#redis.status !== 'ready') throw new AuthUnavailableException()
+  }
+
+  /** Uma espera só, dividida por todos os pedidos que chegam durante a queda. */
+  #reconnection(): Promise<unknown> {
+    this.#reconnecting ??= once(this.#redis, 'ready', {
+      signal: AbortSignal.timeout(RECONNECT_WAIT_MS),
+    }).finally(() => (this.#reconnecting = undefined))
+    return this.#reconnecting
   }
 
   #tag(userId: string): string {
