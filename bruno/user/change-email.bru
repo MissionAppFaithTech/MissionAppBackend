@@ -14,15 +14,34 @@ auth:bearer {
   token: {{auth_token}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
-    "email": "novo.email@example.com",
-    "currentPassword": "senha12345"
+    "encryptedEnvelope": "{{email_envelope}}"
   }
+}
+
+script:pre-request {
+  const { seal } = require('./lib/seal')
+
+  bru.setVar('email_envelope', await seal(bru, {
+    purpose: 'account.email.update',
+    boundTo: bru.getVar('session_context'),
+    data: {
+      email: 'novo.email@example.com',
+      currentPassword: bru.getEnvVar('test_password'),
+    },
+  }))
 }
 
 docs {
   Valida a senha atual, verifica unicidade e diferença em relação ao e-mail
   atual e atualiza o e-mail de login do usuário autenticado (RF 15.1).
   Em seguida avisa o endereço anterior, com o novo endereço mascarado.
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`, e o script cifra os dados
+  sigilosos, presos a esta sessão. Use o "Developer Mode" do Bruno.
 }

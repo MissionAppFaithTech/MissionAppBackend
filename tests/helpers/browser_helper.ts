@@ -65,21 +65,74 @@ export async function sealForm(
     .encrypt(await importJWK(key.jwk, key.alg))
 }
 
-/** Separa os campos sigilosos, só de primeiro nível nas rotas assinadas sem sessão. */
+/** Move para `secret` os campos sigilosos (ex.: `email`, `pix.key`), como o site faz. */
 function splitForm(body: Form, confidentialFields: readonly string[] = []) {
-  const entries = Object.entries(body)
-  const isSecret = ([name]: [string, unknown]) => confidentialFields.includes(name)
-  return {
-    secret: Object.fromEntries(entries.filter(isSecret)),
-    open: Object.fromEntries(entries.filter((entry) => !isSecret(entry))),
+  const [open, secret]: [Form, Form] = [structuredClone(body), {}]
+  for (const path of confidentialFields) {
+    const parents = path.split('.')
+    const name = parents.pop()!
+    const source = parents.reduce<unknown>((form, key) => (form as Form | null)?.[key], open)
+    if (typeof source !== 'object' || source === null || !(name in source)) continue
+    const target = parents.reduce<Form>((form, key) => (form[key] ??= {}) as Form, secret)
+    target[name] = (source as Form)[name]
+    delete (source as Form)[name]
   }
+  return { secret, open }
+}
+
+type SignedRoute = NonNullable<ReturnType<typeof routeFor>>
+
+/** A rota que atende este pedido, se ela exige a assinatura do navegador. */
+function signedRouteFor(method: string, path: string): SignedRoute | undefined {
+  const route = routeFor(method, path)
+  return route?.policies[0]?.startsWith('signed') ? route : undefined
+}
+
+/** Cifra os campos sigilosos de `body` para a sessão ou o navegador que o pedido informa. */
+async function sealBody(
+  { envelope }: SignedRoute,
+  body: Form,
+  sent: (name: string) => string | undefined,
+  key?: PublicEnvelopeKeyDescriptor
+): Promise<Form> {
+  if (!envelope || 'encryptedEnvelope' in body) return body
+  const { secret, open } = splitForm(body, envelope.confidentialFields)
+  const encryptedEnvelope = await sealForm(
+    key ?? (await getSecurityEnvelopeService().publicKeyDescriptor()),
+    {
+      purpose: envelope.purpose,
+      boundTo: sent(envelope.boundTo === 'session' ? SESSION_CONTEXT_HEADER : BROWSER_KEY_HEADER),
+      data: secret,
+    }
+  )
+  return { ...open, encryptedEnvelope }
+}
+
+/**
+ * O pedido que o site enviaria pela sessão `issued`, para quem não usa o cliente de testes:
+ * assinado e com os dados sigilosos cifrados, se a rota exige.
+ */
+export async function sessionRequest(
+  { accessToken, session }: IssuedSession,
+  { method, path, body }: { method: string; path: string; body?: object },
+  binding: string,
+  key: PublicEnvelopeKeyDescriptor
+) {
+  const route = signedRouteFor(method, path)
+  const headers: Record<string, string> = {
+    ...(route ? signedHeaders(binding) : {}),
+    [SESSION_CONTEXT_HEADER]: session.contextId,
+    authorization: `Bearer ${accessToken}`,
+  }
+  if (!route || !body) return { headers, body }
+  return { headers, body: await sealBody(route, body as Form, (name) => headers[name], key) }
 }
 
 /** Assina e cifra o pedido, se a rota exige; um header já informado pelo teste prevalece. */
 async function signAsBrowser(request: ApiRequest, binding: string): Promise<void> {
   const { method, url } = request.request as unknown as { method: string; url: string }
-  const route = routeFor(method, new URL(url).pathname)
-  if (!route?.policies[0]?.startsWith('signed')) return
+  const route = signedRouteFor(method, new URL(url).pathname)
+  if (!route) return
 
   // Quem informa estes headers está testando o que acontece com os dados abertos
   const writesOwnForm =
@@ -89,18 +142,8 @@ async function signAsBrowser(request: ApiRequest, binding: string): Promise<void
     if (sentHeader(request, name) === undefined) request.header(name, value)
   }
   const superagent = request.request as unknown as { _data?: Form }
-  if (writesOwnForm) return
-  if (!route.envelope || !superagent._data || 'encryptedEnvelope' in superagent._data) return
-  const { secret, open } = splitForm(superagent._data, route.envelope.confidentialFields)
-  const encryptedEnvelope = await sealForm(
-    await getSecurityEnvelopeService().publicKeyDescriptor(),
-    {
-      purpose: route.envelope.purpose,
-      boundTo: sentHeader(request, BROWSER_KEY_HEADER),
-      data: secret,
-    }
-  )
-  superagent._data = { ...open, encryptedEnvelope }
+  if (writesOwnForm || !superagent._data) return
+  superagent._data = await sealBody(route, superagent._data, (name) => sentHeader(request, name))
 }
 
 /**

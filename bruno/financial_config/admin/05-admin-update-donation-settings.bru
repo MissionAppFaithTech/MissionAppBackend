@@ -14,14 +14,33 @@ auth:bearer {
   token: {{auth_token_admin}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
-    "revision": 0,
-    "donationMessage": "Obrigado por apoiar a missao!"
+    "donationMessage": "Obrigado por apoiar a missao!",
+    "encryptedEnvelope": "{{donation_envelope}}"
   }
+}
+
+script:pre-request {
+  const { seal } = require('./lib/seal')
+
+  bru.setVar('donation_envelope', await seal(bru, {
+    purpose: 'missionary.donation_settings.update',
+    boundTo: bru.getVar('session_context'),
+    data: {
+      revision: 0,
+    },
+  }))
 }
 
 docs {
   Muda so a mensagem aos apoiadores. Com pix ou bankTransfer no corpo, responde
   403 E_DONATION_METHODS_FORBIDDEN e nada e salvo (ADR-0048).
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`, e o script cifra os dados
+  sigilosos, presos a esta sessão. Use o "Developer Mode" do Bruno.
 }
