@@ -3,7 +3,7 @@ import { sanitizeConfidentialResponse } from '#services/shared/crypto/confidenti
 import { CloseAccountService } from '#services/user/close_account_service'
 import { SupporterSignupService } from '#services/user/supporter_signup_service'
 import UserTransformer from '#transformers/user_transformer'
-import { browserBindingOrFail } from '#utils/browser_binding'
+import { signedBrowserOrFail } from '#utils/browser_binding'
 import { clientGoneSignal } from '#utils/client_gone_signal'
 import { resolveClientIp } from '#utils/client_ip'
 import { closeAccountValidator } from '#validators/user/close_account'
@@ -17,10 +17,10 @@ export default class AccountController {
     const payload = await request.validateUsing(signupValidator)
     // NOTE: sem o vínculo responde 400 antes de criar a conta; depois disso a nova
     // tentativa falharia com "e-mail já em uso".
-    const binding = browserBindingOrFail(request)
+    const browser = signedBrowserOrFail(request)
 
     const { user, issued } = await new SupporterSignupService().execute(payload, {
-      binding,
+      browser,
       signal: clientGoneSignal(ctx),
     })
     await UserRegistered.dispatch(user.id, user.fullName, user.email, user.role)

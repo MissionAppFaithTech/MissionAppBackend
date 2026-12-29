@@ -10,6 +10,7 @@ import { createTestUser } from '#tests/functional/auth/helpers'
 import { createActiveMissionary } from '#tests/functional/follower/helpers'
 import { clearRateLimits } from '#tests/functional/rate_limit/helpers'
 import { newBrowserBinding } from '#tests/helpers/browser_helper'
+import { declaredRoutes } from '#tests/helpers/route_rules_helper'
 import type { IssuedSession } from '#types/services/auth/session'
 import { BROWSER_BINDING_HEADER, SESSION_CONTEXT_HEADER } from '#utils/browser_binding'
 import router from '@adonisjs/core/services/router'
@@ -20,26 +21,11 @@ import { test } from '@japa/runner'
 import { readFile, readdir } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 
-const POLICIES = ['public', 'jwtLocal', 'strictRead', 'strictWrite', 'lifecycle']
+const POLICIES = [
+  ...['public', 'jwtLocal', 'strictRead', 'strictWrite', 'signedWrite'],
+  ...['lifecycle', 'signedLifecycle'],
+]
 const READS = new Set(['GET', 'HEAD'])
-
-type DeclaredRoute = { pattern: string; methods: string[]; name?: string; policies: string[] }
-
-/** Rotas registradas, com as políticas de acesso que cada uma declara. */
-function declaredRoutes(): DeclaredRoute[] {
-  return Object.values(router.toJSON())
-    .flat()
-    .map(({ pattern, methods, name, middleware }) => ({
-      pattern,
-      methods,
-      name,
-      policies: [...middleware.all()].flatMap((entry) =>
-        typeof entry === 'object' && 'name' in entry && entry.name === 'access'
-          ? [String((entry as { args?: unknown }).args)]
-          : []
-      ),
-    }))
-}
 
 const withPolicy = (policy: string) =>
   declaredRoutes().filter(({ policies }) => policies[0] === policy)
@@ -94,6 +80,7 @@ test.group('Políticas de acesso - declaração (ADR-0049)', () => {
       'auth/password_reset_service.ts',
       'auth/session/authorized_transaction.ts',
       'auth/session/refresh_incident_service.ts',
+      'auth/session/session_service.ts',
       'media_asset/media_processing_service.ts',
       'shared/counter/counter_buffer_service.ts',
       'shared/crypto/reencrypt_sensitive_data_service.ts',

@@ -1,5 +1,6 @@
 import {
   ACCESS_TTL_SECONDS,
+  REFRESH_RECOVERY_MS,
   SESSION_ABSOLUTE_SECONDS,
   SESSION_IDLE_SECONDS,
 } from '#constants/auth_session'
@@ -14,12 +15,13 @@ import UserActionAudit from '#models/user_action_audit'
 import { refreshWriterConnection } from '#config/redis'
 import { createTestUser } from '#tests/functional/auth/helpers'
 import { FaultProxy } from '#tests/helpers/fault_proxy'
-import { WriterSandbox } from '#tests/helpers/refresh_writer_helper'
+import { WriterSandbox, ageRecord } from '#tests/helpers/refresh_writer_helper'
 import {
   newBrowser,
   refreshInputOf,
   sessionEngine,
   signInWith,
+  testRecoveryKeys,
 } from '#tests/helpers/session_engine_helper'
 import type { TestEngine } from '#tests/helpers/session_engine_helper'
 import type { IssuedSession } from '#types/services/auth/session'
@@ -76,7 +78,7 @@ test.group('Sessões (ADR-0049)', (group) => {
     assert,
   }) => {
     const user = await person()
-    const { issued, binding } = await signInWith(engine, user)
+    const { issued, binding, browser } = await signInWith(engine, user)
     const { session } = issued
 
     const row = await AuthSession.findOrFail(session.fid)
@@ -88,7 +90,7 @@ test.group('Sessões (ADR-0049)', (group) => {
     assert.isTrue(row.proofHash.equals(binding))
     assert.notInclude(JSON.stringify(row), issued.refreshToken)
 
-    const renewed = await engine.sessions.refresh(refreshInputOf(issued, binding))
+    const renewed = await engine.sessions.refresh(refreshInputOf(issued, browser))
     assert.equal(renewed.session.generation, 1)
     assert.equal(renewed.session.loginAt, session.loginAt)
     assert.equal(renewed.session.contextId, session.contextId)
@@ -97,40 +99,128 @@ test.group('Sessões (ADR-0049)', (group) => {
 
   test('um login desfeito não deixa sessão no banco nem no escritor', async ({ assert }) => {
     const user = await person()
-    const binding = newBrowser()
+    const browser = newBrowser()
     let issued!: IssuedSession
 
     await assert.rejects(() =>
       db.transaction(async (trx) => {
-        issued = await engine.sessions.open(user, binding, trx)
+        issued = await engine.sessions.open(user, browser, trx)
         throw new Error('login desfeito')
       })
     )
 
     assert.isNull(await AuthSession.find(issued.session.fid))
     assert.equal(
-      await codeOf(engine.sessions.refresh(refreshInputOf(issued, binding))),
+      await codeOf(engine.sessions.refresh(refreshInputOf(issued, browser))),
       'E_SESSION_ENDED'
     )
   })
 
-  test('dois refreshes simultâneos dão um par e encerram só as sessões daquela conta', async ({
+  /** Tudo o que aconteceu com a sessão, 30 s antes: a última troca já não é entregue. */
+  const passRecovery = async ({ session }: IssuedSession) => {
+    await ageRecord(
+      sandbox.raw,
+      sandbox.sessionKey({ userId: session.sub, familyId: session.fid }),
+      REFRESH_RECOVERY_MS
+    )
+  }
+
+  test('uma resposta perdida é entregue de novo: os mesmos tokens e prazos', async ({ assert }) => {
+    const { issued, browser } = await signInWith(engine, await person())
+    const input = refreshInputOf(issued, browser)
+    const replica = engine.replica({ writer: sandbox.replica() })
+
+    const lost = await engine.sessions.refresh(input)
+
+    assert.deepEqual(await replica.sessions.check(input), { state: 'recoverable' })
+    assert.deepEqual(await replica.sessions.resume(input), lost)
+    assert.deepEqual(await engine.sessions.refresh(input), lost)
+    const next = await engine.sessions.refresh(refreshInputOf(lost, browser))
+    assert.equal(next.session.generation, 2, 'o segredo recuperado renova normalmente')
+  })
+
+  test('dois refreshes simultâneos dão o mesmo par, e nenhuma sessão acaba', async ({ assert }) => {
+    const { issued, browser } = await signInWith(engine, await person())
+    const input = refreshInputOf(issued, browser)
+    const replica = engine.replica({ writer: sandbox.replica() })
+    await replica.writer.ping()
+
+    const [first, second] = await settleAll([
+      engine.sessions.refresh(input),
+      replica.sessions.refresh(input),
+    ])
+
+    assert.deepEqual(first, second)
+    assert.equal(await confirm(first, browser.binding), 'ok')
+  })
+
+  test('retomar tarde demais encerra só aquela sessão, também no banco', async ({ assert }) => {
+    const user = await person()
+    const late = await signInWith(engine, user)
+    const other = await signInWith(engine, user)
+    const input = refreshInputOf(late.issued, late.browser)
+    const lost = await engine.sessions.refresh(input)
+    await passRecovery(late.issued)
+
+    assert.deepEqual(await engine.sessions.check(input), { state: 'old' })
+    assert.equal(await confirm(lost, late.binding), 'ok', 'conferir não encerra nada')
+    assert.equal(await codeOf(engine.sessions.resume(input)), 'E_REFRESH_RECOVERY_EXPIRED')
+
+    const row = await AuthSession.findOrFail(late.issued.session.fid)
+    assert.equal(row.revocationReason, SessionRevocationReason.RECOVERY_EXPIRED)
+    assert.equal(await confirm(lost, late.binding), 'E_SESSION_ENDED')
+    assert.equal(
+      await codeOf(engine.sessions.refresh(refreshInputOf(lost, late.browser))),
+      'E_SESSION_ENDED'
+    )
+    assert.equal(await confirm(other.issued, other.binding), 'ok')
+    assert.isNull(await AuthRevocationEvent.findBy('userId', user.id))
+  })
+
+  test('uma réplica com outra chave de recuperação não entrega nada nem acusa roubo', async ({
+    assert,
+  }) => {
+    const { issued, browser } = await signInWith(engine, await person())
+    const input = refreshInputOf(issued, browser)
+    const lost = await engine.sessions.refresh(input)
+    const misconfigured = engine.replica({ recoveryKeys: testRecoveryKeys() })
+
+    assert.equal(await codeOf(misconfigured.sessions.resume(input)), 'E_AUTH_UNAVAILABLE')
+    assert.equal(await codeOf(misconfigured.sessions.refresh(input)), 'E_AUTH_UNAVAILABLE')
+
+    assert.deepEqual(await engine.sessions.resume(input), lost)
+    assert.isEmpty(await sandbox.writer.holds())
+  })
+
+  test('quem copia tudo menos a chave do navegador não renova nem encerra nada', async ({
+    assert,
+  }) => {
+    const { issued, browser } = await signInWith(engine, await person())
+    const thief = { ...browser, browserKey: newBrowser().browserKey }
+    const stolen = refreshInputOf(issued, thief)
+
+    for (const operation of ['refresh', 'resume', 'check'] as const) {
+      assert.equal(await codeOf(engine.sessions[operation](stolen)), 'E_SESSION_ENDED')
+    }
+
+    const renewed = await engine.sessions.refresh(refreshInputOf(issued, browser))
+    assert.equal(await codeOf(engine.sessions.resume(stolen)), 'E_SESSION_ENDED')
+    assert.equal(await confirm(renewed, browser.binding), 'ok')
+  })
+
+  test('um segredo antigo encerra todas as sessões daquela conta, e só dela', async ({
     assert,
   }) => {
     const [ana, bruno] = [await person(), await person()]
     const phone = await signInWith(engine, ana)
     const computer = await signInWith(engine, ana)
     const other = await signInWith(engine, bruno)
-    const replica = sessionEngine(sandbox, { writer: sandbox.replica() })
-    await replica.writer.ping()
+    const input = refreshInputOf(phone.issued, phone.browser)
+    await engine.sessions.refresh(input)
+    await passRecovery(phone.issued)
 
-    const input = refreshInputOf(phone.issued, phone.binding)
-    const codes = await settleAll([
-      codeOf(engine.sessions.refresh(input)),
-      codeOf(replica.sessions.refresh(input)),
-    ])
+    assert.equal(await codeOf(engine.sessions.refresh(input)), 'E_REFRESH_REUSED')
 
-    assert.sameMembers(codes, ['ok', 'E_REFRESH_REUSED'])
     assert.equal(await confirm(phone.issued, phone.binding), 'E_SESSION_ENDED')
     assert.equal(await confirm(computer.issued, computer.binding), 'E_SESSION_ENDED')
     assert.equal(await confirm(other.issued, other.binding), 'ok')
@@ -149,11 +239,12 @@ test.group('Sessões (ADR-0049)', (group) => {
     assert,
   }) => {
     const user = await person()
-    const { issued, binding } = await signInWith(engine, user)
+    const { issued, binding, browser } = await signInWith(engine, user)
     // NOTE: escritor avisado do reuso, processo morto antes do banco
-    const input = refreshInputOf(issued, binding)
+    const input = refreshInputOf(issued, browser)
     await engine.sessions.refresh(input)
-    const stuck = sessionEngine(sandbox)
+    await passRecovery(issued)
+    const stuck = engine.replica()
     stuck.incidents.revokeAll = async () => {
       throw new Error('processo morto')
     }
@@ -174,9 +265,10 @@ test.group('Sessões (ADR-0049)', (group) => {
 
   test('sem o banco, o incidente não é dado como encerrado', async ({ assert }) => {
     const user = await person()
-    const { issued, binding } = await signInWith(engine, user)
-    const input = refreshInputOf(issued, binding)
+    const { issued, binding, browser } = await signInWith(engine, user)
+    const input = refreshInputOf(issued, browser)
     await engine.sessions.refresh(input)
+    await passRecovery(issued)
     const original = db.transaction
     db.transaction = (async () => {
       throw new Error('banco fora do ar')
@@ -210,10 +302,10 @@ test.group('Sessões (ADR-0049)', (group) => {
     await db.transaction((trx) =>
       engine.sessions.end(user.id, { reason: SessionRevocationReason.LOGOUT_ALL }, trx)
     )
-    for (const { issued, binding } of [second, third]) {
+    for (const { issued, binding, browser } of [second, third]) {
       assert.equal(await confirm(issued, binding), 'E_SESSION_ENDED')
       assert.equal(
-        await codeOf(engine.sessions.refresh(refreshInputOf(issued, binding))),
+        await codeOf(engine.sessions.refresh(refreshInputOf(issued, browser))),
         'E_SESSION_ENDED'
       )
     }
@@ -230,12 +322,12 @@ test.group('Sessões (ADR-0049)', (group) => {
       writer: sandbox.replica({ host: '127.0.0.1', port: proxy.port }),
     })
     const user = await person()
-    const { issued, binding } = await signInWith(engine, user)
+    const { issued, binding, browser } = await signInWith(engine, user)
     await proxy.refuse()
 
     assert.equal(await codeOf(signInWith(isolated, user)), 'E_AUTH_UNAVAILABLE')
     assert.equal(
-      await codeOf(isolated.sessions.refresh(refreshInputOf(issued, binding))),
+      await codeOf(isolated.sessions.refresh(refreshInputOf(issued, browser))),
       'E_AUTH_UNAVAILABLE'
     )
     const logoutAll = db.transaction((trx) =>
@@ -256,7 +348,7 @@ test.group('Sessões (ADR-0049)', (group) => {
       codeOf(engine.authority.confirm({ ...principal, ...changes }, proof))
 
     assert.equal(await check(), 'ok')
-    assert.equal(await check({}, newBrowser()), 'E_SESSION_ENDED')
+    assert.equal(await check({}, newBrowser().binding), 'E_SESSION_ENDED')
     assert.equal(await check({ writerEpoch: 'outra' }), 'E_SESSION_ENDED')
     assert.equal(await check({ accessExpiresAt: issued.session.loginAt }), 'E_SESSION_ENDED')
 

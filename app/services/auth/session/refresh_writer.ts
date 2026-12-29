@@ -1,18 +1,21 @@
-import { WRITER_REMOVE_BATCH_SIZE } from '#constants/auth_session'
+import { RENEWAL_WINDOW_SECONDS, WRITER_REMOVE_BATCH_SIZE } from '#constants/auth_session'
 import { UserRole } from '#enums/user/user_role'
 import AuthUnavailableException from '#exceptions/auth/auth_unavailable_exception'
 import RefreshUncertainException from '#exceptions/auth/refresh_uncertain_exception'
 import {
   CREATE_SESSION_SCRIPT,
   RELEASE_HOLD_SCRIPT,
-  ROTATE_SESSION_SCRIPT,
+  RENEW_SESSION_SCRIPT,
 } from '#services/auth/session/refresh_writer_scripts'
 import type {
   AccountHold,
   NewWriterSession,
+  PresentedSecret,
   RefreshIncidentReason,
-  RotationOutcome,
-  RotationRequest,
+  RenewalCandidate,
+  RenewalOutcome,
+  RenewedState,
+  SecretStatus,
 } from '#types/services/auth/session'
 import logger from '@adonisjs/core/services/logger'
 import { ReplyError } from 'ioredis'
@@ -31,19 +34,32 @@ const ROLE_CODES: Record<UserRole, string> = {
 }
 const ROLE_BY_CODE = new Map(Object.entries(ROLE_CODES).map(([role, code]) => [code, role]))
 
-const INCIDENT_REASONS = new Set<string>(['REUSED', 'STALE_CONTEXT', 'CONFLICT'])
-/** Recusas que não mudam nada no escritor. */
-const REFUSALS = new Map<string, RotationOutcome>([
+const INCIDENT_REASONS = new Set<string>(['REUSED', 'STALE_CONTEXT'])
+/** Respostas que não mudam nada no escritor. */
+const REFUSALS = new Map<string, RenewalOutcome>([
   ['ACCOUNT_HELD', { kind: 'held' }],
+  ['EARLY', { kind: 'early' }],
+  ['UNRECOVERABLE', { kind: 'unrecoverable' }],
   ['ENDED', { kind: 'ended' }],
   ['UNBOUND', { kind: 'ended' }],
+  ['MISMATCH', { kind: 'ended' }],
   ['INVALID', { kind: 'ended' }],
+])
+const STATUSES = new Map<string, SecretStatus>([
+  ['CURRENT', 'current'],
+  ['RECOVERABLE', 'recoverable'],
+  ['OLD_CHECK', 'old'],
+  ['ACCOUNT_HELD', 'held'],
+  ['ENDED', 'ended'],
+  ['UNBOUND', 'ended'],
+  ['MISMATCH', 'ended'],
+  ['INVALID', 'ended'],
 ])
 
 /** Comandos registrados com `defineCommand`. */
 type WriterCommands = Redis & {
   createSession(...args: (string | number)[]): Promise<unknown>
-  rotateSession(...args: (string | number)[]): Promise<unknown>
+  renewSession(...args: (string | number)[]): Promise<unknown>
   releaseHold(...args: string[]): Promise<unknown>
 }
 
@@ -55,30 +71,37 @@ export type RefreshWriterNamespace = {
 }
 
 /**
- * Escritor das sessões (ADR-0049): um Dragonfly só para decidir qual segredo de
- * renovação ainda vale. Troca, reuso e bloqueio da conta são decididos num script
- * atômico, então duas réplicas com o mesmo segredo nunca renovam as duas.
+ * Escritor das sessões (ADR-0049 e ADR-0050): um Dragonfly só para decidir qual
+ * segredo de renovação ainda vale. Troca, reentrega, reuso e bloqueio da conta são
+ * decididos num script atômico: duas réplicas com o mesmo segredo fazem uma troca só.
  *
  * Não diz se uma sessão foi revogada: essa resposta é sempre do PostgreSQL.
  */
 export class RefreshWriter {
   readonly #redis: WriterCommands
   readonly #namespace: RefreshWriterNamespace
+  readonly #renewalWindow: number
   #connecting?: Promise<void>
   #lastOutageLog = 0
 
   /**
    * @param redis Conexão exclusiva (`refreshWriterConnection`).
    * @param namespace Ambiente, época e chave de roteamento.
+   * @param options.renewalWindowSeconds Quanto antes do fim do access se pode renovar.
    */
-  constructor(redis: Redis, namespace: RefreshWriterNamespace) {
+  constructor(
+    redis: Redis,
+    namespace: RefreshWriterNamespace,
+    { renewalWindowSeconds = RENEWAL_WINDOW_SECONDS }: { renewalWindowSeconds?: number } = {}
+  ) {
     redis.defineCommand('createSession', { numberOfKeys: 2, lua: CREATE_SESSION_SCRIPT })
-    redis.defineCommand('rotateSession', { numberOfKeys: 2, lua: ROTATE_SESSION_SCRIPT })
+    redis.defineCommand('renewSession', { numberOfKeys: 3, lua: RENEW_SESSION_SCRIPT })
     redis.defineCommand('releaseHold', { numberOfKeys: 1, lua: RELEASE_HOLD_SCRIPT })
     // NOTE: sem listener, o ioredis escreve cada reconexão falha direto no console
     redis.on('error', (error) => this.#logOutage(error))
     this.#redis = redis as WriterCommands
     this.#namespace = namespace
+    this.#renewalWindow = renewalWindowSeconds
   }
 
   /**
@@ -106,7 +129,8 @@ export class RefreshWriter {
         session.binding.toString('hex'),
         session.contextId,
         userId,
-        ROLE_CODES[session.role]
+        ROLE_CODES[session.role],
+        session.browserKey.toString('hex')
       )
     )
     const [status, idle, cap] = this.#texts(reply)
@@ -120,41 +144,55 @@ export class RefreshWriter {
   }
 
   /**
-   * Troca o segredo de uma sessão. O apresentado deixa de valer no mesmo instante.
+   * Renovação comum: troca o segredo, que deixa de valer no mesmo instante. Se ele já foi
+   * trocado há menos de 30 s, devolve o resultado daquela troca; depois disso, apresentá-lo
+   * bloqueia a conta.
    *
-   * @param request Segredo atual, candidato e vínculo do navegador.
-   * @returns A troca, o incidente aberto por um segredo já usado, ou a recusa.
+   * @param presented Segredo atual e navegador.
+   * @param candidate O que passa a valer se a troca acontecer.
+   * @returns A troca, o resultado de uma anterior, o incidente aberto ou a recusa.
    * @throws {AuthUnavailableException} O pedido não chegou ao escritor: nada mudou.
    * @throws {RefreshUncertainException} O pedido saiu e a resposta não voltou.
    * @example
-   * const outcome = await writer.rotate({ userId, familyId, generation, ... })
+   * const outcome = await writer.rotate({ userId, familyId, ... }, candidate)
    */
-  async rotate(request: RotationRequest): Promise<RotationOutcome> {
-    const { userId, familyId } = request
-    await this.#ensureReady()
-    let reply: unknown
-    try {
-      reply = await this.#redis.rotateSession(
-        this.#sessionKey(userId, familyId),
-        this.#holdKey(userId),
-        request.generation,
-        request.secretDigest,
-        request.nextSecretDigest,
-        request.binding.toString('hex'),
-        request.contextId,
-        userId,
-        uuidv7(),
-        'ROTATE'
-      )
-    } catch (error) {
-      this.#logOutage(error)
-      // NOTE: uma recusa do próprio Dragonfly prova que a troca, última escrita do
-      // script, não aconteceu; sem resposta, não há como saber
-      throw error instanceof ReplyError
-        ? new AuthUnavailableException()
-        : new RefreshUncertainException()
-    }
-    return this.#rotationOutcome(this.#texts(reply), userId)
+  rotate(presented: PresentedSecret, candidate: RenewalCandidate): Promise<RenewalOutcome> {
+    return this.#renew('ROTATE', presented, candidate)
+  }
+
+  /**
+   * Repete uma renovação cuja resposta se perdeu. Igual a `rotate`, mas um segredo antigo
+   * nunca bloqueia a conta: vir tarde não é sinal de roubo.
+   *
+   * @param presented O mesmo segredo do pedido perdido.
+   * @param candidate O que passa a valer se a troca ainda não aconteceu.
+   * @returns Como em `rotate`, com `unrecoverable` no lugar do incidente.
+   * @throws {AuthUnavailableException} O pedido não chegou ao escritor: nada mudou.
+   * @throws {RefreshUncertainException} O pedido saiu e a resposta não voltou.
+   * @example
+   * const outcome = await writer.resume(presented, candidate)
+   */
+  resume(presented: PresentedSecret, candidate: RenewalCandidate): Promise<RenewalOutcome> {
+    return this.#renew('RESUME', presented, candidate)
+  }
+
+  /**
+   * Diz em que estado está um segredo, sem escrever nada no escritor.
+   *
+   * @param presented Segredo e navegador.
+   * @returns O estado, que pode mudar logo depois: nunca autoriza uma troca.
+   * @throws {AuthUnavailableException} Sem confirmação do escritor.
+   * @example
+   * if ((await writer.check(presented)) === 'recoverable') await writer.resume(presented, next)
+   */
+  async check(presented: PresentedSecret): Promise<SecretStatus> {
+    const reply = await this.#run(() =>
+      this.#redis.renewSession(...this.#renewalArguments('CHECK', presented))
+    )
+    const [answer] = this.#texts(reply)
+    const status = STATUSES.get(answer)
+    if (!status) throw this.#outOfContract('check', answer)
+    return status
   }
 
   /**
@@ -247,29 +285,77 @@ export class RefreshWriter {
     return keys
   }
 
-  #rotationOutcome(reply: string[], userId: string): RotationOutcome {
+  #renewalArguments(operation: 'CHECK' | 'RESUME' | 'ROTATE', presented: PresentedSecret) {
+    const { userId, familyId, generation } = presented
+    return [
+      this.#sessionKey(userId, familyId),
+      this.#holdKey(userId),
+      this.#capsuleKey(userId, familyId, generation),
+      operation,
+      generation,
+      presented.secretDigest,
+      presented.binding.toString('hex'),
+      presented.browserKey.toString('hex'),
+      presented.contextId,
+      userId,
+      this.#renewalWindow,
+    ]
+  }
+
+  async #renew(
+    operation: 'RESUME' | 'ROTATE',
+    presented: PresentedSecret,
+    candidate: RenewalCandidate
+  ): Promise<RenewalOutcome> {
+    await this.#ensureReady()
+    let reply: unknown
+    try {
+      reply = await this.#redis.renewSession(
+        ...this.#renewalArguments(operation, presented),
+        candidate.secretDigest,
+        uuidv7(),
+        candidate.capsule,
+        candidate.accessTokenId,
+        candidate.accessKeyId
+      )
+    } catch (error) {
+      this.#logOutage(error)
+      // NOTE: uma recusa do próprio Dragonfly prova que a troca, última escrita do
+      // script, não aconteceu; sem resposta, não há como saber
+      throw error instanceof ReplyError
+        ? new AuthUnavailableException()
+        : new RefreshUncertainException()
+    }
+    return this.#renewalOutcome(this.#texts(reply), presented.userId)
+  }
+
+  #renewalOutcome(reply: string[], userId: string): RenewalOutcome {
     const [status] = reply
-    if (status === 'ROTATED') return this.#rotated(reply, userId)
+    if (status === 'ROTATED') return { kind: 'rotated', ...this.#renewedState(reply, userId) }
+    if (status === 'RECOVERED') {
+      const [capsule, secretDigest, accessTokenId, accessKeyId] = reply.slice(8)
+      const state = this.#renewedState(reply, userId)
+      return { kind: 'recovered', ...state, capsule, secretDigest, accessTokenId, accessKeyId }
+    }
     if (INCIDENT_REASONS.has(status)) {
       return { kind: 'incident', reason: status as RefreshIncidentReason, incidentId: reply[1] }
     }
     const refusal = REFUSALS.get(status)
     if (refusal) return refusal
-    throw this.#outOfContract('rotate', status)
+    throw this.#outOfContract('renew', status)
   }
 
   /** A troca já aconteceu: uma resposta estranha aqui é incerta, nunca "nada mudou". */
-  #rotated(reply: string[], userId: string): RotationOutcome {
-    const [, owner, code, cap, generation, idle, rotatedAt, loginAt] = reply
+  #renewedState(reply: string[], userId: string): RenewedState {
+    const [status, owner, code, cap, generation, idle, rotatedAt, loginAt] = reply
     const role = ROLE_BY_CODE.get(code) as UserRole | undefined
     const numbers = [generation, loginAt, rotatedAt, idle, cap].map(Number)
     if (owner !== userId || !role || !numbers.every(Number.isSafeInteger)) {
-      this.#outOfContract('rotate', 'ROTATED')
+      this.#outOfContract('renew', status)
       throw new RefreshUncertainException()
     }
     const [newGeneration, startedAt, changedAt, idleExpiresAt, absoluteExpiresAt] = numbers
     return {
-      kind: 'rotated',
       role,
       generation: newGeneration,
       loginAt: startedAt,
@@ -312,6 +398,12 @@ export class RefreshWriter {
   #sessionKey(userId: string, familyId: string): string {
     const { environment, epoch } = this.#namespace
     return `rt:${environment}:${epoch}:{${this.#tag(userId)}}:${familyId}`
+  }
+
+  /** A cópia cifrada da troca que partiu desta geração. */
+  #capsuleKey(userId: string, familyId: string, generation: number): string {
+    const { environment, epoch } = this.#namespace
+    return `rec:${environment}:${epoch}:{${this.#tag(userId)}}:${familyId}:${generation}`
   }
 
   #holdKey(userId: string): string {

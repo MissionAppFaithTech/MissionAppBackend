@@ -2,6 +2,7 @@ import EnvelopeReplayStoreUnavailableException from '#exceptions/shared/envelope
 import InvalidEncryptedEnvelopeException from '#exceptions/shared/invalid_encrypted_envelope_exception'
 import { EnvelopeUseStore } from '#services/shared/crypto/envelope_use_store'
 import env from '#start/env'
+import { equalBytes } from '#utils/session_secret'
 import logger from '@adonisjs/core/services/logger'
 import { CompactEncrypt, compactDecrypt, importJWK } from 'jose'
 import type { JWK } from 'jose'
@@ -86,6 +87,8 @@ type EnvelopeBody<T> = {
   jti: string
   iat: number
   exp: number
+  /** A que pedido o formulário pertence: a chave de quem entra ou a sessão de quem grava. */
+  boundTo?: string
   data: T
 }
 
@@ -101,6 +104,9 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   const proto = Object.getPrototypeOf(value)
   return proto === Object.prototype || proto === null
 }
+
+const sameText = (received: unknown, expected: string) =>
+  typeof received === 'string' && equalBytes(Buffer.from(received), Buffer.from(expected))
 
 function parseBigEndianBigInt(bytes: Buffer): bigint {
   let result = 0n
@@ -262,12 +268,16 @@ export class SecurityEnvelopeService {
    * algoritmo, `typ`, janela temporal (`iat`/`exp`), `purpose` esperado e
    * unicidade do `jti` (anti-replay de uso único).
    *
+   * @param compactJwe Envelope recebido.
+   * @param expectedPurpose Finalidade da rota.
+   * @param boundTo Pedido a que o envelope precisa pertencer; ausente, não confere.
    * @throws {InvalidEncryptedEnvelopeException} Envelope inválido, expirado, replayed ou com purpose divergente.
    * @throws {EnvelopeReplayStoreUnavailableException} Uso único sem como ser gravado.
    */
   async unseal<T extends Record<string, unknown>>(
     compactJwe: string,
-    expectedPurpose: string
+    expectedPurpose: string,
+    boundTo?: string
   ): Promise<T> {
     if (!compactJwe || typeof compactJwe !== 'string') {
       throw new InvalidEncryptedEnvelopeException()
@@ -290,6 +300,10 @@ export class SecurityEnvelopeService {
     const parsedRaw = this.parsePlaintextJson(plaintext)
     const now = Math.floor(Date.now() / 1000)
     const parsed = assertValidEnvelopeClaims<T>(parsedRaw, expectedPurpose, now)
+
+    if (boundTo !== undefined && !sameText(parsed.boundTo, boundTo)) {
+      throw new InvalidEncryptedEnvelopeException()
+    }
 
     const ttlSeconds = Math.max(1, Math.ceil(parsed.exp - now + MAX_CLOCK_SKEW_SECONDS))
     const jtiHash = createHash('sha256').update(`${expectedPurpose}:${parsed.jti}`).digest('hex')

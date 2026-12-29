@@ -11,6 +11,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 const SESSION_IS_VALID = `
   users.id = :userId AND s.id = :familyId
   AND s.context_id = :contextId AND s.channel = :channel
+  AND s.browser_jkt = :browserKey
   AND s.writer_epoch = :writerEpoch AND s.revoked_at IS NULL
   AND s.expires_at > clock_timestamp()
   AND to_timestamp(:accessExpiresAt::double precision) > clock_timestamp()
@@ -27,6 +28,7 @@ const bindingsOf = (principal: Principal) => ({
   familyId: principal.familyId,
   contextId: principal.contextId,
   channel: WEB_CHANNEL,
+  browserKey: principal.browserKey,
   writerEpoch: principal.writerEpoch,
   accessExpiresAt: principal.accessExpiresAt,
   role: principal.role,

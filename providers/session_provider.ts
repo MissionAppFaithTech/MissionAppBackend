@@ -1,7 +1,7 @@
 import { refreshWriterConnection } from '#config/redis'
 import { REFRESH_INCIDENT_RECONCILE_INTERVAL_MS } from '#constants/auth_session'
 import { RefreshWriter } from '#services/auth/session/refresh_writer'
-import { accessTokenConfig } from '#services/auth/session/session_config'
+import { accessTokenConfig, refreshRecoveryKeys } from '#services/auth/session/session_config'
 import { SessionEngine, sessionEngine } from '#services/auth/session/session_engine'
 import env from '#start/env'
 import { closeGracefully } from '#utils/close_gracefully'
@@ -39,13 +39,14 @@ export default class SessionProvider {
           routingKey: routingKey(),
         }
       )
-      return new SessionEngine(this.#writer, config)
+      return new SessionEngine(this.#writer, config, refreshRecoveryKeys())
     })
   }
 
   boot() {
     if (this.app.getEnvironment() !== 'web') return
     accessTokenConfig()
+    refreshRecoveryKeys()
     routingKey()
   }
 

@@ -8,7 +8,7 @@ import User from '#models/user'
 import { createTestUser } from '#tests/functional/auth/helpers'
 import { createActiveMissionary } from '#tests/functional/follower/helpers'
 import { clearRateLimits } from '#tests/functional/rate_limit/helpers'
-import { newBrowserBinding, refreshAs } from '#tests/helpers/browser_helper'
+import { expireAccess, newBrowserBinding, refreshAs } from '#tests/helpers/browser_helper'
 import type { IssuedSession } from '#types/services/auth/session'
 import { BROWSER_BINDING_HEADER } from '#utils/browser_binding'
 import { settleAll } from '#utils/settle_all'
@@ -63,6 +63,7 @@ test.group('Sessões - corridas com gravações (ADR-0049)', (group) => {
   test('mudar o Pix e renovar ao mesmo tempo: os dois dão certo', async ({ client, assert }) => {
     for (let round = 0; round < ROUNDS; round++) {
       const { session, password } = await missionaryWithSession(client)
+      await expireAccess(session.issued)
 
       const [pix, refresh] = await settleAll([
         savePix(client, session, password),
@@ -111,6 +112,7 @@ test.group('Sessões - limpeza (ADR-0049)', (group) => {
       contextId: randomUUID(),
       channel: 'web' as const,
       proofHash: randomBytes(32),
+      browserJkt: randomBytes(32),
       writerEpoch: 'epoca-1',
       startedAt,
       expiresAt: startedAt.plus({ days: 90 }),

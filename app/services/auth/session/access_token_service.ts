@@ -2,6 +2,7 @@ import { ACCESS_TTL_SECONDS, WEB_CHANNEL } from '#constants/auth_session'
 import { UserRole } from '#enums/user/user_role'
 import type { AccessTokenConfig } from '#services/auth/session/session_config'
 import type {
+  AccessTokenIdentity,
   AccessTokenRejection,
   AccessTokenSubject,
   Principal,
@@ -15,6 +16,7 @@ const ALGORITHM = 'HS256'
 const TYPE = 'at+jwt'
 /** Diferença aceita entre relógios para um token emitido "no futuro". Nunca estende `exp`. */
 const CLOCK_SKEW_SECONDS = 5
+const SHA256_BYTES = 32
 const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const REQUIRED_CLAIMS = ['iss', 'aud', 'sub', 'jti', 'iat', 'exp']
 
@@ -39,18 +41,31 @@ export class AccessTokenService {
   }
 
   /**
+   * Escolhe a identidade de um token antes de assiná-lo, para guardá-la com a troca.
+   *
+   * @returns `jti` novo e o `kid` da chave ativa.
+   * @example
+   * const identity = tokens.newIdentity()
+   */
+  newIdentity(): AccessTokenIdentity {
+    return { accessTokenId: uuidv7(), accessKeyId: this.#config.activeKid }
+  }
+
+  /**
    * @param subject Sessão confirmada pelo login ou por uma troca aceita.
    * @param issuedAt Segundos UTC da emissão.
+   * @param identity `jti` e chave; os mesmos valores assinam o mesmo token.
    * @returns O token e o vencimento, que nunca passa do fim da sessão.
-   * @throws {Error} Sessão sem tempo restante.
+   * @throws {Error} Sessão sem tempo restante, ou uma chave que esta réplica não tem.
    * @example
    * const { accessToken, accessExpiresAt } = await tokens.issue(subject, issuedAt)
    */
   async issue(
     subject: AccessTokenSubject,
-    issuedAt: number
+    issuedAt: number,
+    { accessTokenId, accessKeyId }: AccessTokenIdentity = this.newIdentity()
   ): Promise<{ accessToken: string; accessExpiresAt: number }> {
-    const { activeKid, keys, issuer, audience, writerEpoch } = this.#config
+    const { issuer, audience, writerEpoch } = this.#config
     const accessExpiresAt = Math.min(
       issuedAt + ACCESS_TTL_SECONDS,
       subject.idleExpiresAt,
@@ -64,18 +79,19 @@ export class AccessTokenService {
       fid: subject.familyId,
       ctx: subject.contextId,
       bnd: subject.binding.toString('base64url'),
+      browser_jkt: subject.browserKey.toString('base64url'),
       channel: WEB_CHANNEL,
       role: subject.role,
       writerEpoch,
     })
-      .setProtectedHeader({ alg: ALGORITHM, typ: TYPE, kid: activeKid })
+      .setProtectedHeader({ alg: ALGORITHM, typ: TYPE, kid: accessKeyId })
       .setIssuer(issuer)
       .setAudience(audience)
       .setSubject(subject.userId)
-      .setJti(uuidv7())
+      .setJti(accessTokenId)
       .setIssuedAt(issuedAt)
       .setExpirationTime(accessExpiresAt)
-      .sign(keys.get(activeKid)!)
+      .sign(this.#keyOf(accessKeyId))
     return { accessToken, accessExpiresAt }
   }
 
@@ -126,6 +142,7 @@ export class AccessTokenService {
 
   #principalOf(payload: JWTPayload, binding: Buffer): Principal | null {
     const { sub, fid, ctx, bnd, jti, role, channel, writerEpoch, exp } = payload
+    const browserKey = Buffer.from(String(payload.browser_jkt), 'base64url')
     const checks = [
       [sub, fid, ctx, jti].every(isUuid),
       ROLES.has(role),
@@ -133,10 +150,12 @@ export class AccessTokenService {
       writerEpoch === this.#config.writerEpoch,
       hasValidTimes(payload),
       sameBinding(bnd, binding),
+      browserKey.length === SHA256_BYTES,
     ]
     if (!checks.every(Boolean)) return null
     return {
       id: String(sub),
+      browserKey,
       role: role as UserRole,
       familyId: String(fid),
       contextId: String(ctx),

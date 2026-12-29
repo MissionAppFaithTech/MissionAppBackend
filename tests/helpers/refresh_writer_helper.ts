@@ -1,8 +1,19 @@
-import { SESSION_ABSOLUTE_SECONDS, SESSION_IDLE_SECONDS } from '#constants/auth_session'
+import {
+  ACCESS_TTL_SECONDS,
+  REFRESH_RECOVERY_MS,
+  SESSION_ABSOLUTE_SECONDS,
+  SESSION_IDLE_SECONDS,
+} from '#constants/auth_session'
 import { refreshWriterConnection } from '#config/redis'
 import { UserRole } from '#enums/user/user_role'
+import { accessTokenConfig } from '#services/auth/session/session_config'
+import env from '#start/env'
 import { RefreshWriter } from '#services/auth/session/refresh_writer'
-import type { NewWriterSession, RotationRequest } from '#types/services/auth/session'
+import type {
+  NewWriterSession,
+  PresentedSecret,
+  RenewalCandidate,
+} from '#types/services/auth/session'
 import { browserBinding, newRefreshSecret, refreshDigest } from '#utils/session_secret'
 import { Redis } from 'ioredis'
 import type { RedisOptions } from 'ioredis'
@@ -28,11 +39,12 @@ export class WriterSandbox {
   readonly #clients: Redis[] = []
   /** Inspeção direta das chaves; espera a conexão, ao contrário do escritor. */
   readonly raw = this.#connect({ enableOfflineQueue: true })
-  readonly writer = new RefreshWriter(this.#connect(), this.namespace)
+  /** Aceita renovar a qualquer momento: sem isso, cada teste esperaria 90 minutos. */
+  readonly writer = this.replica()
 
   /** Outra réplica da API: mesma configuração, outra conexão. */
-  replica(options: RedisOptions = {}): RefreshWriter {
-    return new RefreshWriter(this.#connect(options), this.namespace)
+  replica(options: RedisOptions = {}, renewalWindowSeconds = ACCESS_TTL_SECONDS): RefreshWriter {
+    return new RefreshWriter(this.#connect(options), this.namespace, { renewalWindowSeconds })
   }
 
   async signIn(overrides: Partial<NewWriterSession> = {}): Promise<TestSession> {
@@ -50,18 +62,31 @@ export class WriterSandbox {
       rotated ? 1 : 0,
       session.secretDigest,
       rotated ? refreshDigest(newRefreshSecret()) : '-',
-      lastUsedAt,
+      `${lastUsedAt}000`,
       loginAt,
       loginAt + SESSION_ABSOLUTE_SECONDS,
       session.binding.toString('hex'),
       session.contextId,
       session.userId,
       { SUPPORTER: 'U', MISSIONARY: 'M', ADMIN: 'A' }[session.role],
+      session.browserKey.toString('hex'),
+      rotated ? randomUUID() : '-',
+      rotated ? 'k1' : '-',
+      rotated ? lastUsedAt * 1000 + REFRESH_RECOVERY_MS : 0,
     ].join(':')
     // NOTE: sem vencimento, para provar que o limite vem do script e não da chave
     await this.raw.set(this.sessionKey(session), value)
     session.generation = rotated ? 1 : 0
     session.loginAt = loginAt
+  }
+
+  /** Como se a sessão inteira tivesse acontecido este tempo antes. */
+  async elapse(session: TestSession, milliseconds: number) {
+    await ageRecord(this.raw, this.sessionKey(session), milliseconds)
+  }
+
+  capsuleKey(session: Pick<TestSession, 'userId' | 'familyId'>, generation: number): string {
+    return `${this.sessionKey(session).replace(/^rt/, 'rec')}:${generation}`
   }
 
   sessionKey({ userId, familyId }: Pick<TestSession, 'userId' | 'familyId'>): string {
@@ -86,6 +111,34 @@ export class WriterSandbox {
   }
 }
 
+/** Desloca para o passado todos os horários de um registro do escritor. */
+export async function ageRecord(redis: Redis, key: string, milliseconds: number): Promise<void> {
+  const fields = (await redis.get(key))!.split(':')
+  const seconds = Math.ceil(milliseconds / 1000)
+  const [changed, start, cap, limit] = [3, 4, 5, 13]
+  for (const field of [changed, limit]) {
+    fields[field] = String(Math.max(0, Number(fields[field]) - milliseconds))
+  }
+  for (const field of [start, cap]) fields[field] = String(Number(fields[field]) - seconds)
+  await redis.set(key, fields.join(':'))
+}
+
+/** O mesmo que `WriterSandbox.elapse`, para uma sessão do escritor do servidor de teste. */
+export async function ageSession(
+  { sub, fid }: { sub: string; fid: string },
+  milliseconds: number
+): Promise<void> {
+  const redis = new Redis({ ...refreshWriterConnection, enableOfflineQueue: true })
+  try {
+    const routingKey = env.get('REFRESH_ROUTING_KEY')!.release().trim()
+    const tag = createHmac('sha256', routingKey).update(sub).digest('hex')
+    const { writerEpoch } = accessTokenConfig()
+    await ageRecord(redis, `rt:${env.get('NODE_ENV')}:${writerEpoch}:{${tag}}:${fid}`, milliseconds)
+  } finally {
+    redis.disconnect()
+  }
+}
+
 export function newSession(overrides: Partial<NewWriterSession> = {}): TestSession {
   const secret = newRefreshSecret()
   return {
@@ -95,6 +148,7 @@ export function newSession(overrides: Partial<NewWriterSession> = {}): TestSessi
     role: UserRole.SUPPORTER,
     secretDigest: refreshDigest(secret)!,
     binding: browserBinding(newRefreshSecret())!,
+    browserKey: randomBytes(32),
     loginAt: nowInSeconds(),
     secret,
     generation: 0,
@@ -102,21 +156,37 @@ export function newSession(overrides: Partial<NewWriterSession> = {}): TestSessi
   }
 }
 
-/** Pedido de renovação com o segredo atual da sessão e um candidato novo. */
-export function rotationOf(
+/** O segredo atual da sessão, apresentado pelo navegador dela. */
+export function presentedBy(
   session: TestSession,
-  overrides: Partial<RotationRequest> = {}
-): RotationRequest {
+  overrides: Partial<PresentedSecret> = {}
+): PresentedSecret {
   return {
     userId: session.userId,
     familyId: session.familyId,
     contextId: session.contextId,
     binding: session.binding,
+    browserKey: session.browserKey,
     generation: session.generation,
     secretDigest: refreshDigest(session.secret)!,
-    nextSecretDigest: refreshDigest(newRefreshSecret())!,
     ...overrides,
   }
 }
+
+export function newCandidate(overrides: Partial<RenewalCandidate> = {}): RenewalCandidate {
+  return {
+    secretDigest: refreshDigest(newRefreshSecret())!,
+    capsule: `copia.${randomUUID()}`,
+    accessTokenId: randomUUID(),
+    accessKeyId: 'k1',
+    ...overrides,
+  }
+}
+
+/** Argumentos de uma renovação com o segredo atual e um candidato novo. */
+export const renewalOf = (
+  session: TestSession,
+  presented: Partial<PresentedSecret> = {}
+): [PresentedSecret, RenewalCandidate] => [presentedBy(session, presented), newCandidate()]
 
 export const idleLimit = (lastUsedAt: number) => lastUsedAt + SESSION_IDLE_SECONDS
