@@ -152,6 +152,11 @@ export default await Env.create(new URL('../', import.meta.url), {
   // que ele repassa nos rate limits (ADR-0032). Obrigatório em produção (ADR-0047).
   BFF_SHARED_SECRET: Env.schema.string.optional(),
 
+  // NOTE: nome do serviço no certificado que o site apresenta ao nginx, e o segredo com que o
+  // nginx prova que o conferiu (ADR-0052). Obrigatórios em produção; em dev, só o segredo acima.
+  SITE_CERTIFICATE_NAME: Env.schema.string.optional(),
+  PROXY_SHARED_SECRET: Env.schema.string.optional(),
+
   // NOTE: chave HMAC própria dos contadores de limite: IPs, e-mails e navegadores
   // nunca aparecem em claro no Dragonfly (ADR-0047). Obrigatória em produção; em
   // dev/test, ausente, vale o APP_KEY.
