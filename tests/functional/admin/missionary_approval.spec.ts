@@ -10,13 +10,14 @@ import SecurityNotification from '#models/security_notification'
 import User from '#models/user'
 import UserActionAudit from '#models/user_action_audit'
 import { searchIndexingQueue } from '#queues/search_indexing_queue'
+import { CurrentPasswordService } from '#services/auth/current_password_service'
 import {
   adminUrl,
   approve,
   createAdmin,
   createPendingMissionary,
 } from '#tests/functional/admin/helpers'
-import { createTestUser, randomPassword } from '#tests/functional/auth/helpers'
+import { createTestUser, preparedPassword, randomPassword } from '#tests/functional/auth/helpers'
 import { loginAs } from '#tests/functional/media_asset/helpers'
 import { createMissionaryTestUser } from '#tests/functional/missionary/helpers'
 import {
@@ -197,6 +198,33 @@ test.group('Administração - aprovação de missionário', (group) => {
       await missionary.refresh()
       assert.equal(missionary.status, MissionaryStatus.PENDING_APPROVAL)
     }
+  })
+
+  test('uma senha trocada logo depois de conferida não aprova', async ({
+    client,
+    assert,
+    cleanup,
+  }) => {
+    const admin = await createAdmin()
+    const { user, missionary } = await createPendingMissionary()
+    const token = await loginAs(client, admin.user, admin.password)
+    const { confirm } = CurrentPasswordService.prototype
+    cleanup(() => {
+      CurrentPasswordService.prototype.confirm = confirm
+    })
+    CurrentPasswordService.prototype.confirm = async function (...args) {
+      const proof = await confirm.apply(this, args)
+      const passwordHash = await preparedPassword(randomPassword())
+      await User.query().where('id', admin.user.id).update({ passwordHash })
+      return proof
+    }
+
+    const response = await approve(client, token, missionary.id, admin.password)
+
+    response.assertStatus(422)
+    await missionary.refresh()
+    assert.equal(missionary.status, MissionaryStatus.PENDING_APPROVAL)
+    assert.isEmpty(await UserActionAudit.query().where('targetId', user.id))
   })
 
   test('as senhas erradas contam no mesmo limite das outras mudanças da conta', async ({
