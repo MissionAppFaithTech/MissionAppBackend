@@ -11,6 +11,9 @@ jspm_packages/
 .env.production.local
 .env.development.local
 
+# Senhas, chaves e certificados do ensaio local
+infra/stack/.local
+
 # Frontend assets compiled code
 public/assets
 

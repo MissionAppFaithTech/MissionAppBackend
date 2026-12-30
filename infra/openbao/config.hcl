@@ -1,7 +1,8 @@
 # Configuração de produção (single VPS ou nó Raft em cluster VKS) do OpenBao
 # usado exclusivamente como Transit KMS (ADR-0046).
 ui = false
-disable_mlock = false
+# O OpenBao não trava mais a memória (mlock), e nem inicia com essa opção. Desligue o swap do servidor,
+# ou use um cifrado, para as chaves nunca irem para o disco.
 
 storage "raft" {
   path    = "/openbao/file"
