@@ -15,7 +15,7 @@ import { CurrentPasswordService } from '#services/auth/current_password_service'
 import { IdentityChangeService } from '#services/auth/identity_change_service'
 import { SecurityNotificationsService } from '#services/security_notification/security_notifications_service'
 import { CounterBufferService } from '#services/shared/counter/counter_buffer_service'
-import type { CounterDelta } from '#types/services/shared/counter_buffer'
+import type { CounterDelta, RecordDeltas } from '#types/services/shared/counter_buffer'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { DateTime } from 'luxon'
 
@@ -126,7 +126,7 @@ export class CloseAccountService {
     user: User,
     context: CloseAccountContext,
     trx: TransactionClientContract,
-    recordDeltas: (deltas: CounterDelta[]) => Promise<void>
+    recordDeltas: RecordDeltas
   ): Promise<{ closure: AccountClosure; discarded: string[] }> {
     await this.audit(SystemAction.ACCOUNT_DELETED, user, AccountClosure.DELETED, context, trx)
     await new SecurityNotificationsService().cancelPending(
@@ -170,7 +170,7 @@ export class CloseAccountService {
         delta: -1,
       })),
     ]
-    await recordDeltas(deltas)
+    await recordDeltas(deltas, trx)
 
     return { closure: AccountClosure.DELETED, discarded: [...assetIds] }
   }

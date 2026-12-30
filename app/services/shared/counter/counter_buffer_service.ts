@@ -6,10 +6,12 @@ import {
 import cache from '#services/shared/cache/cache'
 import type { CacheClient } from '#services/shared/cache/cache_client'
 import optionalCache from '#services/shared/cache/optional_cache'
+import { applyCounterDeltas } from '#services/shared/counter/apply_counter_deltas'
 import type {
   CounterDelta,
   CounterOverlay,
   CounterTargetName,
+  RecordDeltas,
 } from '#types/services/shared/counter_buffer'
 import { settleAll } from '#utils/settle_all'
 import logger from '@adonisjs/core/services/logger'
@@ -25,14 +27,15 @@ import logger from '@adonisjs/core/services/logger'
  * contador é `banco + pendente + processamento`.
  */
 export class CounterBufferService {
-  /** @param overlayReads Cache das leituras para a tela; o padrão falha rápido. */
-  constructor(private readonly overlayReads?: CacheClient) {}
+  /**
+   * @param failFast Cache do que segue sem o Dragonfly: leituras para a tela e deltas de
+   *   quem curte ou segue.
+   */
+  constructor(private readonly failFast?: CacheClient) {}
 
   /**
-   * Acumula deltas em uma única operação Lua atômica. Chamado dentro da
-   * transação que mudou a relação, antes do commit — se o Dragonfly falhar, a
-   * transação é desfeita (fail-closed) e nenhum contador recebe atualização
-   * parcial.
+   * Acumula deltas em uma única operação Lua atômica, na conexão que espera uma
+   * queda curta passar.
    *
    * @param deltas Variações a acumular (zeros são ignorados).
    * @returns Nada.
@@ -40,13 +43,7 @@ export class CounterBufferService {
    * await new CounterBufferService().increment([{ target: 'postLikes', id: post.id, delta: 1 }])
    */
   async increment(deltas: CounterDelta[]): Promise<void> {
-    await cache.hincrbyBatch(
-      deltas.map(({ target, id, delta }) => ({
-        key: this.pendingKey(target),
-        field: id,
-        delta,
-      }))
-    )
+    await cache.hincrbyBatch(this.#entriesOf(deltas))
   }
 
   /**
@@ -55,26 +52,34 @@ export class CounterBufferService {
    * reconciliação — ADR-0044) e compensa atomicamente os deltas no Dragonfly
    * caso a transação falhe ou seja desfeita após gravá-los.
    *
-   * @param run Callback que recebe `record(deltas)` para registrar deltas na transação.
+   * Sem o Dragonfly, os deltas vão direto para o banco, na mesma transação
+   * (ADR-0051): a linha do contador fica disputada, mas curtir e seguir continuam.
+   *
+   * @param run Callback que recebe `record(deltas, trx)` para registrar deltas na transação.
    * @returns Valor devolvido pelo callback.
    * @example
    * await counters.withCompensatedDeltas(async (record) => {
-   *   await db.transaction(async (trx) => { ... await record(deltas) })
+   *   await db.transaction(async (trx) => { ... await record(deltas, trx) })
    * })
    */
-  async withCompensatedDeltas<T>(
-    run: (record: (deltas: CounterDelta[]) => Promise<void>) => Promise<T>
-  ): Promise<T> {
+  async withCompensatedDeltas<T>(run: (record: RecordDeltas) => Promise<T>): Promise<T> {
     const recorded: CounterDelta[] = []
 
-    const record = async (deltas: CounterDelta[]) => {
+    const record: RecordDeltas = async (deltas, trx) => {
       const nonZero = deltas.filter(({ delta }) => delta !== 0)
       if (nonZero.length === 0) {
         return
       }
 
-      await this.increment(nonZero)
-      recorded.push(...nonZero)
+      try {
+        await (this.failFast ?? optionalCache).hincrbyBatch(this.#entriesOf(nonZero))
+        recorded.push(...nonZero)
+      } catch (error) {
+        // NOTE: um prazo esgotado não prova que o Dragonfly não somou; nesse caso raro o
+        // delta conta duas vezes até a reconciliação diária
+        logger.warn({ err: error }, 'counter buffer unavailable; writing to the database')
+        await applyCounterDeltas(nonZero, trx)
+      }
     }
 
     try {
@@ -200,7 +205,7 @@ export class CounterBufferService {
       return new Map()
     }
 
-    const reads = this.overlayReads ?? optionalCache
+    const reads = this.failFast ?? optionalCache
     const [pending, processing] = await settleAll([
       reads.hmget(this.pendingKey(target), unique),
       reads.hmget(this.processingKey(target), unique),
@@ -215,6 +220,14 @@ export class CounterBufferService {
     }
 
     return overlay
+  }
+
+  #entriesOf(deltas: CounterDelta[]) {
+    return deltas.map(({ target, id, delta }) => ({
+      key: this.pendingKey(target),
+      field: id,
+      delta,
+    }))
   }
 
   private pendingKey(target: CounterTargetName): string {

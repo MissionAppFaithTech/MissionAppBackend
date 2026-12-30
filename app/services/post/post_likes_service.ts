@@ -76,7 +76,7 @@ export class PostLikesService {
               .returning('id')
 
         if (changed.length > 0) {
-          await record([{ target: 'postLikes', id: post.id, delta: liked ? 1 : -1 }])
+          await record([{ target: 'postLikes', id: post.id, delta: liked ? 1 : -1 }], trx)
         }
       })
     })

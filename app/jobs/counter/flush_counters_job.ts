@@ -1,10 +1,10 @@
 import {
-  COUNTER_FLUSH_BATCH_SIZE,
   COUNTER_SYNC_LOCK_KEY,
   COUNTER_SYNC_LOCK_TTL_SECONDS,
   COUNTER_TARGETS,
 } from '#constants/counter'
 import cache from '#services/shared/cache/cache'
+import { applyCounterDeltas } from '#services/shared/counter/apply_counter_deltas'
 import { CounterBufferService } from '#services/shared/counter/counter_buffer_service'
 import type { CounterTargetName } from '#types/services/shared/counter_buffer'
 import db from '@adonisjs/lucid/services/db'
@@ -50,28 +50,8 @@ async function flushTarget(buffer: CounterBufferService, target: CounterTargetNa
     return 0
   }
 
-  // NOTE: ordem fixa de ids = ordem fixa de locks de linha, sem deadlock entre lotes
-  entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-
-  const { table, column } = COUNTER_TARGETS[target]
-  let updated = 0
-
-  await db.transaction(async (trx) => {
-    for (let start = 0; start < entries.length; start += COUNTER_FLUSH_BATCH_SIZE) {
-      const batch = entries.slice(start, start + COUNTER_FLUSH_BATCH_SIZE)
-      const values = batch.map(() => '(?::uuid, ?::integer)').join(', ')
-
-      const result = await trx.rawQuery(
-        `UPDATE ?? AS t
-         SET ?? = GREATEST(t.?? + v.delta, 0)
-         FROM (VALUES ${values}) AS v(id, delta)
-         WHERE t.id = v.id`,
-        [table, column, column, ...batch.flat()]
-      )
-
-      updated += result.rowCount ?? 0
-    }
-  })
+  const deltas = entries.map(([id, delta]) => ({ target, id, delta }))
+  const updated = await db.transaction((trx) => applyCounterDeltas(deltas, trx))
 
   await buffer.clearProcessing(target)
 

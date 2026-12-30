@@ -118,7 +118,8 @@ export const PACE_POLICIES = {
     perMinute: 180,
     burst: 10,
     subject: 'user',
-    fallback: 'deny',
+    // NOTE: curtir e seguir continuam sem o Dragonfly principal (ADR-0051)
+    fallback: 'local',
     message: 'Muitas ações em sequência. Tente novamente em instantes.',
   },
   user_write: {
