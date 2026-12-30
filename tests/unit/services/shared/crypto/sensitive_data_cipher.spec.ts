@@ -42,7 +42,8 @@ test.group('SensitiveDataCipher, BlindIndex, QueuePayloadCipher & Boot Validatio
     assert.throws(() => otherMissionary.decrypt('pixKey', encrypted))
 
     // Adulteração do texto cifrado falha
-    const tampered = `${encrypted!.slice(0, -2)}AA`
+    const otherEnding = encrypted!.endsWith('AA') ? 'BB' : 'AA'
+    const tampered = `${encrypted!.slice(0, -2)}${otherEnding}`
     assert.throws(() => cipher.decrypt('pixKey', tampered))
   })
 
