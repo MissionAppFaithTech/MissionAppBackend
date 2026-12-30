@@ -227,8 +227,16 @@ paths:
       operationId: accountProfileUpdate
       tags: [user]
       summary: Atualiza perfil do usuário autenticado
+      description: >-
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão
+        (ADR-0050).
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -250,6 +258,14 @@ paths:
             application/json:
               schema:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Códigos:
+            `E_UNSIGNED_REQUEST`.
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '422':
           description: >-
             Erro de validação dos campos de perfil. Códigos:
@@ -264,8 +280,16 @@ paths:
       operationId: mediaAssetStore
       tags: [user]
       summary: Registra metadata de um arquivo enviado ao storage
+      description: >-
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão
+        (ADR-0050).
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -283,6 +307,14 @@ paths:
           description: >-
             Access token ausente, inválido ou revogado. Códigos:
             `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Códigos:
+            `E_UNSIGNED_REQUEST`.
           content:
             application/json:
               schema:

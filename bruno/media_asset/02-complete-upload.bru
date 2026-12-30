@@ -14,7 +14,13 @@ auth:bearer {
   token: {{auth_token}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 docs {
   Confirma o upload: o asset vai para PROCESSING e o worker valida, redimensiona
   e converte a imagem para WebP. Responde 202.
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`.
 }

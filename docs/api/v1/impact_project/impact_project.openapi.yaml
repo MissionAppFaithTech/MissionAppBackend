@@ -77,14 +77,19 @@ paths:
       tags: [impact_project]
       summary: Cria o projeto de impacto do missionário
       description: >-
-        Cada missionário tem no máximo um projeto. Missionários criam o
-        próprio projeto; ADMIN informa `missionaryId`. A capa deve ter sido
-        enviada pelo próprio usuário autenticado via
-        `POST /media-assets/uploads` e ter o upload confirmado. O vídeo não é
-        enviado ao storage: é um link externo do YouTube ou do Vimeo
-        (`videoUrl`, RF 9.2), guardado no formato de embed.
+        Cada missionário tem no máximo um projeto. Missionários criam o próprio projeto; ADMIN
+        informa `missionaryId`. A capa deve ter sido enviada pelo próprio usuário autenticado
+        via `POST /media-assets/uploads` e ter o upload confirmado. O vídeo não é enviado ao
+        storage: é um link externo do YouTube ou do Vimeo (`videoUrl`, RF 9.2), guardado no
+        formato de embed. Só o servidor do site chama esta rota, com o pedido assinado pelo
+        navegador da sessão (ADR-0050).
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -108,8 +113,9 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Usuário não é missionário, ADMIN sem `missionaryId` ou missionário
-            criando projeto de outro. Códigos: `E_MISSIONARY_PROFILE_FORBIDDEN`.
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Usuário não
+            é missionário, ADMIN sem `missionaryId` ou missionário criando projeto de outro.
+            Códigos: `E_UNSIGNED_REQUEST`, `E_MISSIONARY_PROFILE_FORBIDDEN`.
           content:
             application/json:
               schema:
@@ -195,11 +201,16 @@ paths:
       tags: [impact_project]
       summary: Atualiza um projeto de impacto
       description: >-
-        Ao trocar a capa, a anterior é removida do storage de forma
-        assíncrona. `videoUrl: null` remove o link de vídeo do projeto.
+        Ao trocar a capa, a anterior é removida do storage de forma assíncrona. `videoUrl: null`
+        remove o link de vídeo do projeto. Só o servidor do site chama esta rota, com o pedido
+        assinado pelo navegador da sessão (ADR-0050).
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
         - $ref: '#/components/parameters/ImpactProjectId'
       requestBody:
         required: true
@@ -224,7 +235,8 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Usuário sem permissão para alterar o projeto. Códigos:
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Usuário sem
+            permissão para alterar o projeto. Códigos: `E_UNSIGNED_REQUEST`,
             `E_IMPACT_PROJECT_FORBIDDEN`.
           content:
             application/json:
@@ -251,10 +263,16 @@ paths:
       operationId: impactProjectDestroy
       tags: [impact_project]
       summary: Remove um projeto de impacto
-      description: A capa do projeto é removida do storage de forma assíncrona.
+      description: >-
+        A capa do projeto é removida do storage de forma assíncrona. Só o servidor do site chama
+        esta rota, com o pedido assinado pelo navegador da sessão (ADR-0050).
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
         - $ref: '#/components/parameters/ImpactProjectId'
       responses:
         '200':
@@ -273,7 +291,8 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Usuário sem permissão para remover o projeto. Códigos:
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Usuário sem
+            permissão para remover o projeto. Códigos: `E_UNSIGNED_REQUEST`,
             `E_IMPACT_PROJECT_FORBIDDEN`.
           content:
             application/json:

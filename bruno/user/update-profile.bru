@@ -14,6 +14,10 @@ auth:bearer {
   token: {{auth_token}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
     "fullName": "Usuario Teste",
@@ -27,4 +31,6 @@ docs {
   omitidos não são alterados. `biography`, `profilePictureId` e
   `faithCommunityId` aceitam `null` (ou string vazia) para ser limpos;
   `null` em `fullName` ou `username` é ignorado.
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`.
 }

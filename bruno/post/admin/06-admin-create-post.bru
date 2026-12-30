@@ -14,6 +14,10 @@ auth:bearer {
   token: {{auth_token_admin}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
     "missionaryId": "{{missionary_id}}",
@@ -29,4 +33,6 @@ script:post-response {
 
 docs {
   Publica uma postagem em nome de um missionario especifico usando credencial admin.
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`.
 }

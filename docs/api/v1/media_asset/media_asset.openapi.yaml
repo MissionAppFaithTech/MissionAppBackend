@@ -5,15 +5,20 @@ paths:
       tags: [media_asset]
       summary: Solicita URL pré-assinada para upload direto ao storage
       description: >-
-        Reserva um media asset em `PENDING_UPLOAD` e devolve uma URL pré-assinada
-        (validade de 15 min) para o cliente enviar o arquivo direto ao storage
-        com `PUT`. A chave no bucket é gerada pelo servidor. Os headers
-        `Content-Type` e `Content-Length` fazem parte da assinatura: o envio
-        precisa usar exatamente o tipo e o tamanho declarados, senão o storage
-        rejeita. Depois do envio, o cliente confirma em
-        `POST /media-assets/{id}/completion`.
+        Reserva um media asset em `PENDING_UPLOAD` e devolve uma URL pré-assinada (validade de
+        15 min) para o cliente enviar o arquivo direto ao storage com `PUT`. A chave no bucket é
+        gerada pelo servidor. Os headers `Content-Type` e `Content-Length` fazem parte da
+        assinatura: o envio precisa usar exatamente o tipo e o tamanho declarados, senão o
+        storage rejeita. Depois do envio, o cliente confirma em `POST
+        /media-assets/{id}/completion`. Só o servidor do site chama esta rota, com o pedido
+        assinado pelo navegador da sessão (ADR-0050).
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -31,6 +36,14 @@ paths:
           description: >-
             Access token ausente, inválido ou revogado. Códigos:
             `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Códigos:
+            `E_UNSIGNED_REQUEST`.
           content:
             application/json:
               schema:
@@ -129,14 +142,19 @@ paths:
       tags: [media_asset]
       summary: Confirma o upload e dispara validação e compressão
       description: >-
-        Move o asset de `PENDING_UPLOAD` para `PROCESSING` e enfileira o
-        processamento no worker. Imagens são redimensionadas (capa: até
-        1920px; post: até 1600px no maior lado), convertidas para WebP e têm
-        os metadados (EXIF/GPS) removidos. A partir de `PROCESSING` o asset já pode ser vinculado a um projeto ou
-        post; a `url` fica disponível quando o status vira `READY`.
+        Move o asset de `PENDING_UPLOAD` para `PROCESSING` e enfileira o processamento no
+        worker. Imagens são redimensionadas (capa: até 1920px; post: até 1600px no maior lado),
+        convertidas para WebP e têm os metadados (EXIF/GPS) removidos. A partir de `PROCESSING`
+        o asset já pode ser vinculado a um projeto ou post; a `url` fica disponível quando o
+        status vira `READY`. Só o servidor do site chama esta rota, com o pedido assinado pelo
+        navegador da sessão (ADR-0050).
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
         - $ref: '#/components/parameters/MediaAssetId'
       responses:
         '202':
@@ -155,7 +173,8 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            O arquivo não foi enviado pelo usuário autenticado. Códigos:
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. O arquivo
+            não foi enviado pelo usuário autenticado. Códigos: `E_UNSIGNED_REQUEST`,
             `E_MEDIA_ASSET_FORBIDDEN`.
           content:
             application/json:

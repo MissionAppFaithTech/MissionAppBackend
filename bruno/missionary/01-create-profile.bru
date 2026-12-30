@@ -14,6 +14,10 @@ auth:bearer {
   token: {{auth_token}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
     "missionaryAgencyId": "{{missionary_agency_id}}"
@@ -24,4 +28,6 @@ docs {
   Converte o apoiador autenticado em missionario. O acesso para na hora: todas as
   sessoes sao encerradas e o login responde 403 E_APPROVAL_PENDING ate a aprovacao
   (ADR-0048).
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`.
 }

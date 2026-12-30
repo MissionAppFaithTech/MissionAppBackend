@@ -13,6 +13,12 @@ auth:bearer {
   token: {{auth_token_admin}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 docs {
   Remove a postagem de qualquer missionario usando credencial admin (moderacao).
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`.
 }

@@ -80,7 +80,7 @@ router
 /** Rotas privadas: `GET` lê, os demais métodos gravam (ADR-0049). */
 const reads = middleware.access('strictRead')
 const writes = middleware.access('strictWrite')
-/** Mudanças que só o navegador da sessão pode pedir (ADR-0050). */
+/** Mudanças que só o navegador da sessão pode pedir (ADR-0050): a conta e todo conteúdo público. */
 const signedWrites = middleware.access('signedWrite')
 
 /** Rotas que conferem a senha atual: limite por IP e por sessão antes do hash. */
@@ -93,29 +93,32 @@ const confirmsPassword = middleware.rateLimit([
 function missionaryDataRoutes() {
   router
     .patch('about', [controllers.missionary.About, 'update'])
-    .use(writes)
+    .use(signedWrites)
     .use(
       middleware.unsealPiiEnvelope({
         purpose: 'missionary.about.update',
+        boundTo: 'session',
         confidentialFields: ['workAddress.zip', 'workAddress.district'],
       })
     )
-  router.patch('profile', [controllers.missionary.Profile, 'update']).use(writes)
+  router.patch('profile', [controllers.missionary.Profile, 'update']).use(signedWrites)
   router
     .patch('identity', [controllers.missionary.Identity, 'update'])
-    .use(writes)
+    .use(signedWrites)
     .use(
       middleware.unsealPiiEnvelope({
         purpose: 'missionary.identity.update',
+        boundTo: 'session',
         confidentialFields: ['identityDocument'],
       })
     )
   router
     .patch('work-address', [controllers.missionary.WorkAddress, 'update'])
-    .use(writes)
+    .use(signedWrites)
     .use(
       middleware.unsealPiiEnvelope({
         purpose: 'missionary.work_address.update',
+        boundTo: 'session',
         confidentialFields: ['zip', 'district'],
       })
     )
@@ -188,20 +191,20 @@ router
       .use(middleware.access('public'))
       .use(middleware.rateLimit(['username_availability_ip', 'username_availability_browser']))
     router.group(() => {
-      router.post('media-assets', [controllers.mediaAsset.MediaAssets, 'store']).use(writes)
+      router.post('media-assets', [controllers.mediaAsset.MediaAssets, 'store']).use(signedWrites)
       router.get('media-assets/:id', [controllers.mediaAsset.MediaAssets, 'show']).use(reads)
 
       // Upload direto ao storage: reserva + URL pré-assinada, depois confirmação
       // (ação com regra própria — dispara validação e compressão no worker)
       router
         .post('media-assets/uploads', [controllers.mediaAsset.MediaUploads, 'store'])
-        .use(writes)
+        .use(signedWrites)
       router
         .post('media-assets/:id/completion', [
           controllers.mediaAsset.MediaUploadCompletions,
           'store',
         ])
-        .use(writes)
+        .use(signedWrites)
     })
 
     // NOTE: listagem e detalhe são públicos (RF 9.3): o visitante anônimo vê o
@@ -215,7 +218,7 @@ router
         ['index', 'show'],
         [middleware.access('public'), middleware.publicRead('public_content')]
       )
-      .use(['store', 'update', 'destroy'], writes)
+      .use(['store', 'update', 'destroy'], signedWrites)
 
     // NOTE: listagem e detalhe de postagens também são públicos (RF 1.4 /
     // RF 24.3): o visitante lê o perfil do missionário; curtir, comentar e
@@ -227,7 +230,7 @@ router
         ['index', 'show'],
         [middleware.access('public'), middleware.publicRead('public_content')]
       )
-      .use(['store', 'update', 'destroy'], writes)
+      .use(['store', 'update', 'destroy'], signedWrites)
 
     // Feed cronológico (RF 4.4.2, RF 5.3): seguidos e, para o missionário, as próprias
     router.get('feed', [controllers.post.Feeds, 'index']).use(middleware.access('jwtLocal'))
@@ -251,7 +254,7 @@ router
         ['index', 'show'],
         [middleware.access('public'), middleware.publicRead('catalog_missionary_agencies')]
       )
-      .use(['store', 'update', 'destroy'], writes)
+      .use(['store', 'update', 'destroy'], signedWrites)
 
     router
       .resource('faith-communities', controllers.missionary.FaithCommunities)
@@ -260,7 +263,7 @@ router
         ['index', 'show'],
         [middleware.access('public'), middleware.publicRead('catalog_faith_communities')]
       )
-      .use(['store', 'update', 'destroy'], writes)
+      .use(['store', 'update', 'destroy'], signedWrites)
 
     // NOTE: perfil público de missionário — anônimo e só leitura (RF 1.4). O rate
     // limit tem orçamento separado para o servidor do Next que renderiza a página
@@ -358,7 +361,7 @@ router
       .as('internal.auth.browser_admission.store')
 
     router.get('account/profile', [controllers.user.Profile, 'show']).use(reads)
-    router.patch('account/profile', [controllers.user.Profile, 'update']).use(writes)
+    router.patch('account/profile', [controllers.user.Profile, 'update']).use(signedWrites)
     router
       .patch('account/email', [controllers.user.AccountEmail, 'update'])
       .use(signedWrites)
@@ -411,7 +414,7 @@ router
     // NOTE: o missionário edita o próprio perfil; o ADMIN edita o de qualquer um, por id
     router
       .group(() => {
-        router.post('profile', [controllers.missionary.Profile, 'store']).use(writes)
+        router.post('profile', [controllers.missionary.Profile, 'store']).use(signedWrites)
         missionaryDataRoutes()
       })
       .prefix('missionaries')
