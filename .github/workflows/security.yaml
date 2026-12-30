@@ -8,8 +8,7 @@ on:
   schedule:
     - cron: '0 17 * * 1'
 
-permissions:
-  contents: read
+permissions: {}
 
 # NOTE: o SARIF vai completo para o Security tab; o gate só bloqueia achado high/critical
 # que já tem versão corrigida — os sem correção publicada ficam visíveis sem travar o merge.
@@ -24,9 +23,11 @@ jobs:
     env:
       SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: snyk/actions/setup@v1.0.0
+      - uses: snyk/actions/setup@9adf32b1121593767fc3c057af55b55db032dc04 # v1.0.0
         if: env.SNYK_TOKEN != ''
 
       # WARNING: com pnpm-workspace.yaml o Snyk exige --all-projects, e o --fail-on é
@@ -39,7 +40,7 @@ jobs:
             --sarif-file-output=snyk-sca.sarif || true
 
       - name: Upload SCA results ao GitHub Security
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always() && hashFiles('snyk-sca.sarif') != ''
         with:
           sarif_file: snyk-sca.sarif
@@ -71,9 +72,11 @@ jobs:
     env:
       SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: snyk/actions/setup@v1.0.0
+      - uses: snyk/actions/setup@9adf32b1121593767fc3c057af55b55db032dc04 # v1.0.0
         if: env.SNYK_TOKEN != ''
 
       - name: Snyk Code SAST
@@ -81,7 +84,7 @@ jobs:
         run: snyk code test --sarif-file-output=snyk-code.sarif || true
 
       - name: Upload SAST results ao GitHub Security
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always() && hashFiles('snyk-code.sarif') != ''
         with:
           sarif_file: snyk-code.sarif

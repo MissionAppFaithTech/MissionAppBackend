@@ -7,12 +7,13 @@ on:
     branches: [main]
 
 # Privilégio mínimo para GITHUB_TOKEN: lint e build precisam apenas de leitura do repositório.
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   ci:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     # Banco vazio só para as migrations: os testes usam o banco de dev já migrado e
     # não pegam uma migration que falha do zero (ex.: bind em DDL, corrigido no #178).
     services:
@@ -31,17 +32,19 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.node-version'
       - run: corepack enable
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.local/share/pnpm/store
           key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
           restore-keys: ${{ runner.os }}-pnpm-
-      - run: pnpm install --frozen-lockfile --prefer-offline --verify-store-integrity=false
+      - run: pnpm install --frozen-lockfile --prefer-offline
       - run: pnpm lint
       # NOTE: o build também regenera os índices de `.adonisjs/`, que o Ace carrega
       # para rodar as migrations.
@@ -74,6 +77,8 @@ jobs:
   # Postgres, Dragonfly (BullMQ), Elasticsearch e MinIO (upload direto, ADR-0040).
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     services:
       postgres:
         image: postgres:19.0-alpine3.23
@@ -103,17 +108,19 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.node-version'
       - run: corepack enable
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.local/share/pnpm/store
           key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
           restore-keys: ${{ runner.os }}-pnpm-
-      - run: pnpm install --frozen-lockfile --prefer-offline --verify-store-integrity=false
+      - run: pnpm install --frozen-lockfile --prefer-offline
       - name: Prepara o ambiente de teste
         run: |
           cp .env.example .env
@@ -155,3 +162,18 @@ jobs:
         run: |
           set -a && . ./.env.test && set +a
           node ace test
+      # O que se publica é este build, que passou nos testes, nunca um refeito: a publicação
+      # confere o resumo. Datas e donos fixos: o mesmo conteúdo dá sempre o mesmo resumo.
+      - name: Guarda o build testado e o seu resumo
+        run: |
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -c build | gzip -n > api-build.tar.gz
+          sha256sum api-build.tar.gz | tee api-build.sha256
+          echo "Build testado: \`$(cut -d' ' -f1 api-build.sha256)\`" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: api-build-${{ github.sha }}
+          path: |
+            api-build.tar.gz
+            api-build.sha256
+          retention-days: 30

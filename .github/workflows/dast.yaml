@@ -4,17 +4,20 @@ on:
   # schedule:
   #   - cron: '0 2 * * 1' # toda segunda às 2h contra staging, quando houver staging do projeto disponível
 
-permissions:
-  contents: read
-  issues: write # necessário para o ZAP criar issues com findings no repositório
+permissions: {}
 
 jobs:
   zap:
     name: ZAP API Scan
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write # necessário para o ZAP criar issues com findings no repositório
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Autenticar no staging e obter token JWT
         id: auth
@@ -44,7 +47,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: ZAP Scan
-        uses: zaproxy/action-api-scan@v0.10.0
+        uses: zaproxy/action-api-scan@5158fe4d9d8fcc75ea204db81317cce7f9e5453d # v0.10.0
         with:
           target: 'https://staging.missionapp.com/api/v1'
           format: openapi
