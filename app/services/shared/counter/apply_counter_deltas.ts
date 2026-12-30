@@ -12,7 +12,7 @@ const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : Numbe
  * @param trx Transação em que as linhas são alteradas.
  * @returns Quantidade de linhas alteradas.
  * @example
- * await db.transaction((trx) => applyCounterDeltas(deltas, trx))
+ * const updated = await applyCounterDeltas(deltas, trx)
  */
 export async function applyCounterDeltas(
   deltas: readonly CounterDelta[],
