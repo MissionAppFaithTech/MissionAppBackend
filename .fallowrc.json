@@ -11,7 +11,8 @@
     "commands/**/*.ts",
     "database/migrations/**/*.ts",
     "tests/**/*.spec.ts",
-    "tests/bootstrap.ts"
+    "tests/bootstrap.ts",
+    "tests/performance/{smoke,load}/*.js"
   ],
 
   "ignorePatterns": [".adonisjs/**", "client/**", "server/**", "stubs/**", "tmp/**", "bruno/**"],
