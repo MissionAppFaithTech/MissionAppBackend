@@ -34,8 +34,11 @@ chmodSync(LOCAL, 0o700)
 
 function saved(name, create) {
   const file = at(name)
-  if (!existsSync(file)) writeFileSync(file, JSON.stringify(create(), null, 2), { mode: 0o600 })
-  return JSON.parse(readFileSync(file, 'utf8'))
+  const before = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
+  // Um segredo que passou a existir depois entra sem trocar os outros
+  const values = { ...create(), ...before }
+  writeFileSync(file, JSON.stringify(values, null, 2), { mode: 0o600 })
+  return values
 }
 
 const secrets = saved('secrets.json', () => ({
@@ -58,6 +61,8 @@ const secrets = saved('secrets.json', () => ({
   cookies: keyRing('k1'),
   receipts: keyRing('k1'),
   adminPassword: randomBytes(12).toString('base64url'),
+  metrics: secret(),
+  grafanaPassword: randomBytes(12).toString('base64url'),
   envelope: generateKeyPairSync('rsa', { modulusLength: 3072 }).privateKey.export({
     type: 'pkcs8',
     format: 'pem',
@@ -138,6 +143,56 @@ function writeEnv(name, values) {
 
 certificates()
 
+/**
+ * Para onde vão os avisos. Com `ALERT_EMAIL_TO` no `.env` da API, saem de verdade pela conta do
+ * Resend que já está nele; sem, ficam na caixa local do ensaio.
+ */
+function monitoring() {
+  const { ALERT_EMAIL_TO: to, RESEND_API_KEY: key, MAIL_FROM_ADDRESS: from } = process.env
+  const real = Boolean(to && key && from)
+  const settings = {
+    SMTP_HOST: real ? 'smtp.resend.com:587' : 'mailpit:1025',
+    SMTP_TLS: real,
+    SMTP_AUTH: real
+      ? "smtp_auth_username: 'resend'\n  smtp_auth_password_file: /run/monitoring/smtp-password"
+      : '',
+    ALERT_FROM: real ? `MissionApp <${from}>` : 'MissionApp <avisos@missionapp.localhost>',
+    ALERT_TO: to || 'equipe@missionapp.test',
+    GROUP_WAIT: process.env.ALERT_GROUP_WAIT ?? '30s',
+    GROUP_INTERVAL: process.env.ALERT_GROUP_INTERVAL ?? '1m',
+  }
+  const template = readFileSync(join(HERE, '..', 'monitoring', 'alertmanager.yml.template'), 'utf8')
+  const filled = template.replaceAll(/@([A-Z_]+)@/g, (_match, name) => settings[name])
+
+  mkdirSync(at('monitoring'), { recursive: true, mode: 0o755 })
+  const files = {
+    'alertmanager.yml': filled,
+    'metrics-token': secrets.metrics,
+    'grafana-password': secrets.grafanaPassword,
+    'smtp-password': real ? key : '',
+  }
+  for (const [name, content] of Object.entries(files)) {
+    writeFileSync(at('monitoring', name), content)
+    chmodSync(at('monitoring', name), 0o644)
+  }
+
+  // Só a parte pública dos certificados
+  mkdirSync(at('certificates'), { recursive: true, mode: 0o755 })
+  const watched = {
+    'site-publico': 'browser-authority/site.pem',
+    'fotos': 'browser-authority/media.pem',
+    'api-interno': 'internal-authority/api.pem',
+    'site-interno': 'internal-authority/site.pem',
+    'autoridade-interna': 'internal-authority/ca.pem',
+  }
+  for (const [name, from] of Object.entries(watched)) {
+    copyFileSync(at(from), at('certificates', `${name}.pem`))
+    chmodSync(at('certificates', `${name}.pem`), 0o644)
+  }
+  return real ? to : 'http://localhost:8025'
+}
+const alertsGoTo = monitoring()
+
 // O usuário do site fica num arquivo: criado por comando, ele sumiria quando o Dragonfly reiniciasse,
 // e nada que o navegador assina voltaria a funcionar.
 mkdirSync(at('acl'), { recursive: true, mode: 0o755 })
@@ -202,6 +257,7 @@ writeEnv('api.env', {
   SITE_CERTIFICATE_NAME: 'site.internal',
   PROXY_SHARED_SECRET: secrets.proxy,
   AUTH_RATE_LIMIT_KEY: secrets.rateLimit,
+  METRICS_TOKEN: secrets.metrics,
   DRIVE_DISK: 's3_public',
   // O mesmo endereço para o navegador e para a API: a assinatura cobre o nome do servidor.
   S3_ENDPOINT: MEDIA,
@@ -236,4 +292,8 @@ writeEnv('site.env', {
   NODE_EXTRA_CA_CERTS: '/run/trusted/ca.pem',
 })
 
-console.log(`Pronto em ${LOCAL}. A senha do administrador está em secrets.json (adminPassword).`)
+console.log(`Pronto em ${LOCAL}.`)
+console.log(
+  'Senhas do administrador e do Grafana: adminPassword e grafanaPassword, em secrets.json.'
+)
+console.log(`Avisos: ${alertsGoTo}`)

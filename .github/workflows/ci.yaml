@@ -48,6 +48,8 @@ jobs:
       - run: pnpm lint
       - name: Confere o nginx na entrada e entre o site e a API (ADR-0052 e ADR-0054)
         run: node --test infra/nginx/*.test.mjs
+      - name: Confere os avisos, da medida até o e-mail (ADR-0055)
+        run: node --test infra/monitoring/alerts.test.mjs
       # NOTE: o build também regenera os índices de `.adonisjs/`, que o Ace carrega
       # para rodar as migrations.
       - run: pnpm build

@@ -1,3 +1,4 @@
+import { responseTotals } from '#services/shared/response_totals'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 
@@ -25,10 +26,14 @@ export default class RequestLoggerMiddleware {
 
     const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6
 
+    const route = ctx.route?.pattern ?? ctx.request.url(false)
+    const status = ctx.response.getStatus()
+    responseTotals.add(route, status)
+
     ctx.logger.info({
       method: ctx.request.method(),
-      route: ctx.route?.pattern ?? ctx.request.url(false),
-      status: ctx.response.getStatus(),
+      route,
+      status,
       durationMs: Math.round(durationMs * 100) / 100,
       ip: ctx.request.ip(),
       userId: ctx.auth?.use('session').principal?.id ?? null,

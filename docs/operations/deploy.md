@@ -42,6 +42,7 @@ Na primeira instalação, rode também `node ace.js storage:setup` (cria os buck
 - Some `DB_POOL_MAX` de todos os processos: precisa caber no `max_connections` do PostgreSQL.
 - O usuário do site no Dragonfly principal fica num arquivo lido ao iniciar (`--aclfile`; exemplo em `infra/stack/prepare.mjs`).
   Criado por comando, ele some quando o Dragonfly reinicia, e ninguém mais entra.
+- `METRICS_TOKEN` liga as medidas que o Prometheus lê ([ADR-0055](../architecture/decisions/0055-medidas-e-avisos-por-email.md)).
 - Rode com `--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges`.
 - A porta 3333 só aceita conexões do nginx ([certificados](./site-certificate.md)).
 - Os 10 segundos que o Docker dá para encerrar bastam: o servidor termina os pedidos e os workers, o job em andamento.

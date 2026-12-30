@@ -167,6 +167,9 @@ export default await Env.create(new URL('../', import.meta.url), {
   // dev/test, ausente, vale o APP_KEY.
   AUTH_RATE_LIMIT_KEY: Env.schema.secret.optional(),
 
+  // NOTE: segredo com que o Prometheus lê `GET /metrics` (ADR-0055). Sem ele, a rota não existe.
+  METRICS_TOKEN: Env.schema.secret.optional(),
+
   // NOTE: ajusta limites da tabela em app/constants/rate_limit.ts sem deploy de
   // código (ADR-0047). Ritmo: `nome=porMinuto:reserva`; janela: `nome=limite:segundos`.
   // Separados por vírgula. Opcional.

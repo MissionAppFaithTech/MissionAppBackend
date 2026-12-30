@@ -4,6 +4,17 @@ O que muda para as pessoas em cada queda está no
 [ADR-0051](../architecture/decisions/0051-funcionamento-durante-quedas-e-retomada.md). Este guia diz o que
 fazer.
 
+## Avisos por e-mail
+
+O Alertmanager envia um e-mail quando algo precisa de alguém, um lembrete a cada 4 horas e um quando acaba
+([ADR-0055](../architecture/decisions/0055-medidas-e-avisos-por-email.md)). O e-mail diz o que fazer e qual guia seguir.
+As regras estão em `infra/monitoring/alerts.yml`. Para calar um aviso durante uma manutenção:
+
+```bash
+docker compose exec alertmanager amtool silence add alertname=PostgresForaDoAr --duration=1h --comment="manutenção" \
+  --alertmanager.url=http://localhost:9093
+```
+
 ## Avisos no log
 
 Os que têm `alert: true` pedem uma ação. O campo `service` é `main` (Dragonfly principal) ou `sessionWriter`.

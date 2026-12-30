@@ -1,0 +1,32 @@
+{{ define "missionapp.subject" -}}
+[MissionApp] {{ if eq .Status "firing" }}{{ with index .Alerts.Firing 0 }}{{ .Annotations.summary }}{{ end }}{{ if gt (len .Alerts.Firing) 1 }} (e mais {{ len (slice .Alerts.Firing 1) }}){{ end }}{{ else }}Resolvido: {{ with index .Alerts.Resolved 0 }}{{ .Annotations.summary }}{{ end }}{{ end }}
+{{- end }}
+
+{{ define "missionapp.time" }}{{ (tz "America/Sao_Paulo" .).Format "02/01/2006 15:04" }}{{ end }}
+
+{{ define "missionapp.text" -}}
+{{ if .Alerts.Firing }}PRECISA DE ATENÇÃO
+{{ range .Alerts.Firing }}
+{{ .Annotations.summary }}
+Desde: {{ template "missionapp.time" .StartsAt }}
+O que fazer: {{ .Annotations.action }}
+Guia: {{ .Annotations.guide }}
+{{ end }}{{ end }}{{ if .Alerts.Resolved }}RESOLVIDO
+{{ range .Alerts.Resolved }}
+{{ .Annotations.summary }}
+De {{ template "missionapp.time" .StartsAt }} até {{ template "missionapp.time" .EndsAt }}
+{{ end }}{{ end }}
+{{- end }}
+
+{{ define "missionapp.html" -}}
+<!doctype html><html lang="pt-BR"><body style="font-family:sans-serif;color:#222;max-width:600px">
+{{ if .Alerts.Firing }}<h1 style="font-size:18px;color:#a61b1b">Precisa de atenção</h1>
+{{ range .Alerts.Firing }}<h2 style="font-size:16px">{{ .Annotations.summary }}</h2>
+<p>Desde: {{ template "missionapp.time" .StartsAt }}<br>
+O que fazer: {{ .Annotations.action }}<br>
+Guia: <code>{{ .Annotations.guide }}</code></p>
+{{ end }}{{ end }}{{ if .Alerts.Resolved }}<h1 style="font-size:18px;color:#1b6e2e">Resolvido</h1>
+{{ range .Alerts.Resolved }}<h2 style="font-size:16px">{{ .Annotations.summary }}</h2>
+<p>De {{ template "missionapp.time" .StartsAt }} até {{ template "missionapp.time" .EndsAt }}</p>
+{{ end }}{{ end }}</body></html>
+{{- end }}
