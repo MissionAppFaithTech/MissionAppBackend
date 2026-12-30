@@ -17,6 +17,8 @@ import type {
   RenewedState,
   SecretStatus,
 } from '#types/services/auth/session'
+import type { MemoryUsage } from '#types/services/shared/memory_guard'
+import { memoryUsageOf } from '#utils/memory_usage'
 import logger from '@adonisjs/core/services/logger'
 import { ReplyError } from 'ioredis'
 import type { Redis } from 'ioredis'
@@ -282,6 +284,14 @@ export class RefreshWriter {
    */
   async ping(): Promise<void> {
     await this.#run(() => this.#redis.ping())
+  }
+
+  /**
+   * @returns Memória em uso e limite do escritor.
+   * @throws {AuthUnavailableException} Escritor fora do ar.
+   */
+  async memoryUsage(): Promise<MemoryUsage> {
+    return memoryUsageOf(await this.#run(() => this.#redis.info('memory')))
   }
 
   /** Encerra a conexão (desligamento do processo). */

@@ -1,8 +1,11 @@
 import { refreshWriterConnection } from '#config/redis'
 import { REFRESH_INCIDENT_RECONCILE_INTERVAL_MS } from '#constants/auth_session'
+import { MEMORY_CHECK_INTERVAL_MS } from '#constants/memory_guard'
 import { RefreshWriter } from '#services/auth/session/refresh_writer'
 import { accessTokenConfig, refreshRecoveryKeys } from '#services/auth/session/session_config'
 import { SessionEngine, sessionEngine } from '#services/auth/session/session_engine'
+import { dragonflyMemory } from '#services/shared/dragonfly_memory'
+import type { PostponedJobsService } from '#services/shared/postponed_jobs_service'
 import env from '#start/env'
 import { assertDistinctKeys } from '#utils/assert_distinct_keys'
 import type { KeyRing } from '#utils/key_ring'
@@ -39,11 +42,14 @@ function assertOwnKeys(): void {
 /**
  * Registra o motor de sessões, com conexão própria ao escritor (ADR-0049). O servidor
  * HTTP não sobe sem as chaves de sessão, e a cada poucos segundos conclui os
- * incidentes que uma queda deixou pela metade.
+ * incidentes que uma queda deixou pela metade e mede a memória dos dois Dragonfly,
+ * retomando os jobs adiados quando ela volta.
  */
 export default class SessionProvider {
   #writer?: RefreshWriter
   #reconciler?: NodeJS.Timeout
+  #memoryCheck?: NodeJS.Timeout
+  #postponedJobs?: Promise<PostponedJobsService>
 
   constructor(protected app: ApplicationService) {}
 
@@ -74,10 +80,16 @@ export default class SessionProvider {
       REFRESH_INCIDENT_RECONCILE_INTERVAL_MS
     )
     this.#reconciler.unref()
+
+    // NOTE: mede já ao subir: uma réplica nova não pode abrir entradas numa memória cheia
+    void this.#followMemory()
+    this.#memoryCheck = setInterval(() => void this.#followMemory(), MEMORY_CHECK_INTERVAL_MS)
+    this.#memoryCheck.unref()
   }
 
   async shutdown() {
     clearInterval(this.#reconciler)
+    clearInterval(this.#memoryCheck)
     const writer = this.#writer
     if (!writer) return
 
@@ -93,6 +105,17 @@ export default class SessionProvider {
       ],
       logger,
     })
+  }
+
+  async #followMemory() {
+    await dragonflyMemory.measure()
+    // NOTE: import tardio: as filas abrem conexão ao serem importadas, e o Ace carrega este
+    // provider em todo comando
+    this.#postponedJobs ??= import('#services/shared/postponed_jobs_service').then(
+      ({ PostponedJobsService }) => new PostponedJobsService()
+    )
+    const postponedJobs = await this.#postponedJobs
+    await postponedJobs.follow()
   }
 
   async #reconcile() {

@@ -1,3 +1,5 @@
+import type { MemoryUsage } from '#types/services/shared/memory_guard'
+import { memoryUsageOf } from '#utils/memory_usage'
 import type { Redis } from 'ioredis'
 import { randomUUID } from 'node:crypto'
 
@@ -102,6 +104,11 @@ export class CacheClient {
   async ping(): Promise<boolean> {
     const result = await this.#redis.ping()
     return result === 'PONG'
+  }
+
+  /** Memória em uso e limite do DragonflyDB (`INFO memory`). */
+  async memoryUsage(): Promise<MemoryUsage> {
+    return memoryUsageOf(await this.#redis.info('memory'))
   }
 
   /**
