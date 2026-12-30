@@ -20,6 +20,9 @@ uma conta existente. A criação fica registrada em `user_action_audits` como `A
 1. Entre no site com a conta de administrador e abra `/admin`: a lista mostra quem espera.
 2. Escolha **Aprovar cadastro** e confirme com a sua senha atual. Cada confirmação vale para um cadastro só.
 
+Um administrador confirma a senha até 20 vezes em 15 minutos na mesma sessão. Para aprovar mais do que isso, espere
+o tempo que a tela mostra ou divida a lista com outro administrador.
+
 Pela API, use a coleção Bruno em `bruno/admin`: `GET /api/v1/admin/missionaries?status=pending` lista os
 cadastros, e `POST /api/v1/admin/missionaries/{id}/approve` aprova um deles e responde 204.
 
