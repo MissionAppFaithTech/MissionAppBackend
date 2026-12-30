@@ -1,0 +1,18 @@
+# Só entra na imagem o que o build usa. Segredos nunca: a configuração vem do ambiente.
+.git
+.github
+.husky
+.env
+.env.*
+**/*.key
+**/*.pem
+node_modules
+build
+tmp
+coverage
+bruno
+infra
+docs/*
+!docs/api
+Dockerfile
+docker-compose*.yaml

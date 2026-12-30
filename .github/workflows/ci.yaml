@@ -75,6 +75,22 @@ jobs:
       - name: Aplica de novo depois do rollback
         run: node ace migration:run --force --no-schema-generate
 
+  # A imagem que vai para o servidor (ADR-0053): construída e testada, nunca publicada aqui.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.node-version'
+      - run: docker build -t missionapp-api .
+      - run: node --test infra/docker/api-image.test.mjs
+
   # Suíte completa (unitários + integração) contra serviços reais e descartáveis:
   # Postgres, Dragonfly (BullMQ), Elasticsearch e MinIO (upload direto, ADR-0040).
   test:
