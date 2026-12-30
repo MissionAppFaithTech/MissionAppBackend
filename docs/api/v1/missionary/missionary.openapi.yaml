@@ -1314,6 +1314,9 @@ paths:
         Só para administradores, e nunca para o próprio cadastro (ADR-0048).
         Libera o acesso, publica o perfil e avisa o titular por e-mail. Repetir
         a chamada não muda nada.
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da
+        sessão. A senha de quem aprova e o cadastro vão cifrados num `encryptedEnvelope`
+        preso a ela (ADR-0050): a confirmação de um cadastro não aprova outro.
       security:
         - bearerAuth: []
       parameters:
@@ -1324,6 +1327,16 @@ paths:
           schema:
             type: string
             format: uuid
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveMissionaryRequest'
       responses:
         '204':
           description: Cadastro aprovado, agora ou antes.
@@ -1336,7 +1349,9 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            O usuário não é administrador, ou é o dono do cadastro. Códigos: `E_AUTHORIZATION_FAILURE`.
+            O usuário não é administrador, é o dono do cadastro, ou o pedido veio sem a
+            assinatura do navegador da sessão. Códigos: `E_AUTHORIZATION_FAILURE`,
+            `E_UNSIGNED_REQUEST`.
           content:
             application/json:
               schema:
@@ -1357,11 +1372,43 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '422':
           description: >-
-            ID em formato inválido. Códigos: `E_VALIDATION_ERROR`.
+            ID em formato inválido, senha ausente ou incorreta (campo `currentPassword`, regra
+            `current_password`), ou confirmação de outro cadastro. Códigos:
+            `E_VALIDATION_ERROR`, `E_INVALID_ENCRYPTED_ENVELOPE`.
           content:
             application/json:
               schema:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: >-
+            Muitas confirmações de senha em 15 minutos: 5 erradas ou em andamento por conta,
+            somando Pix, senha, e-mail, encerramento e aprovações (ADR-0048), 20 por sessão ou
+            600 por IP (ADR-0047). Códigos: `E_TOO_MANY_REQUESTS`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 42
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Limites indisponíveis (`E_AUTH_UNAVAILABLE`) ou muitas senhas em cálculo ao mesmo
+            tempo (`E_AUTH_BUSY`): nenhuma senha é conferida nem contada como errada. Tente de
+            novo após `Retry-After` (ADR-0047). Códigos: `E_AUTH_UNAVAILABLE`, `E_AUTH_BUSY`.
+          headers:
+            Retry-After:
+              description: Segundos até poder tentar de novo.
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
 
 components:
   parameters:
@@ -1390,6 +1437,18 @@ components:
         format: uuid
 
   schemas:
+    ApproveMissionaryRequest:
+      type: object
+      required: [missionaryId, currentPassword]
+      properties:
+        missionaryId:
+          type: string
+          format: uuid
+          description: O mesmo cadastro do caminho.
+        currentPassword:
+          type: string
+          description: Senha atual de quem aprova.
+
     PendingMissionariesResponse:
       type: object
       required: [data, meta]

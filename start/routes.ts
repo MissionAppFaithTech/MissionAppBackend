@@ -431,7 +431,16 @@ router
           .as('missionary_registrations.index')
         router
           .post('missionaries/:id/approve', [controllers.admin.MissionaryApprovals, 'store'])
-          .use(writes)
+          .use(signedWrites)
+          .use(confirmsPassword)
+          .use(
+            middleware.unsealPiiEnvelope({
+              purpose: 'admin.missionary_approval',
+              boundTo: 'session',
+              // NOTE: o cadastro vai cifrado com a senha: a confirmação vale só para ele
+              confidentialFields: ['missionaryId', 'currentPassword'],
+            })
+          )
           .as('missionary_approvals.store')
       })
       .prefix('admin')

@@ -70,19 +70,21 @@ const send = (client: ApiClient, name: Change, accessToken: string) => {
 test.group('Mudanças sensíveis assinadas (ADR-0050)', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
 
-  test('senha, e-mail, dados de doação e encerramento só valem assinados e presos à sessão', ({
+  test('senha, e-mail, dados de doação, encerramento e aprovação só valem assinados e presos à sessão', ({
     assert,
   }) => {
-    for (const name of [...NAMES, 'v1.missionary.admin.donation_settings.update']) {
+    const alsoAdmin = [
+      'v1.missionary.admin.donation_settings.update',
+      'v1.admin.missionary_approvals.store',
+    ]
+    for (const name of [...NAMES, ...alsoAdmin]) {
       const { policies, envelope } = routeNamed(name)
       assert.deepEqual(policies, ['signedWrite'], name)
       assert.equal(envelope?.boundTo, 'session', name)
     }
   })
 
-  test('toda gravação é assinada; só curtir, seguir e aprovar cadastros ficam de fora', ({
-    assert,
-  }) => {
+  test('toda gravação é assinada; só curtir e seguir ficam de fora', ({ assert }) => {
     const unsigned = declaredRoutes().filter(({ policies }) => policies.includes('strictWrite'))
     assert.sameMembers(
       unsigned.map(({ name }) => name),
@@ -92,8 +94,6 @@ test.group('Mudanças sensíveis assinadas (ADR-0050)', (group) => {
         'v1.post_likes.destroy',
         'v1.user_follows.store',
         'v1.user_follows.destroy',
-        // Passa a ser assinada junto com a confirmação por senha do administrador
-        'v1.admin.missionary_approvals.store',
       ]
     )
   })
