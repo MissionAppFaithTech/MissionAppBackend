@@ -6,7 +6,7 @@ meta {
 
 post {
   url: {{base_url}}/api/v1/admin/missionaries/{{missionary_id}}/approve
-  body: none
+  body: json
   auth: bearer
 }
 
@@ -14,7 +14,34 @@ auth:bearer {
   token: {{auth_token}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
+body:json {
+  {
+    "encryptedEnvelope": "{{approval_envelope}}"
+  }
+}
+
+script:pre-request {
+  const { seal } = require('./lib/seal')
+
+  bru.setVar('approval_envelope', await seal(bru, {
+    purpose: 'admin.missionary_approval',
+    boundTo: bru.getVar('session_context'),
+    data: {
+      missionaryId: bru.getEnvVar('missionary_id'),
+      currentPassword: bru.getEnvVar('test_password'),
+    },
+  }))
+}
+
 docs {
   Libera o acesso do missionario, publica o perfil e avisa por e-mail. Responde 204,
   inclusive se ja estava aprovado. Um administrador nao aprova o proprio cadastro.
+
+  Exige a senha atual de quem aprova. Assinado pelo navegador (ADR-0050): exige
+  `bff_shared_secret`, e o script cifra a senha e o cadastro, presos a esta sessao. Use o
+  "Developer Mode" do Bruno.
 }

@@ -4,7 +4,7 @@ import SecurityNotification from '#models/security_notification'
 import User from '#models/user'
 import UserActionAudit from '#models/user_action_audit'
 import { searchIndexingQueue } from '#queues/search_indexing_queue'
-import { adminUrl, createAdmin, createPendingMissionary } from '#tests/functional/admin/helpers'
+import { approve, createAdmin, createPendingMissionary } from '#tests/functional/admin/helpers'
 import { loginAs } from '#tests/functional/media_asset/helpers'
 import { settleAll } from '#utils/settle_all'
 import { test } from '@japa/runner'
@@ -30,12 +30,14 @@ test.group('Administração - aprovações simultâneas', () => {
       await User.query().whereIn('id', userIds).delete()
       await MissionaryAgency.query().where('id', agency.id).delete()
     })
-    const tokens: string[] = []
-    for (const admin of admins) tokens.push(await loginAs(client, admin.user, admin.password))
+    const sessions: { token: string; password: string }[] = []
+    for (const { user: admin, password } of admins) {
+      sessions.push({ token: await loginAs(client, admin, password), password })
+    }
 
     const responses = await settleAll(
-      [...tokens, ...tokens].map((token) =>
-        client.post(adminUrl.approve(missionary.id)).bearerToken(token)
+      [...sessions, ...sessions].map(({ token, password }) =>
+        approve(client, token, missionary.id, password)
       )
     )
 

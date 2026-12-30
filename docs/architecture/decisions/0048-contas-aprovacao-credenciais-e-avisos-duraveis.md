@@ -41,7 +41,7 @@ A questão central é: **como fazer uma mudança de conta, credencial ou doaçã
 ### 3. Confirmação de credenciais
 
 - **Login em três passos:** reservar a tentativa sob trava da conta, conferir a senha fora da transação e concluir sob nova trava. Tentativas paralelas são todas contadas, e uma troca de senha cancela os logins em andamento. As regras de bloqueio do [ADR-0023](./0023-estrategia-de-autenticacao-jwt-hibrido-com-revogacao-via-dragonflydb.md) não mudam.
-- **Senha atual:** só o `CurrentPasswordService` a confirma. São no máximo 5 confirmações erradas ou em andamento por conta em 15 minutos, somando Pix, senha, e-mail e encerramento. A seguinte recebe 429 antes de qualquer cálculo. Esse limite não afeta login nem saída.
+- **Senha atual:** só o `CurrentPasswordService` a confirma. São no máximo 5 confirmações erradas ou em andamento por conta em 15 minutos, somando Pix, senha, e-mail, encerramento e aprovação de missionários. A seguinte recebe 429 antes de qualquer cálculo. Esse limite não afeta login nem saída.
 - **Uma transação por mudança de identidade:** troca e redefinição de senha, troca de e-mail, encerramento e conversão alteram a conta, cancelam logins em andamento e links de redefinição, encerram as sessões e gravam auditoria e aviso juntos. Se uma parte falha, nada muda.
 - A troca de e-mail encerra todas as sessões, como a de senha.
 
@@ -105,7 +105,7 @@ Exigiria liberar travas de abas esquecidas. A revisão resolve o conflito só qu
 - Mais um processo em produção: `queue:security-notifications`.
 - O aviso leva alguns segundos a mais para sair.
 - Se o provedor aceita a mensagem e a resposta se perde, ela pode ser enviada duas vezes. O transporte do AdonisJS para o Resend não repassa chave de idempotência.
-- Até existir a tela administrativa, a aprovação é feita pela API.
+- Aprovar pede a senha de quem aprova, num pedido assinado e preso àquele cadastro ([ADR-0050](./0050-chave-do-navegador-e-recuperacao-da-renovacao.md)). Com o limite de confirmações por sessão ([ADR-0047](./0047-limites-de-producao-e-capacidade-de-senha.md)), cada administrador aprova até 20 cadastros em 15 minutos.
 
 ## Referências
 

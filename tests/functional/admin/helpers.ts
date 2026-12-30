@@ -3,6 +3,7 @@ import { MembershipStatus } from '#enums/user/membership_status'
 import { UserRole } from '#enums/user/user_role'
 import { createTestUser } from '#tests/functional/auth/helpers'
 import { createMissionaryTestUser } from '#tests/functional/missionary/helpers'
+import type { ApiClient } from '@japa/api-client'
 import router from '@adonisjs/core/services/router'
 import { v7 as uuidv7 } from 'uuid'
 
@@ -11,6 +12,18 @@ export const adminUrl = {
   approve: (id: string) =>
     router.builder().params({ id }).make('v1.admin.missionary_approvals.store')!,
 }
+
+/** Aprovação como o site a envia: com a senha de quem aprova, para um só cadastro. */
+export const approve = (
+  client: ApiClient,
+  token: string,
+  missionaryId: string,
+  currentPassword: string
+) =>
+  client
+    .post(adminUrl.approve(missionaryId))
+    .bearerToken(token)
+    .json({ missionaryId, currentPassword })
 
 export async function createAdmin() {
   const created = await createTestUser()
