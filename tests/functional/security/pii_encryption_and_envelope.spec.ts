@@ -1,5 +1,6 @@
 import { DEFAULT_BROWSER_KEY } from '#tests/helpers/browser_helper'
 import { MissionaryStatus } from '#enums/missionary/missionary_status'
+import AuthSession from '#models/auth_session'
 import Missionary from '#models/missionary'
 import { MembershipStatus } from '#enums/user/membership_status'
 import MissionaryAgency from '#models/missionary_agency'
@@ -16,14 +17,7 @@ import router from '@adonisjs/core/services/router'
 import testUtils from '@adonisjs/core/services/test_utils'
 import db from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
-import {
-  CompactEncrypt,
-  compactDecrypt,
-  decodeJwt,
-  exportJWK,
-  generateKeyPair,
-  importJWK,
-} from 'jose'
+import { CompactEncrypt, compactDecrypt, exportJWK, generateKeyPair, importJWK } from 'jose'
 import type { JWK } from 'jose'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
@@ -189,7 +183,7 @@ test.group(
       )
 
       // 1. Escrita de identidade via envelope JWE opaco (1ª tentativa -> 200)
-      const { ctx: contextId } = decodeJwt<{ ctx: string }>(token)
+      const { contextId } = await AuthSession.findByOrFail('userId', user.id)
       const identityEnvelope = await sealForBackend(
         envelopeKey,
         'missionary.identity.update',
