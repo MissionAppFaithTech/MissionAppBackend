@@ -124,15 +124,13 @@ export function ask(browser, method, path, { name = path, session, body } = {}) 
   })
 }
 
-const digits = (size) => Array.from({ length: size }, () => pick(10)).join('')
-
 /** Cadastra um apoiador, que já sai com uma sessão. */
 export async function signUp(browser) {
   const username = `carga_${base64url(random(9)).replace(/\W/g, '0').toLowerCase()}`
   const [email, password] = [`${username}@load.test`, `Aa1!${base64url(random(12))}`]
   const secret = {
     ...{ email, password, passwordConfirmation: password },
-    phoneNumber: `+55219${digits(8)}`,
+    phoneNumber: '+5521987654321',
   }
   const encryptedEnvelope = await seal(browser, 'account.signup', secret)
   const body = { fullName: 'Pessoa de Teste', username, gender: 'FEMALE', encryptedEnvelope }
