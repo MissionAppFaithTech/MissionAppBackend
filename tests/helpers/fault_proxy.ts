@@ -10,11 +10,13 @@ type Mode = 'forward' | 'freeze'
  *
  * - `refuse()`: conexão recusada, como um serviço parado.
  * - `freeze()`: aceita e nunca responde, como uma rede travada.
- * - `restore()`: volta a encaminhar, na mesma porta.
+ * - `thaw()`: a rede volta sem perder nada, com as mesmas conexões.
+ * - `restore()`: volta a encaminhar, na mesma porta, com conexões novas.
  */
 export class FaultProxy {
   readonly #target: { host: string; port: number }
   readonly #sockets = new Set<Socket>()
+  readonly #pairs = new Set<readonly [Socket, Socket]>()
   #server: Server | null = null
   #mode: Mode = 'forward'
   #port = 0
@@ -51,6 +53,14 @@ export class FaultProxy {
     if (!this.#server) await this.#listen()
   }
 
+  /** As conexões de antes continuam de onde pararam; as abertas no meio são cortadas. */
+  thaw(): void {
+    this.#mode = 'forward'
+    const kept = new Set([...this.#pairs].flat())
+    for (const socket of this.#sockets) if (!kept.has(socket)) socket.destroy()
+    for (const [client, upstream] of this.#pairs) this.#join(client, upstream)
+  }
+
   // fallow-ignore-next-line unused-class-member -- usado pelos testes de ciclo de vida, via proxyFor
   async restore(): Promise<void> {
     this.#mode = 'forward'
@@ -75,10 +85,19 @@ export class FaultProxy {
     }
     const upstream = connect(this.#target)
     this.#track(upstream)
+    const pair = [client, upstream] as const
+    this.#pairs.add(pair)
+    this.#join(client, upstream)
+    client.on('close', () => {
+      this.#pairs.delete(pair)
+      upstream.destroy()
+    })
+    upstream.on('close', () => client.destroy())
+  }
+
+  #join(client: Socket, upstream: Socket): void {
     client.pipe(upstream)
     upstream.pipe(client)
-    client.on('close', () => upstream.destroy())
-    upstream.on('close', () => client.destroy())
   }
 
   #track(socket: Socket): void {
