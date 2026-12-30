@@ -25,6 +25,7 @@ import {
 } from '#utils/browser_binding'
 import { BFF_SECRET_HEADER } from '#utils/client_ip'
 import router from '@adonisjs/core/services/router'
+import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import type { ApiClient } from '@japa/api-client'
 import { test } from '@japa/runner'
@@ -212,6 +213,33 @@ test.group('Sessões - rotas (ADR-0049)', (group) => {
     resumed.assertStatus(200)
     assert.deepEqual(resumed.body(), lost.body())
     assert.equal(resumed.header('cache-control'), 'private, no-store')
+  })
+
+  test('renovar, conferir e retomar não consultam o PostgreSQL', async ({
+    client,
+    assert,
+    cleanup,
+  }) => {
+    const queries: string[] = []
+    const count = ({ sql }: { sql: string }) => queries.push(sql)
+    const connection = db.connection().getWriteClient()
+    connection.on('query', count)
+    cleanup(() => void connection.off('query', count))
+    const { user, password } = await createTestUser()
+    const issued = await signIn(client, user, password)
+    assert.isNotEmpty(queries, 'a entrada consulta o banco: a contagem funciona')
+    await expireAccess(issued)
+    await clearRateLimits()
+    const ask = (name: string) =>
+      client.post(urlOf(name)).headers(siteHeaders(issued)).json(refreshBody(issued))
+    queries.length = 0
+
+    const renewed = await refreshAs(client, issued)
+    const checked = await ask('v1.auth.refresh_checks.store')
+    const resumed = await ask('v1.auth.refresh_resumptions.store')
+
+    for (const response of [renewed, checked, resumed]) response.assertStatus(200)
+    assert.deepEqual(queries, [])
   })
 
   test('um segredo já usado encerra todas as sessões da conta', async ({ client, assert }) => {
