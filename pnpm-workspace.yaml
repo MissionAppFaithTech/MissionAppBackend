@@ -20,9 +20,10 @@ overrides:
   'cross-spawn@^7': 8.0.0
   # NOTE: corrige SNYK-JS-SEMVER-24427173 (ReDoS) no semver 7.8.5 do sharp e do bullmq.
   'semver@^7': 7.8.6
-  # NOTE: corrige SNYK-JS-MINIMATCH-23184402 (minimatch <11.0.8) no @ts-morph/common
+  # NOTE: corrige SNYK-JS-MINIMATCH-23184402, 24922292 e 25031286 (high) no @ts-morph/common
   # (via @adonisjs/assembler) e no eslint-plugin-import-x (>=4.19 aceita a 11).
-  'minimatch@^10': 11.0.18
+  'minimatch@^10': 11.0.25
+  'minimatch@>=11.0.0 <11.0.25': 11.0.25
   # NOTE: o @opentelemetry/core 2.x (via @elastic/transport) exige api <1.10.
   '@opentelemetry/api': 1.10.0
   # NOTE: corrige SNYK-JS-MSGPACKR-22744130 (high) no msgpackr 2.1.2 do bullmq 6.4.1.
