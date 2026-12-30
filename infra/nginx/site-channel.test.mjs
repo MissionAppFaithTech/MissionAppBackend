@@ -102,6 +102,8 @@ before(async () => {
   port = await freePort()
   run(
     ...['docker', 'run', '-d', '--rm', '--name', NAME, '--network', 'host'],
+    // Sem a página padrão da imagem, que abre a porta 80: dois testes ao mesmo tempo a disputariam
+    ...['--tmpfs', '/etc/nginx/conf.d'],
     ...['-e', `API_UPSTREAM=127.0.0.1:${api.address().port}`],
     ...['-e', `CHANNEL_LISTEN=127.0.0.1:${port}`, '-e', `PROXY_SHARED_SECRET=${PROXY_SECRET}`],
     ...['-v', `${join(HERE, 'templates')}:/etc/nginx/templates:ro`],

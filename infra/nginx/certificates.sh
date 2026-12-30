@@ -6,13 +6,14 @@
 #
 # <nome> é o nome do serviço (ex.: site.internal). <uso>: client para o site, server para a API.
 # DAYS muda a validade: 5 anos para a autoridade e 90 dias para os certificados.
+# ONLY_FOR limita uma autoridade nova a um domínio: fora dele, nenhum certificado dela vale.
 #
 # ca.key emite qualquer identidade: guarde-a fora dos servidores.
 set -euo pipefail
 umask 077
 
 usage() {
-  sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 1
 }
 
@@ -29,10 +30,13 @@ case "$command" in
   authority)
     [ ! -e "$folder/ca.key" ] || { echo "já existe uma autoridade em $folder" >&2; exit 1; }
     new_key "$folder/ca.key"
+    # Um domínio permitido não limita certificados para endereços IP: é preciso recusar todos.
+    no_address='excluded;IP:0.0.0.0/0.0.0.0,excluded;IP:0:0:0:0:0:0:0:0/0:0:0:0:0:0:0:0'
     openssl req -x509 -new -key "$folder/ca.key" -days "${DAYS:-1825}" -out "$folder/ca.pem" \
       -subj "/CN=MissionApp interno $(date +%Y%m%d)-$(openssl rand -hex 4)" \
       -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' \
-      -addext 'keyUsage=critical,keyCertSign,cRLSign'
+      -addext 'keyUsage=critical,keyCertSign,cRLSign' \
+      ${ONLY_FOR:+-addext "nameConstraints=critical,permitted;DNS:$ONLY_FOR,$no_address"}
     ;;
   issue)
     [ $# -eq 5 ] || usage

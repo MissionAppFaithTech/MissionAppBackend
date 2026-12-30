@@ -40,6 +40,8 @@ Na primeira instalação, rode também `node ace.js storage:setup` (cria os buck
 - As variáveis estão no `.env.example`. Em produção a API não sobe sem as obrigatórias.
 - `NODE_ENV=production`, `HOST`, `PORT=3333` e `TZ` já vêm na imagem.
 - Some `DB_POOL_MAX` de todos os processos: precisa caber no `max_connections` do PostgreSQL.
+- O usuário do site no Dragonfly principal fica num arquivo lido ao iniciar (`--aclfile`; exemplo em `infra/stack/prepare.mjs`).
+  Criado por comando, ele some quando o Dragonfly reinicia, e ninguém mais entra.
 - Rode com `--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges`.
 - A porta 3333 só aceita conexões do nginx ([certificados](./site-certificate.md)).
 - Os 10 segundos que o Docker dá para encerrar bastam: o servidor termina os pedidos e os workers, o job em andamento.
