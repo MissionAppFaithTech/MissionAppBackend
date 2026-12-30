@@ -144,4 +144,48 @@ test.group('PasswordWorkService', () => {
     )
     assert.deepEqual(service.snapshot(), { running: 0, waiting: 0 })
   })
+
+  test('com a memória no limite, recusa entradas e cadastros sem calcular nada', async ({
+    assert,
+  }) => {
+    const service = new PasswordWorkService(PASSWORD_WORK_LIMITS, () => 'paused')
+    const { work, started, releaseAll } = controlledWork()
+
+    for (const flow of ['login', 'signup'] as const) {
+      const refusal = await start(service, flow, work)
+      assert.instanceOf(refusal, AuthBusyException)
+      assert.equal((refusal as AuthBusyException).retryAfterSeconds, 60)
+    }
+    assert.equal(started(), 0)
+
+    const change = start(service, 'sensitive', work)
+    await releaseAll()
+    assert.equal(await change, 'feito', 'trocar a senha encerra sessões: continua')
+  })
+
+  test('com a memória perto do limite, entradas e cadastros têm menos lugares', async ({
+    assert,
+  }) => {
+    const service = new PasswordWorkService(PASSWORD_WORK_LIMITS, () => 'slow')
+    const { work, releaseAll } = controlledWork()
+    const seats = { login: 4, signup: 4, sensitive: 8 }
+    const admitted = []
+
+    for (const [flow, count] of Object.entries(seats) as [PasswordFlow, number][]) {
+      for (let seat = 0; seat < count; seat++) admitted.push(start(service, flow, work))
+      assert.instanceOf(await start(service, flow, work), AuthBusyException, flow)
+    }
+    await releaseAll()
+    assert.deepEqual(new Set(await settleAll(admitted)), new Set(['feito']))
+  })
+
+  test('antes disso, a memória não muda nada na fila', async ({ assert }) => {
+    for (const level of ['normal', 'warning', 'postpone'] as const) {
+      const service = new PasswordWorkService(PASSWORD_WORK_LIMITS, () => level)
+      const { work, releaseAll } = controlledWork()
+      const admitted = Array.from({ length: 18 }, () => start(service, 'login', work))
+      await releaseAll()
+      assert.deepEqual(new Set(await settleAll(admitted)), new Set(['feito']), level)
+    }
+  })
 })

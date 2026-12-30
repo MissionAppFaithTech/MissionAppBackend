@@ -1,10 +1,15 @@
-import { PASSWORD_WORK_LIMITS } from '#constants/password_work'
+import {
+  PASSWORD_WORK_LIMITS,
+  PAUSED_RETRY_AFTER_SECONDS,
+  SCARCE_MEMORY_FLOWS,
+} from '#constants/password_work'
 import AuthBusyException from '#exceptions/auth/auth_busy_exception'
 import type {
   PasswordFlow,
   PasswordWorkLimits,
   PasswordWorkSnapshot,
 } from '#types/services/auth/password_work'
+import type { MemoryLevel } from '#types/services/shared/memory_guard'
 
 /**
  * Fila única, por processo, de todo cálculo Argon2id (ADR-0047). Os limites por
@@ -21,8 +26,14 @@ export class PasswordWorkService {
   readonly #waiting = new Set<() => void>()
   #running = 0
 
-  constructor(limits: PasswordWorkLimits = PASSWORD_WORK_LIMITS) {
+  readonly #memoryLevel: () => MemoryLevel
+
+  constructor(
+    limits: PasswordWorkLimits = PASSWORD_WORK_LIMITS,
+    memoryLevel: () => MemoryLevel = () => 'normal'
+  ) {
     this.#limits = limits
+    this.#memoryLevel = memoryLevel
   }
 
   /**
@@ -39,7 +50,7 @@ export class PasswordWorkService {
    * const valid = await passwordWork.run('login', () => argon.verify(hash, plain), signal)
    */
   async run<T>(flow: PasswordFlow, work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-    if (signal?.aborted || this.#admitted[flow] >= this.#limits.flows[flow]) {
+    if (signal?.aborted || this.#admitted[flow] >= this.#seatsOf(flow)) {
       throw new AuthBusyException()
     }
 
@@ -56,6 +67,22 @@ export class PasswordWorkService {
     } finally {
       this.#admitted[flow] -= 1
     }
+  }
+
+  /**
+   * Lugares do fluxo agora. Cada entrada nova guarda uma sessão: com o Dragonfly quase
+   * cheio elas cedem espaço às renovações e aos bloqueios. As ações sensíveis não abrem
+   * sessão, e algumas as encerram.
+   *
+   * @throws {AuthBusyException} Entradas paradas por falta de memória.
+   */
+  #seatsOf(flow: PasswordFlow): number {
+    const seats = this.#limits.flows[flow]
+    if (flow === 'sensitive') return seats
+
+    const level = this.#memoryLevel()
+    if (level === 'paused') throw new AuthBusyException(undefined, PAUSED_RETRY_AFTER_SECONDS)
+    return level === 'slow' ? Math.min(seats, SCARCE_MEMORY_FLOWS[flow]) : seats
   }
 
   /** Quantos cálculos estão em execução e quantos esperam vaga. */

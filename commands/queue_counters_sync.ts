@@ -1,3 +1,4 @@
+import { SCHEDULED_JOB_OPTIONS } from '#constants/queue'
 import { bullMQConnection } from '#config/redis'
 import {
   COUNTER_FLUSH_INTERVAL_MS,
@@ -18,7 +19,6 @@ import { Queue, Worker } from 'bullmq'
 
 // NOTE: o flush roda a cada 10s (~8.640 jobs/dia) — sem remoção automática o
 // histórico de jobs concluídos cresceria sem limite no Dragonfly
-const JOB_OPTIONS = { removeOnComplete: true, removeOnFail: 100, attempts: 1 }
 
 export default class QueueCountersSync extends BaseCommand {
   static commandName = 'queue:counters-sync'
@@ -33,12 +33,12 @@ export default class QueueCountersSync extends BaseCommand {
     await queue.upsertJobScheduler(
       FLUSH_COUNTERS_JOB_NAME,
       { every: COUNTER_FLUSH_INTERVAL_MS },
-      { name: FLUSH_COUNTERS_JOB_NAME, opts: JOB_OPTIONS }
+      { name: FLUSH_COUNTERS_JOB_NAME, opts: SCHEDULED_JOB_OPTIONS }
     )
     await queue.upsertJobScheduler(
       RECONCILE_COUNTERS_JOB_NAME,
       { pattern: COUNTER_RECONCILE_CRON_SCHEDULE },
-      { name: RECONCILE_COUNTERS_JOB_NAME, opts: JOB_OPTIONS }
+      { name: RECONCILE_COUNTERS_JOB_NAME, opts: SCHEDULED_JOB_OPTIONS }
     )
 
     // NOTE: concorrência 2 para a reconciliação (longa) não segurar os flushes;

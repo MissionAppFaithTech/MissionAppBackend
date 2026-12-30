@@ -10,3 +10,9 @@ export const PASSWORD_WORK_LIMITS = {
   maxWaitMs: 2_000,
   flows: { login: 18, signup: 18, sensitive: 8 },
 } as const satisfies PasswordWorkLimits
+
+/** Lugares das entradas e dos cadastros com a memória do Dragonfly perto do limite (ADR-0050). */
+export const SCARCE_MEMORY_FLOWS = { login: 4, signup: 4 } as const
+
+/** Espera sugerida enquanto as entradas estão paradas: a pausa dura ao menos cinco minutos. */
+export const PAUSED_RETRY_AFTER_SECONDS = 60
