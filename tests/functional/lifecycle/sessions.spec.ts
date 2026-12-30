@@ -4,6 +4,7 @@ import AuthSession from '#models/auth_session'
 import Missionary from '#models/missionary'
 import Post from '#models/post'
 import User from '#models/user'
+import { EndSessionEpochService } from '#services/auth/end_session_epoch_service'
 import { sessionEngine } from '#services/auth/session/session_engine'
 import { createActiveMissionary, createActiveSupporter } from '#tests/functional/follower/helpers'
 import { proxyFor, startServer } from '#tests/functional/lifecycle/helpers'
@@ -93,11 +94,13 @@ class RemoteBrowser {
     return this.as(issued, 'DELETE', '/auth/sessions')
   }
 
+  /** O pedido que troca, confere ou retoma a renovação. */
+  renewal(issued: IssuedSession) {
+    return { headers: siteHeaders(issued, this.#binding), body: refreshBody(issued) }
+  }
+
   refresh(issued: IssuedSession) {
-    return this.call('POST', '/auth/refresh', {
-      headers: siteHeaders(issued, this.#binding),
-      body: refreshBody(issued),
-    })
+    return this.call('POST', '/auth/refresh', this.renewal(issued))
   }
 }
 
@@ -339,6 +342,62 @@ test.group('Ciclo de vida - sessões (ADR-0049)', (group) => {
     assert.isNotNull(session.revokedAt)
     const event = await AuthRevocationEvent.findByOrFail('userId', user.id)
     assert.equal(event.reason, 'RECOVERED')
+  })
+
+  test('trocar a época fecha feed, rotas estritas e renovação em todas as réplicas, e nada antigo volta', async ({
+    assert,
+    cleanup,
+  }) => {
+    const epoch = `prova-${randomUUID().slice(0, 8)}`
+    const start = async (REFRESH_WRITER_EPOCH: string) => {
+      const servers = [
+        await startServer(cleanup, { REFRESH_WRITER_EPOCH }),
+        await startServer(cleanup, { REFRESH_WRITER_EPOCH }),
+      ]
+      for (const { becomes } of servers) assert.isTrue(await becomes('ready', 200))
+      return servers
+    }
+    const before = await start(`${epoch}-1`)
+    const account = track(await createActiveSupporter())
+    const browser = new RemoteBrowser(before[0].port)
+    const idle = await browser.open(account)
+    // Uma sessão por rota: o limite de renovações é de cada uma
+    const renewals = [
+      ['/auth/refresh', await browser.open(account)],
+      ['/auth/refresh/check', await browser.open(account)],
+      ['/auth/refresh/resume', await browser.open(account)],
+    ] as const
+    const working = await browser.at(before[1].port).as(idle, 'GET', '/feed')
+    assert.equal(working.status, 200)
+    const current = await browser.call('POST', '/auth/refresh/check', browser.renewal(idle))
+    assert.equal(current.status, 200, 'antes, o mesmo pedido era aceito')
+
+    // O guia: parar todas as réplicas e subir todas com outra época
+    for (const { app } of before) await app.stop()
+    const after = await start(`${epoch}-2`)
+
+    for (const { port } of after) {
+      const old = browser.at(port)
+      for (const path of ['/feed', '/account/profile', '/auth/session']) {
+        const refused = await old.as(idle, 'GET', path)
+        assert.equal(refused.status, 401, path)
+      }
+      for (const [path, session] of renewals) {
+        const refused = await old.call('POST', path, old.renewal(session))
+        assert.equal(refused.status, 401, `${path}: ${JSON.stringify(refused.body)}`)
+        assert.notProperty(refused.body, 'data', path)
+      }
+      const open = await old.call('GET', '/posts')
+      assert.equal(open.status, 200, 'o conteúdo público continua')
+    }
+
+    const recorded = await new EndSessionEpochService().execute(`${epoch}-1`)
+    assert.equal(recorded, 1 + renewals.length)
+    const again = await browser.at(after[0].port).open(account)
+    const reopened = await browser.at(after[1].port).as(again, 'GET', '/feed')
+    assert.equal(reopened.status, 200, 'quem entra de novo usa as duas réplicas')
+    const oldTab = await browser.at(after[1].port).as(idle, 'GET', '/feed')
+    assert.equal(oldTab.status, 401, 'a aba antiga continua recusada')
   })
 
   test('nenhum token, segredo ou senha aparece nos logs, nas filas ou no escritor', async ({
