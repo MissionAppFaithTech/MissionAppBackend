@@ -2,7 +2,7 @@
 
 ## Dados
 
-- **Status:** 🟢 Aceito (o segredo é obrigatório em produção e a leitura cacheada tem header próprio desde o [ADR-0047](./0047-limites-de-producao-e-capacidade-de-senha.md))
+- **Status:** 🟢 Aceito (o segredo é obrigatório em produção e a leitura cacheada tem header próprio desde o [ADR-0047](./0047-limites-de-producao-e-capacidade-de-senha.md); em produção, o segredo só vale junto do certificado do site, [ADR-0052](./0052-certificado-entre-o-site-e-a-api.md))
 - **Data:** 2026-10-31
 - **Proponentes:** [@Amaro-peter]
 

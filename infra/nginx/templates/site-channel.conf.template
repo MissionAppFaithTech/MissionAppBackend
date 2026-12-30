@@ -1,0 +1,47 @@
+# Entrada da API para o servidor do site (ADR-0052). Só passa quem apresenta um certificado da
+# nossa autoridade privada; o nome do serviço quem confere é a API, que lê o certificado inteiro.
+#
+# A imagem oficial do nginx troca ${API_UPSTREAM} e ${PROXY_SHARED_SECRET} ao iniciar.
+
+upstream missionapp_api {
+  server ${API_UPSTREAM};
+  keepalive 32;
+}
+
+server {
+  listen ${CHANNEL_LISTEN} ssl;
+  server_name _;
+  server_tokens off;
+
+  ssl_protocols TLSv1.3;
+  # Dados antecipados (0-RTT) permitem repetir um pedido.
+  ssl_early_data off;
+  ssl_certificate /etc/nginx/channel/api.pem;
+  ssl_certificate_key /etc/nginx/channel/api.key;
+
+  # Durante a troca da autoridade, este arquivo tem a antiga e a nova.
+  ssl_client_certificate /etc/nginx/channel/authorities.pem;
+  ssl_verify_client on;
+  ssl_verify_depth 1;
+
+  # As fotos vão direto ao armazenamento: por aqui só passa JSON.
+  client_max_body_size 1m;
+
+  location / {
+    proxy_pass http://missionapp_api;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+
+    # Sempre reescritos: o que vier de fora com estes nomes é descartado.
+    proxy_set_header x-missionapp-client-certificate $ssl_client_escaped_cert;
+    proxy_set_header x-missionapp-proxy-secret "${PROXY_SHARED_SECRET}";
+
+    # Uma gravação nunca é repetida, nem quando a API demora ou cai.
+    proxy_next_upstream off;
+    proxy_redirect off;
+  }
+}

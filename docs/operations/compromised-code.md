@@ -87,6 +87,7 @@ a pessoa usa "Esqueci a senha".
    | ------------------------------------------------------------------ | ----------------- |
    | `SESSION_COOKIE_KEYS_JSON`, `SESSION_ACTION_KEYS_JSON`             | Site              |
    | `BFF_SHARED_SECRET`                                                | Site e API juntos |
+   | Certificado do site ([como trocar](./site-certificate.md))         | Site e nginx      |
    | Senha do usuário do site no Dragonfly, usada em `REPLAY_STORE_URL` | Dragonfly e site  |
 
    Se a API também foi atingida, troque `JWT_KEYS_JSON` e `REFRESH_RECOVERY_KEYS_JSON` e siga o

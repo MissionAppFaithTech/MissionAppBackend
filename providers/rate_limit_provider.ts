@@ -1,5 +1,6 @@
 import { failFastConnection } from '#config/redis'
 import { RateLimiter } from '#services/shared/rate_limit/rate_limiter'
+import { validateSiteCertificateConfiguration } from '#utils/site_certificate'
 import { validateRateLimitConfiguration } from '#services/shared/rate_limit/validate_rate_limit_config'
 import env from '#start/env'
 import { closeGracefully } from '#utils/close_gracefully'
@@ -30,6 +31,12 @@ export default class RateLimitProvider {
       appKey: env.get('APP_KEY').release(),
       bffSharedSecret: env.get('BFF_SHARED_SECRET'),
       rateLimitKey: env.get('AUTH_RATE_LIMIT_KEY')?.release(),
+    })
+    validateSiteCertificateConfiguration({
+      nodeEnv: env.get('NODE_ENV'),
+      certificateName: env.get('SITE_CERTIFICATE_NAME'),
+      proxySecret: env.get('PROXY_SHARED_SECRET'),
+      bffSharedSecret: env.get('BFF_SHARED_SECRET'),
     })
   }
 
