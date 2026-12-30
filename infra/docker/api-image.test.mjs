@@ -7,6 +7,8 @@
 import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
+import { readdirSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 
@@ -150,6 +152,17 @@ test('a imagem não leva segredos, testes nem ferramentas, e não roda como root
   for (const name of ['bin', 'node_modules', 'ace.js']) assert.ok(lines.includes(name), name)
   for (const name of lines)
     assert.doesNotMatch(name, /^\.env|^tests|\.(key|pem)$|\/(npm|pnpm|corepack|yarn)$/)
+})
+
+test('leva os textos e as imagens dos e-mails: sem um deles, nenhum e-mail sai', async () => {
+  const resources = join(import.meta.dirname, '..', '..', 'resources')
+  const files = readdirSync(resources, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(resources, join(entry.parentPath, entry.name)))
+  const list = 'cd resources && find . -type f'
+  const { output } = await outcomeOf('run', '--rm', IMAGE, 'sh', '-c', list)
+
+  assert.deepEqual(output.trim().split('\n').sort(), files.map((file) => `./${file}`).sort())
 })
 
 test('sem a configuração, o servidor recusa iniciar', async () => {

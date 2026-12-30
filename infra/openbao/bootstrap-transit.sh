@@ -1,5 +1,6 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+# `sh`, e não `bash`: a imagem do OpenBao não tem bash.
+set -eu
 
 # Provisiona de forma idempotente o Transit Secrets Engine, as duas chaves
 # não-exportáveis (financial e pii), a política de menor privilégio e a role
@@ -10,9 +11,9 @@ set -euo pipefail
 #   - BAO_ADDR (padrão: http://127.0.0.1:8200) e BAO_TOKEN (token admin/setup) exportados
 
 export BAO_ADDR="${BAO_ADDR:-http://127.0.0.1:8200}"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-if [[ -z "${BAO_TOKEN:-}" ]]; then
+if [ -z "${BAO_TOKEN:-}" ]; then
   echo "Erro: exporte BAO_TOKEN com permissão de configuração antes de executar." >&2
   exit 1
 fi

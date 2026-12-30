@@ -629,5 +629,10 @@ flowchart LR
          <td align="left">Imagem Única da API</td>
          <td>🟢 Aceito</td>
       </tr>
+      <tr>
+         <td><a href="./0054-entrada-dos-visitantes-e-ensaio-local.md">ADR-0054</a></td>
+         <td align="left">Entrada dos Visitantes e Ensaio Local</td>
+         <td>🟢 Aceito</td>
+      </tr>
    </tbody>
 </table>

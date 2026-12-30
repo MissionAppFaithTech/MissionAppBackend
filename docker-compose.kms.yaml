@@ -12,8 +12,6 @@ services:
     container_name: ${OPENBAO_CONTAINER_NAME:-missionapp-openbao}
     restart: unless-stopped
     command: ['server', '-config=/openbao/config/config.hcl']
-    cap_add:
-      - IPC_LOCK
     environment:
       - BAO_ADDR=http://127.0.0.1:8200
     ports:

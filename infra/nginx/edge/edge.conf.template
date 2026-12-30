@@ -1,0 +1,181 @@
+# Entrada dos visitantes (ADR-0054): HTTPS, cabeçalhos confiáveis e limites por endereço que valem
+# mesmo com o Dragonfly fora do ar. Quem limita por conta, e-mail e navegador continua sendo a API.
+#
+# A imagem oficial do nginx troca as variáveis em maiúsculas ao iniciar.
+#
+# Se um dia houver uma CDN na frente, $remote_addr passa a ser o dela: configure `set_real_ip_from`
+# antes, ou todos os visitantes dividem o mesmo limite.
+
+# Arquivos do site não contam: uma página pede dezenas deles.
+map $uri $visitor_key {
+  default $binary_remote_addr;
+  ~^/_next/(static|image)(/|$) "";
+  ~^/(flags|icons|images|landing-page|logos)/ "";
+}
+
+map "$request_method $uri" $entry_key {
+  default "";
+  "POST /api/auth/login" $binary_remote_addr;
+  "POST /api/auth/signup" $binary_remote_addr;
+}
+
+# Os mesmos números da API (ADR-0047), porque uma igreja inteira pode dividir um endereço:
+# 60.000 por minuto para ler, e 8.000 para entrar ou cadastrar.
+limit_req_zone $visitor_key zone=visitors:20m rate=1000r/s;
+limit_req_zone $entry_key zone=entry:10m rate=134r/s;
+limit_req_status 429;
+
+# Sem a query: o link de recuperação de senha leva um código de uso único. O log de erros do nginx
+# escreve o pedido inteiro, então só fica o que impede o próprio nginx de funcionar.
+log_format visitors '$remote_addr [$time_iso8601] "$request_method $uri" $status $body_bytes_sent '
+                    'time=$request_time upstream=$upstream_status';
+error_log /dev/stderr crit;
+
+upstream missionapp_site {
+  server ${SITE_UPSTREAM};
+  keepalive 64;
+}
+
+upstream missionapp_media {
+  server ${MEDIA_UPSTREAM};
+  keepalive 16;
+}
+
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_session_cache shared:edge:10m;
+ssl_session_timeout 1d;
+ssl_session_tickets off;
+# Dados antecipados (0-RTT) permitem repetir um pedido.
+ssl_early_data off;
+
+server_tokens off;
+# Quem abre conexões e não termina o pedido não segura o servidor.
+client_header_timeout 10s;
+
+server {
+  listen ${EDGE_HTTP_LISTEN} default_server;
+  server_name _;
+  access_log off;
+  return 308 https://${SITE_HOST}${EDGE_PUBLIC_PORT}$request_uri;
+}
+
+# Um domínio que não é nosso nem completa a conexão.
+server {
+  listen ${EDGE_HTTPS_LISTEN} ssl default_server;
+  http2 on;
+  server_name _;
+  ssl_reject_handshake on;
+}
+
+server {
+  listen ${EDGE_HTTPS_LISTEN} ssl;
+  http2 on;
+  server_name ${SITE_HOST};
+  ssl_certificate /etc/nginx/edge/site.pem;
+  ssl_certificate_key /etc/nginx/edge/site.key;
+  access_log /dev/stdout visitors;
+
+  # As fotos vão direto ao armazenamento: por aqui só passam páginas e JSON.
+  client_max_body_size 1m;
+  client_body_timeout 15s;
+
+  add_header Strict-Transport-Security "max-age=${EDGE_HSTS_SECONDS}" always;
+
+  limit_req zone=visitors burst=500 nodelay;
+  limit_req zone=entry burst=100 nodelay;
+
+  # As regras de script de uma página somam mais de 4 KB, o limite padrão para os headers.
+  proxy_buffer_size 16k;
+  proxy_buffers 8 16k;
+
+  proxy_http_version 1.1;
+  proxy_set_header Connection "";
+  proxy_set_header Host $http_host;
+  # Sempre reescritos: o site confia neles para saber quem visita (ADR-0032).
+  proxy_set_header X-Real-IP $remote_addr;
+  proxy_set_header X-Forwarded-For $remote_addr;
+  proxy_set_header X-Forwarded-Proto https;
+  proxy_set_header X-Forwarded-Host $http_host;
+  proxy_set_header Forwarded "";
+  # Nomes internos: de fora, não valem nada.
+  proxy_set_header x-missionapp-client-ip "";
+  proxy_set_header x-missionapp-bff-secret "";
+  proxy_set_header x-missionapp-shared-read "";
+  proxy_set_header x-middleware-subrequest "";
+  # Uma gravação nunca é repetida, nem quando o site demora ou cai.
+  proxy_next_upstream off;
+  proxy_connect_timeout 5s;
+  proxy_redirect off;
+
+  location / {
+    # As páginas chegam em partes, e cada parte vai na hora.
+    proxy_buffering off;
+    error_page 429 @busy_page;
+    error_page 502 504 = @unavailable_page;
+    proxy_pass http://missionapp_site;
+  }
+
+  location /api/ {
+    error_page 429 @busy_data;
+    error_page 502 504 = @unavailable_data;
+    proxy_pass http://missionapp_site;
+  }
+
+  location @busy_page {
+    internal;
+    default_type 'text/html; charset=utf-8';
+    add_header Retry-After 5 always;
+    add_header Cache-Control no-store always;
+    add_header Content-Security-Policy "default-src 'none'" always;
+    return 429 '<!doctype html><html lang="pt-BR"><meta name="viewport" content="width=device-width"><title>Muitos acessos | MissionApp</title><h1>Muitos acessos ao mesmo tempo</h1><p>Tente novamente em instantes.</p></html>';
+  }
+
+  location @busy_data {
+    internal;
+    default_type 'application/json; charset=utf-8';
+    add_header Retry-After 5 always;
+    add_header Cache-Control no-store always;
+    return 429 '{"message":"Muitas tentativas. Tente novamente em instantes.","code":"E_TOO_MANY_REQUESTS","retryAfterSeconds":5}';
+  }
+
+  location @unavailable_page {
+    internal;
+    default_type 'text/html; charset=utf-8';
+    add_header Retry-After 5 always;
+    add_header Cache-Control no-store always;
+    add_header Content-Security-Policy "default-src 'none'" always;
+    return 503 '<!doctype html><html lang="pt-BR"><meta name="viewport" content="width=device-width"><title>Já voltamos | MissionApp</title><h1>Estamos restabelecendo o acesso</h1><p>Tente novamente em instantes.</p></html>';
+  }
+
+  location @unavailable_data {
+    internal;
+    default_type 'application/json; charset=utf-8';
+    add_header Retry-After 5 always;
+    add_header Cache-Control no-store always;
+    return 503 '{"message":"Estamos restabelecendo o acesso. Tente novamente em instantes.","code":"E_SERVICE_UNAVAILABLE","retryAfterSeconds":5}';
+  }
+}
+
+# Fotos: o endereço já vem assinado pela API, e a assinatura cobre o nome do servidor.
+server {
+  listen ${EDGE_HTTPS_LISTEN} ssl;
+  http2 on;
+  server_name ${MEDIA_HOST};
+  ssl_certificate /etc/nginx/edge/media.pem;
+  ssl_certificate_key /etc/nginx/edge/media.key;
+  # O endereço assinado vale por alguns minutos: também fica fora do log.
+  access_log /dev/stdout visitors;
+  client_max_body_size 11m;
+
+  location / {
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_request_buffering off;
+    proxy_next_upstream off;
+    proxy_pass http://missionapp_media;
+  }
+}

@@ -362,3 +362,31 @@ snyk:
 [group('segurança')]
 snyk-code:
     pnpm dlx snyk@1.1308.3 code test
+
+STACK := "docker compose --env-file infra/stack/.local/stack.env -f infra/stack/compose.yaml"
+
+# Sobe o ensaio local da instalação inteira (docs/operations/local-stack.md)
+[group('stack')]
+stack-up:
+    node infra/stack/prepare.mjs
+    {{STACK}} up -d --build
+
+# Para o ensaio e guarda os dados
+[group('stack')]
+stack-down:
+    {{STACK}} down
+
+# Apaga os dados do ensaio
+[group('stack')]
+stack-reset:
+    {{STACK}} down --volumes
+
+# Logs do ensaio
+[group('stack')]
+stack-logs:
+    {{STACK}} logs -f --tail=100
+
+# Qualquer comando do Compose no ensaio (ex.: just stack ps)
+[group('stack')]
+stack *args:
+    {{STACK}} {{args}}

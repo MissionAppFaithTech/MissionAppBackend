@@ -128,6 +128,11 @@ export default defineConfig({
       pattern: 'resources/views/**/*.edge',
       reloadServer: false,
     },
+    // NOTE: os modelos embutem estas imagens (config/mail.ts); sem elas, nenhum e-mail sai
+    {
+      pattern: 'resources/assets/emails/*',
+      reloadServer: false,
+    },
   ],
 
   hooks: {

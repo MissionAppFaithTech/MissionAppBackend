@@ -1,0 +1,283 @@
+# Ensaio local de uma instalação de verdade (ADR-0054), com dados próprios:
+#
+#   just stack-up      prepara, constrói e sobe tudo
+#   just stack-reset   apaga os dados do ensaio
+#
+# Endereços, só nesta máquina: https://missionapp.localhost:8443 (site) e http://localhost:8025 (e-mails).
+name: missionapp-ensaio
+
+# Disco só de leitura e nenhum privilégio, como na produção.
+x-hardened: &hardened
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+
+x-api: &api
+  <<: *hardened
+  image: missionapp-api
+  env_file: ${STACK_LOCAL}/api.env
+  volumes: ['${STACK_LOCAL}/trusted:/run/trusted:ro']
+  networks: [data, media, mail]
+
+x-worker: &worker
+  <<: *api
+  restart: unless-stopped
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+
+x-once: &once
+  <<: *api
+  restart: 'no'
+
+services:
+  postgres:
+    image: postgres:19.0-alpine3.23
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: missionapp
+      POSTGRES_PASSWORD: ${STACK_DB_PASSWORD}
+      POSTGRES_DB: missionapp
+    volumes: ['postgres:/var/lib/postgresql']
+    networks: [data]
+    healthcheck:
+      # Pela rede: durante a preparação ele só responde pelo socket
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'missionapp']
+      interval: 2s
+      retries: 30
+
+  dragonfly:
+    image: docker.dragonflydb.io/dragonflydb/dragonfly:v1.39.0
+    restart: unless-stopped
+    command:
+      - --aclfile=/run/acl/users.acl
+      - --maxmemory=512m
+      - --proactor_threads=2
+      - --dir=/data
+      - --dbfilename=dump
+      # Exigido pelos scripts do BullMQ
+      - --default_lua_flags=allow-undeclared-keys
+    environment:
+      REDISCLI_AUTH: ${STACK_REDIS_PASSWORD}
+    volumes: ['dragonfly:/data', '${STACK_LOCAL}/acl:/run/acl:ro']
+    networks: [data, replay]
+    healthcheck: &dragonfly-check
+      test: ['CMD-SHELL', 'redis-cli ping | grep -q PONG']
+      interval: 2s
+      retries: 30
+
+  # Só guarda qual renovação ainda vale: sem disco, de propósito (ADR-0049)
+  dragonfly-auth:
+    image: docker.dragonflydb.io/dragonflydb/dragonfly:v1.39.0
+    restart: unless-stopped
+    command:
+      - --requirepass=${STACK_REFRESH_WRITER_PASSWORD}
+      - --maxmemory=256m
+      - --proactor_threads=1
+      - --dbfilename=
+    environment:
+      REDISCLI_AUTH: ${STACK_REFRESH_WRITER_PASSWORD}
+    networks: [data]
+    healthcheck: *dragonfly-check
+
+  minio:
+    image: pgsty/minio:RELEASE.2026-04-17T00-00-00Z
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${STACK_S3_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${STACK_S3_SECRET_KEY}
+    volumes: ['minio:/data']
+    networks: [media]
+    healthcheck:
+      test: ['CMD', 'curl', '-fs', 'http://127.0.0.1:9000/minio/health/live']
+      interval: 2s
+      retries: 30
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.4.2
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: 'false'
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes: ['elasticsearch:/usr/share/elasticsearch/data']
+    networks: [data]
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fs http://127.0.0.1:9200/_cluster/health > /dev/null']
+      interval: 3s
+      retries: 40
+
+  openbao:
+    image: quay.io/openbao/openbao:2.2.2
+    restart: unless-stopped
+    command: ['server', '-config=/openbao/config/config.hcl']
+    volumes: ['../openbao/config.hcl:/openbao/config/config.hcl:ro', 'openbao:/openbao/file']
+    networks: [data]
+
+  # Fechado a cada início, como todo cofre: este passo o abre.
+  openbao-setup:
+    image: quay.io/openbao/openbao:2.2.2
+    entrypoint: ['sh', '/setup/openbao-setup.sh']
+    environment:
+      VAULT_ROLE_ID: ${STACK_VAULT_ROLE_ID}
+      VAULT_SECRET_ID: ${STACK_VAULT_SECRET_ID}
+    volumes:
+      - ./openbao-setup.sh:/setup/openbao-setup.sh:ro
+      - ../openbao/bootstrap-transit.sh:/setup/bootstrap-transit.sh:ro
+      - ../openbao/policy-missionapp-api.hcl:/setup/policy-missionapp-api.hcl:ro
+      - openbao-keys:/keys
+    networks: [data]
+    depends_on: { openbao: { condition: service_started } }
+
+  # Uma vez, antes de a versão nova entrar (ADR-0053)
+  migrate:
+    <<: *once
+    build: { context: ../.. }
+    command: ['node', 'ace.js', 'migration:run', '--force', '--no-schema-generate']
+    depends_on:
+      postgres: { condition: service_healthy }
+      dragonfly: { condition: service_healthy }
+      openbao-setup: { condition: service_completed_successfully }
+
+  create-admin:
+    <<: *once
+    command: ['node', '/app/create-admin.mjs']
+    volumes:
+      - ${STACK_LOCAL}/trusted:/run/trusted:ro
+      - ./create-admin.mjs:/app/create-admin.mjs:ro
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  search-index:
+    <<: *once
+    command: ['node', 'ace.js', 'search:reindex-catalogs']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      elasticsearch: { condition: service_healthy }
+
+  storage-setup:
+    <<: *once
+    command: ['node', 'ace.js', 'storage:setup']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      edge: { condition: service_healthy }
+
+  api:
+    <<: *api
+    restart: unless-stopped
+    networks: [data, media, mail, api]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      dragonfly-auth: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3333/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      retries: 20
+
+  queue-workers: { <<: *worker, command: ['node', 'ace.js', 'queue:workers'] }
+  counters-sync: { <<: *worker, command: ['node', 'ace.js', 'queue:counters-sync'] }
+  auth-cleanup: { <<: *worker, command: ['node', 'ace.js', 'queue:auth-cleanup'] }
+  media-cleanup: { <<: *worker, command: ['node', 'ace.js', 'queue:media-assets-cleanup'] }
+  security-notifications:
+    { <<: *worker, command: ['node', 'ace.js', 'queue:security-notifications'] }
+
+  # Entre o site e a API: confere o certificado do site (ADR-0052)
+  channel:
+    image: nginx:1.31.11-alpine
+    restart: unless-stopped
+    # Sem a página padrão da imagem: só vale a nossa configuração
+    tmpfs: [/etc/nginx/conf.d]
+    environment:
+      API_UPSTREAM: api:3333
+      CHANNEL_LISTEN: 8443
+      PROXY_SHARED_SECRET: ${STACK_PROXY_SHARED_SECRET}
+    volumes:
+      ['../nginx/templates:/etc/nginx/templates:ro', '${STACK_LOCAL}/channel:/etc/nginx/channel:ro']
+    networks:
+      api: {}
+      channel: { aliases: [api.internal] }
+    depends_on: { api: { condition: service_healthy } }
+
+  site:
+    <<: *hardened
+    image: missionapp-site
+    build:
+      context: ${SITE_DIR:-../../../MissionAppFrontend}
+      args:
+        NEXT_PUBLIC_SITE_URL: https://${STACK_HOST}:${STACK_PORT}
+        NEXT_PUBLIC_SECURITY_ENVELOPE_KEY_PINS: ${STACK_ENVELOPE_PIN}
+    restart: unless-stopped
+    env_file: ${STACK_LOCAL}/site.env
+    tmpfs: ['/tmp', '/app/.next/cache:uid=1000,gid=1000']
+    volumes:
+      - ${STACK_LOCAL}/site-channel:/run/channel:ro
+      - ${STACK_LOCAL}/trusted:/run/trusted:ro
+    networks: [channel, replay, visitors, media]
+
+  # A única porta de entrada
+  edge:
+    image: nginx:1.31.11-alpine
+    restart: unless-stopped
+    # Sem a página padrão da imagem: só vale a nossa configuração
+    tmpfs: [/etc/nginx/conf.d]
+    environment:
+      SITE_HOST: ${STACK_HOST}
+      SITE_UPSTREAM: site:3000
+      MEDIA_HOST: media.${STACK_HOST}
+      MEDIA_UPSTREAM: minio:9000
+      EDGE_HTTPS_LISTEN: ${STACK_PORT}
+      EDGE_HTTP_LISTEN: 8080
+      EDGE_PUBLIC_PORT: ':${STACK_PORT}'
+      # Curto de propósito: o navegador lembra disto mesmo depois de o ensaio acabar
+      EDGE_HSTS_SECONDS: 60
+    ports: ['127.0.0.1:${STACK_PORT}:${STACK_PORT}', '127.0.0.1:8080:8080']
+    volumes: ['../nginx/edge:/etc/nginx/templates:ro', '${STACK_LOCAL}/edge:/etc/nginx/edge:ro']
+    networks:
+      visitors: {}
+      media: { aliases: ['media.${STACK_HOST}'] }
+    depends_on:
+      site: { condition: service_started }
+      minio: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'nc', '-z', '127.0.0.1', '${STACK_PORT}']
+      interval: 2s
+      retries: 30
+
+  # Os e-mails da API param aqui
+  mail-bridge:
+    <<: *hardened
+    image: missionapp-api
+    restart: unless-stopped
+    command: ['node', '/app/mail-bridge.mjs']
+    volumes: ['./mail-bridge.mjs:/app/mail-bridge.mjs:ro']
+    networks: [mail]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  mailpit:
+    image: axllent/mailpit:v1.35.0
+    restart: unless-stopped
+    ports: ['127.0.0.1:8025:8025']
+    networks: [mail, mailbox]
+
+volumes:
+  postgres:
+  dragonfly:
+  minio:
+  elasticsearch:
+  openbao:
+  openbao-keys:
+
+# Cada serviço só alcança o que usa. `internal`: sem saída para a internet.
+networks:
+  data: { internal: true }
+  api: { internal: true }
+  channel: { internal: true }
+  replay: { internal: true }
+  media: { internal: true }
+  mail: { internal: true }
+  visitors:
+  mailbox:
