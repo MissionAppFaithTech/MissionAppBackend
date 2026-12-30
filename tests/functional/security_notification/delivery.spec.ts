@@ -232,6 +232,9 @@ test.group('Avisos de segurança - reserva entre processos', () => {
     // Fora de transação de teste: cada despacho usa a própria conexão.
     const created = await settleAll(Array.from({ length: 6 }, () => recordPasswordChanged()))
     const ids = created.map(({ id }) => id)
+    // Primeiros da fila: avisos deixados por outros testes não ocupam o lote deles
+    const nextAttemptAt = DateTime.now().minus({ years: 1 }).toSQL()
+    await SecurityNotification.query().whereIn('id', ids).update({ nextAttemptAt })
     cleanup(async () => {
       await SecurityNotification.query().whereIn('id', ids).delete()
       for (const { user, id } of created) {
