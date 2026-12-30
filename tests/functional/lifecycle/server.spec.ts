@@ -139,6 +139,25 @@ test.group('Ciclo de vida - servidor HTTP', (group) => {
     }
   })
 
+  test('avisa no log a queda de cada Dragonfly, e a volta', async ({ assert }) => {
+    await eachCase(['dragonfly', 'writer'] as const, String, async (dependency, cleanup) => {
+      const { proxy, env } = await proxyFor(dependency, cleanup)
+      const { app, becomes } = await startServer(cleanup, env)
+      assert.isTrue(await becomes('ready', 200))
+      assert.notInclude(app.output, 'service_')
+
+      await proxy.refuse()
+      assert.isTrue(await app.prints('service_down', 10_000))
+      assert.isTrue(await app.prints('service_still_down', 15_000))
+      await proxy.restore()
+      assert.isTrue(await app.prints('service_back', 15_000))
+      // A mesma instância continua no ar: a rede caiu, e ninguém precisa entrar de novo
+      assert.notInclude(app.output, 'service_restarted')
+      const stopped = await app.stop()
+      assert.equal(stopped.code, 0)
+    })
+  })
+
   test('encerra dentro do prazo com qualquer serviço parado ou travado', async ({ assert }) => {
     const cases = [...CRITICAL.map(({ dependency }) => dependency), ...OPTIONAL].flatMap(
       (dependency) => (['refuse', 'freeze'] as const).map((fault) => ({ dependency, fault }))

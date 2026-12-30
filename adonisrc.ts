@@ -61,6 +61,7 @@ export default defineConfig({
     () => import('#providers/cache_provider'),
     () => import('#providers/rate_limit_provider'),
     () => import('#providers/session_provider'),
+    () => import('#providers/service_monitor_provider'),
     () => import('#providers/crypto_provider'),
     () => import('#providers/elasticsearch_provider'),
     () => import('@adonisjs/mail/mail_provider'),

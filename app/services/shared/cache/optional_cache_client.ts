@@ -1,9 +1,7 @@
 import { CacheClient } from '#services/shared/cache/cache_client'
-import { infoNumber } from '#utils/dragonfly_info'
+import type { DragonflyVitals } from '#types/services/shared/service_monitor'
+import { readDragonflyVitals } from '#utils/dragonfly_vitals'
 import type { Redis } from 'ioredis'
-import { randomUUID } from 'node:crypto'
-
-const PROBE_TTL_SECONDS = 10
 
 /**
  * `CacheClient` em conexão que falha rápido (`failFastConnection`), para leituras
@@ -20,16 +18,11 @@ export class OptionalCacheClient extends CacheClient {
   }
 
   /**
-   * Grava e lê de verdade, porque um Dragonfly cheio ou travado ainda responde a `PING`.
-   *
-   * @returns Segundos desde que o Dragonfly iniciou.
-   * @throws {Error} Ele não responde a tempo, ou não devolve o que foi gravado.
+   * @returns O que o Dragonfly conta sobre si, depois de gravar e ler de verdade.
+   * @throws {Error} Ele não responde a tempo.
    */
-  async probe(): Promise<number> {
-    const key = `health:probe:${randomUUID()}`
-    await this.#connection.set(key, '1', 'EX', PROBE_TTL_SECONDS)
-    if ((await this.#connection.getdel(key)) !== '1') throw new Error('gravação perdida')
-    return infoNumber(await this.#connection.info('server'), 'uptime_in_seconds')
+  async vitals(): Promise<DragonflyVitals> {
+    return readDragonflyVitals(this.#connection)
   }
 
   /** Fecha a conexão sem falhar quando o Dragonfly já está fora do ar. */

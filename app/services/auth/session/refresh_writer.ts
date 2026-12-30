@@ -18,6 +18,8 @@ import type {
   SecretStatus,
 } from '#types/services/auth/session'
 import type { MemoryUsage } from '#types/services/shared/memory_guard'
+import type { DragonflyVitals } from '#types/services/shared/service_monitor'
+import { readDragonflyVitals } from '#utils/dragonfly_vitals'
 import { memoryUsageOf } from '#utils/memory_usage'
 import logger from '@adonisjs/core/services/logger'
 import { ReplyError } from 'ioredis'
@@ -292,6 +294,23 @@ export class RefreshWriter {
    */
   async memoryUsage(): Promise<MemoryUsage> {
     return memoryUsageOf(await this.#run(() => this.#redis.info('memory')))
+  }
+
+  /**
+   * @returns O que o escritor conta sobre si, depois de gravar e ler de verdade.
+   * @throws {AuthUnavailableException} Escritor fora do ar.
+   */
+  async vitals(): Promise<DragonflyVitals> {
+    return this.#run(() => readDragonflyVitals(this.#redis))
+  }
+
+  /**
+   * @returns Quantas chaves o escritor guarda: uma por sessão que ainda pode ser renovada,
+   *   e mais as poucas cópias de recuperação e bloqueios do momento.
+   * @throws {AuthUnavailableException} Escritor fora do ar.
+   */
+  async size(): Promise<number> {
+    return this.#run(() => this.#redis.dbsize())
   }
 
   /** Encerra a conexão (desligamento do processo). */

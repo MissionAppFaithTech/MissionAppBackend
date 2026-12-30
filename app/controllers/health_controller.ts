@@ -69,7 +69,10 @@ export default class HealthController {
         .catch(() => false),
       // NOTE: a conexão que falha rápido: a comum espera o Dragonfly voltar, e a sonda
       // ficaria sem resposta justamente quando precisa avisar
-      optionalCache.probe().catch(() => null),
+      optionalCache
+        .vitals()
+        .then(({ uptimeSeconds }) => uptimeSeconds)
+        .catch(() => null),
       checkKmsHealth(),
       checkSessionWriter(),
       checkRecoveryKeys(),
