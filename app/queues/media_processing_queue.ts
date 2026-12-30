@@ -1,3 +1,4 @@
+import { QUEUE_RETRY_OPTIONS } from '#constants/queue'
 import { bullMQConnection } from '#config/redis'
 import type {
   DELETE_MEDIA_ASSETS_JOB_NAME,
@@ -24,5 +25,5 @@ export const mediaProcessingQueue = new Queue<
   connection: bullMQConnection,
   // NOTE: falha transitória do storage não pode virar arquivo órfão ou asset
   // preso em PROCESSING — os dois jobs são idempotentes, então retentar é seguro
-  defaultJobOptions: { attempts: 5, backoff: { type: 'exponential', delay: 5000 } },
+  defaultJobOptions: QUEUE_RETRY_OPTIONS,
 })

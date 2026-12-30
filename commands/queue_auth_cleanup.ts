@@ -1,3 +1,4 @@
+import { SCHEDULED_JOB_OPTIONS } from '#constants/queue'
 import { purgeCredentialAttempts } from '#jobs/auth/purge_credential_attempts_job'
 import { purgeEnvelopeUses } from '#jobs/auth/purge_envelope_uses_job'
 import { bullMQConnection } from '#config/redis'
@@ -29,7 +30,11 @@ export default class QueueAuthCleanup extends BaseCommand {
     // `.add()` (ver JobSchedulerJobOptions); `upsertJobScheduler` é idempotente
     // pelo id do scheduler, então reiniciar o worker não cria entradas
     // duplicadas na fila.
-    await queue.upsertJobScheduler(JOB_NAME, { pattern: CLEANUP_CRON_SCHEDULE }, { name: JOB_NAME })
+    await queue.upsertJobScheduler(
+      JOB_NAME,
+      { pattern: CLEANUP_CRON_SCHEDULE },
+      { name: JOB_NAME, opts: SCHEDULED_JOB_OPTIONS }
+    )
 
     const worker = new Worker(
       QUEUE_NAME,
