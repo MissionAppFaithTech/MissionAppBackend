@@ -227,12 +227,12 @@ test.group('Ciclo de vida - sessões (ADR-0049)', (group) => {
     assert.equal(supporter.user.loginAttempts, 0)
   })
 
-  test('com o PostgreSQL parado, nada é gravado nem mostrado, e a sessão continua depois', async ({
+  test('com o PostgreSQL parado ou travado, nada é gravado nem mostrado, e a sessão continua depois', async ({
     assert,
     cleanup,
   }) => {
     const { proxy, env } = await proxyFor('postgres', cleanup)
-    const { port, becomes } = await startServer(cleanup, env)
+    const { port, becomes } = await startServer(cleanup, { ...env, DB_QUERY_TIMEOUT_MS: '1000' })
     assert.isTrue(await becomes('ready', 200))
     const browser = new RemoteBrowser(port)
     const missionary = track(await createActiveMissionary())
@@ -247,28 +247,31 @@ test.group('Ciclo de vida - sessões (ADR-0049)', (group) => {
     }
     const { id: missionaryId } = await Missionary.findByOrFail('userId', missionary.user.id)
 
-    await proxy.refuse()
+    // NOTE: travado, o cliente do teste desiste em 10 s; a API precisa desistir antes
+    for (const fault of ['refuse', 'freeze'] as const) {
+      await proxy[fault]()
 
-    const answers = {
-      'o feed do apoiador': await browser.as(reader, 'GET', '/feed'),
-      'os dados da conta': await browser.as(owner, 'GET', '/account/profile'),
-      'os dados de doação': await browser.as(owner, 'GET', '/missionaries/donation-settings'),
-      'a troca do Pix': await browser.as(owner, 'PATCH', '/missionaries/donation-settings', pix),
-      'uma postagem': await browser.as(owner, 'POST', '/posts', { content: 'Não grava' }),
-      'a entrada': await browser.signIn(missionary),
-      'encerrar todas': await browser.endAll(owner),
-    }
-    for (const [what, { status, body }] of Object.entries(answers)) {
-      assert.isAtLeast(status, 500, `${what}: ${JSON.stringify(body)}`)
-      assert.notProperty(body, 'data', what)
-    }
+      const answers = {
+        'o feed do apoiador': await browser.as(reader, 'GET', '/feed'),
+        'os dados da conta': await browser.as(owner, 'GET', '/account/profile'),
+        'os dados de doação': await browser.as(owner, 'GET', '/missionaries/donation-settings'),
+        'a troca do Pix': await browser.as(owner, 'PATCH', '/missionaries/donation-settings', pix),
+        'uma postagem': await browser.as(owner, 'POST', '/posts', { content: 'Não grava' }),
+        'a entrada': await browser.signIn(missionary),
+        'encerrar todas': await browser.endAll(owner),
+      }
+      for (const [what, { status, body }] of Object.entries(answers)) {
+        assert.isAtLeast(status, 500, `${fault}: ${what} ${JSON.stringify(body)}`)
+        assert.notProperty(body, 'data', `${fault}: ${what}`)
+      }
 
-    await proxy.restore()
-    assert.isTrue(await becomes('ready', 200))
-    const after = await browser.as(owner, 'GET', '/missionaries/donation-settings')
-    assert.equal(after.status, 200, 'a sessão continua valendo')
-    assert.deepEqual(after.body.data.donationSettings, saved)
-    assert.isEmpty(await Post.query().where({ missionaryId }))
+      await proxy.restore()
+      assert.isTrue(await becomes('ready', 200))
+      const after = await browser.as(owner, 'GET', '/missionaries/donation-settings')
+      assert.equal(after.status, 200, `${fault}: a sessão continua valendo`)
+      assert.deepEqual(after.body.data.donationSettings, saved, fault)
+      assert.isEmpty(await Post.query().where({ missionaryId }), fault)
+    }
   })
 
   test('sem o Dragonfly principal, quem já entrou lê, curte e segue normalmente', async ({

@@ -38,7 +38,14 @@ A questão central é: **o que continua funcionando em cada queda, e como voltar
 - As linhas são bloqueadas sempre na ordem do id: duas pessoas que se seguem ao mesmo tempo não travam uma à outra.
 - Cada réplica aplica na memória o limite normal de cada pessoa. O de um endereço continua em 10%, porque ele se espalha por todas as réplicas. Isto substitui, para pessoas e sessões, os 10% do [ADR-0047](./0047-limites-de-producao-e-capacidade-de-senha.md).
 
-### 3. A volta
+### 3. PostgreSQL travado
+
+- Um banco parado recusa na hora. Um banco travado aceita a consulta e não responde. Por isso cada consulta de um pedido HTTP desiste em **10 segundos** (`DB_QUERY_TIMEOUT_MS`), e a pessoa pode tentar de novo. No meio de uma transação, desfazê-la também espera: o pedido pode levar até o dobro.
+- O PostgreSQL cancela a consulta no mesmo prazo, para ela não terminar depois de recusada.
+- Uma conexão só volta a ser usada se já respondeu tudo e não tem transação aberta. Se a rede volta, a que travou pode acordar com a transação de outro pedido, e é descartada.
+- Workers, migrations e comandos não têm limite: suas consultas podem ser longas.
+
+### 4. A volta
 
 - Depois de reiniciar, a instância principal não sabe quais pedidos assinados já foram usados. O que é assinado espera até ela completar **65 segundos** no ar: os 60 da validade desses números e 5 de diferença entre relógios.
 - A espera é calculada pelo tempo de atividade que o próprio Dragonfly informa. Réplica nenhuma precisa lembrar de nada, e uma recém-iniciada chega à mesma conclusão. Se só a rede caiu, a volta é imediata.
@@ -46,7 +53,7 @@ A questão central é: **o que continua funcionando em cada queda, e como voltar
 - O escritor não tem disco. Se reiniciar, as sessões não podem mais ser renovadas, e cada pessoa entra de novo quando o acesso dela vencer. Trocar `REFRESH_WRITER_EPOCH` encerra todas na hora, e `sessions:end-epoch` registra esse fim no banco.
 - As duas instâncias reiniciam sozinhas.
 
-### 4. Acompanhamento
+### 5. Acompanhamento
 
 - Cada servidor confere as duas a cada 2 segundos, gravando e lendo de verdade. Três falhas em 5 segundos são uma queda; três respostas seguidas são a volta.
 - O log recebe os avisos (com `alert: true` quando alguém precisa agir) e, a cada minuto, as medidas. Nenhum dado de pessoa aparece neles.
