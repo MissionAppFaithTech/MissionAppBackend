@@ -614,5 +614,10 @@ flowchart LR
          <td align="left">Chave do Navegador e Recuperação da Renovação</td>
          <td>🟢 Aceito</td>
       </tr>
+      <tr>
+         <td><a href="./0051-funcionamento-durante-quedas-e-retomada.md">ADR-0051</a></td>
+         <td align="left">Funcionamento Durante Quedas e Retomada</td>
+         <td>🟢 Aceito</td>
+      </tr>
    </tbody>
 </table>

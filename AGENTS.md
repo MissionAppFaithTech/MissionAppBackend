@@ -573,6 +573,7 @@ The table below lists only the ADRs that directly affect daily code decisions â€
 | Primary key strategy  | ADR-0021 (UUID v7, all tables without exception)                          |
 | Model mixin pattern   | ADR-0022 (compose(), never @column on Model)                              |
 | Authentication        | ADR-0049, ADR-0050 (single-use, signed sessions; routes declare `access`) |
+| Outages               | ADR-0051 (what keeps working without each Dragonfly, readiness by part)   |
 | JSDoc convention      | ADR-0024 (selective, why-focused documentation)                           |
 | Controller & routing  | ADR-0025 (5 standard methods, dedicated controllers, nesting rules)       |
 | Query filters         | ADR-0026 (adonis-lucid-filter, filter class per model)                    |

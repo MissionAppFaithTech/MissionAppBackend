@@ -1,5 +1,6 @@
 import { SecurityNotificationStatus } from '#enums/security_notification/security_notification_status'
 import { sessionEngine } from '#services/auth/session/session_engine'
+import { serviceCounters } from '#services/shared/service_counters'
 import type { ServiceMonitor } from '#services/shared/service_monitor'
 import { settleAll } from '#utils/settle_all'
 import logger from '@adonisjs/core/services/logger'
@@ -45,6 +46,7 @@ export class ServiceMeasures {
         sessions,
         lockedAccounts: holds?.length ?? null,
         emailDelaySeconds: emailDelay,
+        counts: serviceCounters.take(),
       },
       'service measures'
     )

@@ -9,7 +9,7 @@ export type ServiceChecks = {
 }
 
 /** Partes do sistema que podem parar separadamente. */
-export type ServiceFunctions = {
+type ServiceFunctions = {
   publicPages: boolean
   reading: boolean
   /** Tudo o que o navegador assina: publicar, alterar a conta, entrar, renovar. */
