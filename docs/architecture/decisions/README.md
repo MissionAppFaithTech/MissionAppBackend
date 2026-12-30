@@ -624,5 +624,10 @@ flowchart LR
          <td align="left">Certificado entre o Site e a API</td>
          <td>🟢 Aceito</td>
       </tr>
+      <tr>
+         <td><a href="./0053-imagem-unica-da-api.md">ADR-0053</a></td>
+         <td align="left">Imagem Única da API</td>
+         <td>🟢 Aceito</td>
+      </tr>
    </tbody>
 </table>
