@@ -7,4 +7,6 @@ export enum SessionRevocationReason {
   REFRESH_INCIDENT = 'REFRESH_INCIDENT',
   /** A resposta de uma renovação se perdeu e já não podia ser entregue. */
   RECOVERY_EXPIRED = 'RECOVERY_EXPIRED',
+  /** O escritor perdeu os dados, e a época dele foi trocada. */
+  EPOCH_ENDED = 'EPOCH_ENDED',
 }
