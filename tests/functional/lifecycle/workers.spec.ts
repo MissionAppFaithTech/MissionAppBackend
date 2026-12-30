@@ -19,6 +19,7 @@ const COMMANDS = [
   'queue:workers',
   'queue:counters-sync',
   'queue:auth-cleanup',
+  'queue:media-assets-cleanup',
   'queue:security-notifications',
 ] as const
 
@@ -74,6 +75,34 @@ test.group('Ciclo de vida - workers', (group) => {
       assert.isNotNull(stopped.code ?? stopped.signal, app.output.slice(-1500))
       assert.isBelow(stopped.ms, STOP_GRACE_MS)
     })
+  })
+
+  test('as limpezas agendadas fazem o trabalho e não deixam o job no Dragonfly', async ({
+    assert,
+  }) => {
+    const cases = [
+      { command: 'queue:auth-cleanup', name: 'auth-cleanup', done: 'removidos: ' },
+      { command: 'queue:media-assets-cleanup', name: 'media-assets-cleanup', done: 'removidos: ' },
+    ]
+    await eachCase(
+      cases,
+      ({ name }) => name,
+      async ({ command, name, done }, cleanup) => {
+        const queue = new Queue(name, { connection: bullMQConnection })
+        cleanup(() => queue.close())
+        const { app, listening } = startWorker(command, cleanup)
+        assert.isTrue(await listening(), app.output.slice(-1500))
+
+        // O mesmo job que o agendamento cria, sem esperar a madrugada
+        const [scheduler] = await queue.getJobSchedulers()
+        const { opts } = scheduler.template!
+        const job = await queue.add(scheduler.name, {}, opts)
+
+        assert.isTrue(await app.prints(done), app.output.slice(-1500))
+        const removed = async () => (await queue.getJob(job.id!)) === undefined
+        assert.isTrue(await eventually(removed), 'o job terminado continua guardado')
+      }
+    )
   })
 
   test('encerram com o PostgreSQL travado', async ({ assert }) => {

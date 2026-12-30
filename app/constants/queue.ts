@@ -10,6 +10,13 @@ export const QUEUE_RETRY_OPTIONS = {
   removeOnFail: { age: 24 * 60 * 60, count: 500 },
 } as const
 
+/** Opções das tarefas agendadas: a próxima execução já é a nova tentativa. */
+export const SCHEDULED_JOB_OPTIONS = {
+  attempts: 1,
+  removeOnComplete: true,
+  removeOnFail: 100,
+} as const
+
 /**
  * Opções para filas que trafegam PII cifrada ou tokens temporários (ex.:
  * `emailQueue` com e-mails e links de reset de senha — ADR-0046): limpa

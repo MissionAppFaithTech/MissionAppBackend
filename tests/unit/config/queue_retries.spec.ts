@@ -1,3 +1,4 @@
+import { mediaProcessingQueue } from '#queues/media_processing_queue'
 import { QUEUE_RETRY_OPTIONS, SENSITIVE_QUEUE_JOB_OPTIONS } from '#constants/queue'
 import { emailQueue } from '#queues/email_queue'
 import { searchIndexingQueue } from '#queues/search_indexing_queue'
@@ -23,5 +24,13 @@ test.group('Filas - tentativas padrão e limpeza de PII', () => {
       searchIndexingQueue.defaultJobOptions.removeOnFail,
       QUEUE_RETRY_OPTIONS.removeOnFail
     )
+  })
+
+  test('nenhuma fila guarda para sempre os jobs que já terminaram', ({ assert }) => {
+    for (const queue of [emailQueue, searchIndexingQueue, mediaProcessingQueue]) {
+      const { removeOnComplete, removeOnFail } = queue.defaultJobOptions
+      assert.isTrue(removeOnComplete, queue.name)
+      assert.isOk(removeOnFail, queue.name)
+    }
   })
 })

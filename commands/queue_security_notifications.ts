@@ -1,3 +1,4 @@
+import { SCHEDULED_JOB_OPTIONS } from '#constants/queue'
 import { bullMQConnection } from '#config/redis'
 import {
   DISPATCH_SECURITY_NOTIFICATIONS_JOB_NAME,
@@ -16,7 +17,6 @@ import type { CommandOptions } from '@adonisjs/core/types/ace'
 import { Queue, Worker } from 'bullmq'
 
 // NOTE: o despacho roda a cada 5s; sem remoção automática o histórico cresceria sem limite
-const JOB_OPTIONS = { removeOnComplete: true, removeOnFail: 100, attempts: 1 }
 
 export default class QueueSecurityNotifications extends BaseCommand {
   static commandName = 'queue:security-notifications'
@@ -37,12 +37,12 @@ export default class QueueSecurityNotifications extends BaseCommand {
     await queue.upsertJobScheduler(
       DISPATCH_SECURITY_NOTIFICATIONS_JOB_NAME,
       { every: SECURITY_NOTIFICATION_DISPATCH_INTERVAL_MS },
-      { name: DISPATCH_SECURITY_NOTIFICATIONS_JOB_NAME, opts: JOB_OPTIONS }
+      { name: DISPATCH_SECURITY_NOTIFICATIONS_JOB_NAME, opts: SCHEDULED_JOB_OPTIONS }
     )
     await queue.upsertJobScheduler(
       PURGE_SECURITY_NOTIFICATIONS_JOB_NAME,
       { pattern: SECURITY_NOTIFICATION_PURGE_CRON_SCHEDULE },
-      { name: PURGE_SECURITY_NOTIFICATIONS_JOB_NAME, opts: JOB_OPTIONS }
+      { name: PURGE_SECURITY_NOTIFICATIONS_JOB_NAME, opts: SCHEDULED_JOB_OPTIONS }
     )
 
     const worker = new Worker(
