@@ -1,0 +1,151 @@
+# O que precisa de alguém (ADR-0055). `summary` é o assunto do e-mail; `action` diz o que fazer.
+groups:
+  - name: fora-do-ar
+    rules:
+      - alert: ApiForaDoAr
+        # `absent`: sem nenhuma réplica, o endereço some, e `up` não existe
+        expr: up{job="api"} == 0 or absent(up{job="api"})
+        for: 30s
+        annotations:
+          summary: 'A API não responde'
+          action: 'Veja o container e o log da API.'
+          guide: docs/operations/process-lifecycle.md
+      - alert: PostgresForaDoAr
+        expr: missionapp_service_up{service="database"} == 0
+        for: 15s
+        annotations:
+          summary: 'O PostgreSQL não responde'
+          action: 'Veja o container, o disco e as conexões. Sem ele, nada na API funciona.'
+          guide: docs/operations/outages-and-sessions.md
+      - alert: KmsForaDoAr
+        expr: missionapp_service_up{service="kms"} == 0
+        for: 1m
+        annotations:
+          summary: 'O cofre de chaves não responde'
+          action: 'Veja se ele foi reiniciado e está fechado. Sem ele, nada na API funciona.'
+          guide: docs/operations/kms-and-vps-vks-runbook.md
+      - alert: DragonflyForaDoAr
+        expr: missionapp_service_up{service="main"} == 0
+        for: 15s
+        annotations:
+          summary: 'O Dragonfly principal não responde'
+          action: 'Veja o container e a rede. Ninguém consegue entrar nem publicar.'
+          guide: docs/operations/outages-and-sessions.md
+      - alert: EscritorForaDoAr
+        expr: missionapp_service_up{service="sessionWriter"} == 0
+        for: 15s
+        annotations:
+          summary: 'O Dragonfly das sessões não responde'
+          action: 'Veja o container e a rede. Ninguém consegue entrar, renovar ou encerrar sessões.'
+          guide: docs/operations/outages-and-sessions.md
+
+      - alert: SiteForaDoAr
+        expr: missionapp_site_up == 0
+        for: 30s
+        annotations:
+          summary: 'O site não responde'
+          action: 'Veja o container e o log do site.'
+          guide: docs/operations/deploy.md
+
+  - name: dragonfly
+    rules:
+      - alert: DragonflyReiniciou
+        # Já esteve no ar por mais tempo: a primeira subida não é um reinício
+        expr: >-
+          max by (service) (missionapp_dragonfly_uptime_seconds) < 300
+          and max by (service) (missionapp_dragonfly_uptime_seconds)
+          < max by (service) (max_over_time(missionapp_dragonfly_uptime_seconds[1h]))
+        annotations:
+          summary: 'Um Dragonfly reiniciou ({{ $labels.service }})'
+          action: 'Descubra por quê. Se foi o das sessões, siga "O escritor perdeu os dados".'
+          guide: docs/operations/outages-and-sessions.md
+      - alert: DragonflyLento
+        expr: missionapp_dragonfly_latency_seconds > 0.1
+        for: 1m
+        annotations:
+          summary: 'Um Dragonfly está lento ({{ $labels.service }})'
+          action: 'Veja o processador e a rede.'
+          guide: docs/operations/outages-and-sessions.md
+      - alert: DragonflyPerdeuChaves
+        expr: increase(missionapp_dragonfly_evicted_keys_total[10m]) > 0
+        annotations:
+          summary: 'Um Dragonfly descartou dados por falta de memória ({{ $labels.service }})'
+          action: 'Aumente a memória e confira se o despejo está desligado.'
+          guide: docs/operations/dragonfly-memory.md
+      - alert: DragonflyRecusouEscritas
+        expr: increase(missionapp_dragonfly_refused_writes_total[10m]) > 0
+        annotations:
+          summary: 'Um Dragonfly está cheio e recusou gravações ({{ $labels.service }})'
+          action: 'Aumente a memória.'
+          guide: docs/operations/dragonfly-memory.md
+      - alert: DragonflyMemoria70
+        expr: missionapp_dragonfly_memory_used_bytes / missionapp_dragonfly_memory_max_bytes >= 0.7 < 0.8
+        for: 1m
+        annotations:
+          summary: 'Um Dragonfly passou de 70% da memória ({{ $labels.service }})'
+          action: 'Acompanhe o crescimento.'
+          guide: docs/operations/dragonfly-memory.md
+      - alert: DragonflyMemoria80
+        expr: missionapp_dragonfly_memory_used_bytes / missionapp_dragonfly_memory_max_bytes >= 0.8 < 0.85
+        for: 1m
+        annotations:
+          summary: 'Um Dragonfly passou de 80% da memória ({{ $labels.service }})'
+          action: 'Fotos novas e a busca de recém-aprovados já esperam. Planeje mais memória.'
+          guide: docs/operations/dragonfly-memory.md
+      - alert: DragonflyMemoria85
+        expr: missionapp_dragonfly_memory_used_bytes / missionapp_dragonfly_memory_max_bytes >= 0.85 < 0.9
+        for: 1m
+        annotations:
+          summary: 'Um Dragonfly passou de 85% da memória ({{ $labels.service }})'
+          action: 'Entradas e cadastros já têm menos lugares. Aumente a memória hoje.'
+          guide: docs/operations/dragonfly-memory.md
+      - alert: DragonflyMemoria90
+        expr: missionapp_dragonfly_memory_used_bytes / missionapp_dragonfly_memory_max_bytes >= 0.9
+        for: 1m
+        annotations:
+          summary: 'Um Dragonfly passou de 90% da memória ({{ $labels.service }})'
+          action: 'Entradas e cadastros estão pausados. Aumente a memória agora.'
+          guide: docs/operations/dragonfly-memory.md
+
+  - name: aplicacao
+    rules:
+      - alert: MuitosErros
+        # Com pouco movimento, um erro sozinho passaria de 5%
+        expr: >-
+          sum(rate(missionapp_http_responses_total{class="5xx"}[5m])) / sum(rate(missionapp_http_responses_total[5m])) > 0.05
+          and sum(increase(missionapp_http_responses_total{class="5xx"}[5m])) > 5
+        for: 5m
+        annotations:
+          summary: 'Muitos erros: {{ $value | humanizePercentage }} dos pedidos'
+          action: 'Procure `"level":50` no log da API.'
+          guide: docs/operations/process-lifecycle.md
+      - alert: EmailsParados
+        expr: missionapp_email_delay_seconds > 900
+        for: 1m
+        annotations:
+          summary: 'E-mails parados há {{ $value | humanizeDuration }}'
+          action: 'Veja o worker `queue:workers` e o de avisos de segurança, e a conta do Resend.'
+          guide: docs/operations/security-notifications.md
+      - alert: ContaBloqueadaSemConfirmacao
+        expr: missionapp_unconfirmed_account_locks > 0
+        for: 2m
+        annotations:
+          summary: 'Há contas bloqueadas sem a confirmação do banco'
+          action: 'Veja o PostgreSQL. O servidor tenta de novo a cada 15 segundos.'
+          guide: docs/operations/outages-and-sessions.md
+
+  - name: certificados
+    rules:
+      - alert: CertificadoVencendo
+        expr: missionapp_certificate_expires_at_seconds - time() < 30 * 86400
+        annotations:
+          summary: 'O certificado {{ $labels.name }} vence em {{ $value | humanizeDuration }}'
+          action: 'Emita outro e troque os arquivos. Nada precisa parar.'
+          guide: docs/operations/site-certificate.md
+      - alert: ConferenciaParada
+        expr: absent(missionapp_certificate_expires_at_seconds)
+        for: 10m
+        annotations:
+          summary: 'Ninguém está conferindo o site e os certificados'
+          action: 'Veja o serviço `checker`.'
+          guide: docs/operations/site-certificate.md

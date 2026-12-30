@@ -6,6 +6,9 @@ export interface ApiDefinition {
     live: typeof routes['health.live']
     ready: typeof routes['health.ready']
   }
+  metrics: {
+    show: typeof routes['metrics.show']
+  }
   v1: {
     security: {
       envelopeKey: {

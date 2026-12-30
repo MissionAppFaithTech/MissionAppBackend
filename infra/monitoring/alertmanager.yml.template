@@ -1,0 +1,32 @@
+# Um e-mail quando começa, um lembrete a cada 4 horas e um quando acaba (ADR-0055).
+# `prepare.mjs` preenche o que está entre arrobas; o endereço e a senha nunca entram no repositório.
+global:
+  smtp_smarthost: '@SMTP_HOST@'
+  smtp_from: '@ALERT_FROM@'
+  smtp_require_tls: @SMTP_TLS@
+  @SMTP_AUTH@
+templates: [/etc/alertmanager/email.tmpl]
+
+route:
+  receiver: email
+  # Os que começam juntos vêm na mesma mensagem
+  group_by: []
+  group_wait: @GROUP_WAIT@
+  group_interval: @GROUP_INTERVAL@
+  repeat_interval: 4h
+
+# Com a API fora do ar não há medidas: só o aviso dela importa
+inhibit_rules:
+  - source_matchers: [alertname = ApiForaDoAr]
+    target_matchers: ['alertname =~ "MuitosErros|EmailsParados"']
+  - source_matchers: ['alertname = PostgresForaDoAr']
+    target_matchers: ['alertname =~ "MuitosErros|EmailsParados"']
+
+receivers:
+  - name: email
+    email_configs:
+      - to: '@ALERT_TO@'
+        send_resolved: true
+        headers: { Subject: '{{ template "missionapp.subject" . }}' }
+        html: '{{ template "missionapp.html" . }}'
+        text: '{{ template "missionapp.text" . }}'
