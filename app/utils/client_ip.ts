@@ -1,6 +1,7 @@
 import env from '#start/env'
 import type { RequestContext } from '#types/http/context'
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { sameSecret } from '#utils/same_secret'
+import { hasSiteCertificate } from '#utils/site_certificate'
 import { isIP } from 'node:net'
 
 /** Header com o IP do usuário final, enviado pelo BFF (Next.js). */
@@ -10,17 +11,10 @@ export const BFF_SECRET_HEADER = 'x-missionapp-bff-secret'
 /** Header do BFF que marca uma leitura cacheada no servidor do site (`1`). */
 export const SHARED_READ_HEADER = 'x-missionapp-shared-read'
 
-function sameSecret(received: string, expected: string): boolean {
-  // NOTE: compara digests de tamanho fixo — timingSafeEqual exige buffers do mesmo
-  // tamanho e o tamanho do segredo não deve vazar pelo tempo de resposta.
-  const a = createHash('sha256').update(received).digest()
-  const b = createHash('sha256').update(expected).digest()
-  return timingSafeEqual(a, b)
-}
-
-function hasValidBffSecret(request: RequestContext, sharedSecret: string): boolean {
+/** O pedido é do servidor do site: tem o segredo dele e, em produção, o certificado (ADR-0052). */
+function comesFromSite(request: RequestContext, sharedSecret: string): boolean {
   const secret = request.header(BFF_SECRET_HEADER)
-  return secret !== undefined && sameSecret(secret, sharedSecret)
+  return secret !== undefined && sameSecret(secret, sharedSecret) && hasSiteCertificate(request)
 }
 
 function forwardedClientIp(request: RequestContext): string | undefined {
@@ -45,7 +39,7 @@ export function resolveClientIp(
   request: RequestContext,
   sharedSecret: string | undefined = env.get('BFF_SHARED_SECRET')
 ): string {
-  if (!sharedSecret || !hasValidBffSecret(request, sharedSecret)) return request.ip()
+  if (!sharedSecret || !comesFromSite(request, sharedSecret)) return request.ip()
   return forwardedClientIp(request) ?? request.ip()
 }
 
@@ -59,7 +53,7 @@ export function isAuthenticatedBffRequest(
   request: RequestContext,
   sharedSecret: string | undefined = env.get('BFF_SHARED_SECRET')
 ): boolean {
-  return Boolean(sharedSecret && hasValidBffSecret(request, sharedSecret))
+  return Boolean(sharedSecret && comesFromSite(request, sharedSecret))
 }
 
 /**

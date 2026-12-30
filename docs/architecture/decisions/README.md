@@ -619,5 +619,10 @@ flowchart LR
          <td align="left">Funcionamento Durante Quedas e Retomada</td>
          <td>🟢 Aceito</td>
       </tr>
+      <tr>
+         <td><a href="./0052-certificado-entre-o-site-e-a-api.md">ADR-0052</a></td>
+         <td align="left">Certificado entre o Site e a API</td>
+         <td>🟢 Aceito</td>
+      </tr>
    </tbody>
 </table>
