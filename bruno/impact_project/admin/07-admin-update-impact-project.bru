@@ -14,6 +14,10 @@ auth:bearer {
   token: {{auth_token_admin}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
     "title": "Titulo revisado pelo admin"
@@ -22,4 +26,6 @@ body:json {
 
 docs {
   Atualiza o projeto de impacto de qualquer missionario usando credencial admin.
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`.
 }

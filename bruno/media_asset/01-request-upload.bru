@@ -14,6 +14,10 @@ auth:bearer {
   token: {{auth_token}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
     "purpose": "POST_IMAGE",
@@ -36,4 +40,6 @@ docs {
   (Content-Type e Content-Length fazem parte da assinatura), por exemplo:
     curl -X PUT -H "Content-Type: image/jpeg" --data-binary @foto.jpg "<upload.url>"
   O id do asset e salvo automaticamente na variavel media_asset_id; depois confirme o upload.
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`.
 }

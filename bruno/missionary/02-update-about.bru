@@ -14,6 +14,10 @@ auth:bearer {
   token: {{auth_token}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
     "aboutMe": "Sou missionario em teste local",
@@ -23,13 +27,22 @@ body:json {
     "lifeVerse": "Joao 3:16",
     "missionaryAgencyId": "{{missionary_agency_id}}",
     "workAddress": {
-      "zip": "24020-000",
-      "district": "Centro",
       "city": "Niteroi",
       "state": "RJ",
       "country": "Brasil"
-    }
+    },
+    "encryptedEnvelope": "{{about_envelope}}"
   }
+}
+
+script:pre-request {
+  const { seal } = require('./lib/seal')
+
+  bru.setVar('about_envelope', await seal(bru, {
+    purpose: 'missionary.about.update',
+    boundTo: bru.getVar('session_context'),
+    data: { workAddress: { zip: '24020-000', district: 'Centro' } },
+  }))
 }
 
 docs {
@@ -38,4 +51,7 @@ docs {
   Atualizacao parcial: campos omitidos nao sao alterados; enviar `null` (ou
   string vazia) em qualquer campo limpa o valor salvo, exceto `missionaryAgencyId`
   (obrigatorio no perfil) e `workAddress` (substitui o endereco inteiro).
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`, e o script cifra os
+  dados sigilosos, presos a esta sessão. Use o "Developer Mode" do Bruno.
 }

@@ -14,6 +14,10 @@ auth:bearer {
   token: {{auth_token}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
     "content": "Noticias do campo missionario",
@@ -35,4 +39,6 @@ docs {
   nada e gravado. Repita com "replaceOldestImages": true para confirmar: as
   imagens mais antigas sao desvinculadas e removidas do storage (o texto do post
   permanece).
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`.
 }

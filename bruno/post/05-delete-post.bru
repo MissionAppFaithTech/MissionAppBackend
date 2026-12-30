@@ -14,6 +14,12 @@ auth:bearer {
   token: {{auth_token}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 docs {
   Remove a postagem; as imagens sao removidas do storage de forma assincrona.
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`.
 }

@@ -14,13 +14,30 @@ auth:bearer {
   token: {{auth_token}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
     "identityType": "CPF",
-    "identityDocument": "12345678901"
+    "encryptedEnvelope": "{{identity_envelope}}"
   }
+}
+
+script:pre-request {
+  const { seal } = require('./lib/seal')
+
+  bru.setVar('identity_envelope', await seal(bru, {
+    purpose: 'missionary.identity.update',
+    boundTo: bru.getVar('session_context'),
+    data: { identityDocument: '12345678901' },
+  }))
 }
 
 docs {
   Atualiza o par de identidade do missionario (tipo e documento).
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`, e o script cifra os
+  dados sigilosos, presos a esta sessão. Use o "Developer Mode" do Bruno.
 }

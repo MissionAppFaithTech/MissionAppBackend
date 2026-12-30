@@ -4,8 +4,17 @@ paths:
       operationId: missionaryAboutUpdate
       tags: [missionary]
       summary: Atualiza seção sobre do missionário autenticado
+      description: >-
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão
+        (ADR-0050). `workAddress.zip` e `workAddress.district` vão num `encryptedEnvelope` preso
+        a ela.
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -29,7 +38,8 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Perfil sem permissão para editar dados missionários. Códigos:
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Perfil sem
+            permissão para editar dados missionários. Códigos: `E_UNSIGNED_REQUEST`,
             `E_MISSIONARY_PROFILE_FORBIDDEN`.
           content:
             application/json:
@@ -57,12 +67,17 @@ paths:
       tags: [missionary]
       summary: Converte usuário autenticado para missionário
       description: >-
-        Cria o perfil missionário do apoiador autenticado. O acesso para na
-        hora: conta e perfil passam a esperar aprovação e todas as sessões são
-        encerradas (ADR-0048). Uma tela que use esta rota precisa avisar isso
-        antes da confirmação.
+        Cria o perfil missionário do apoiador autenticado. O acesso para na hora: conta e perfil
+        passam a esperar aprovação e todas as sessões são encerradas (ADR-0048). Uma tela que
+        use esta rota precisa avisar isso antes da confirmação. Só o servidor do site chama esta
+        rota, com o pedido assinado pelo navegador da sessão (ADR-0050).
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -94,7 +109,8 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Role sem permissão para conversão. Códigos:
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Role sem
+            permissão para conversão. Códigos: `E_UNSIGNED_REQUEST`,
             `E_MISSIONARY_PROFILE_FORBIDDEN`.
           content:
             application/json:
@@ -129,8 +145,16 @@ paths:
       operationId: missionaryProfileUpdate
       tags: [missionary]
       summary: Atualiza contatos públicos do missionário autenticado
+      description: >-
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão
+        (ADR-0050).
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -154,8 +178,9 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Usuário sem papel de missionário (ou administrador) para editar este
-            perfil. Códigos: `E_MISSIONARY_PROFILE_FORBIDDEN`.
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Usuário sem
+            papel de missionário (ou administrador) para editar este perfil. Códigos:
+            `E_UNSIGNED_REQUEST`, `E_MISSIONARY_PROFILE_FORBIDDEN`.
           content:
             application/json:
               schema:
@@ -181,8 +206,16 @@ paths:
       operationId: missionaryIdentityUpdate
       tags: [missionary]
       summary: Atualiza dados de identidade do missionário autenticado
+      description: >-
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão
+        (ADR-0050). `identityDocument` vai num `encryptedEnvelope` preso a ela.
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -206,8 +239,9 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Usuário sem papel de missionário (ou administrador) para editar este
-            perfil. Códigos: `E_MISSIONARY_PROFILE_FORBIDDEN`.
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Usuário sem
+            papel de missionário (ou administrador) para editar este perfil. Códigos:
+            `E_UNSIGNED_REQUEST`, `E_MISSIONARY_PROFILE_FORBIDDEN`.
           content:
             application/json:
               schema:
@@ -233,8 +267,16 @@ paths:
       operationId: missionaryWorkAddressUpdate
       tags: [missionary]
       summary: Cria ou atualiza endereço de atuação do missionário autenticado
+      description: >-
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão
+        (ADR-0050). `zip` e `district` vão num `encryptedEnvelope` preso a ela.
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -258,8 +300,9 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Usuário sem papel de missionário (ou administrador) para editar este
-            perfil. Códigos: `E_MISSIONARY_PROFILE_FORBIDDEN`.
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Usuário sem
+            papel de missionário (ou administrador) para editar este perfil. Códigos:
+            `E_UNSIGNED_REQUEST`, `E_MISSIONARY_PROFILE_FORBIDDEN`.
           content:
             application/json:
               schema:
@@ -285,9 +328,17 @@ paths:
       operationId: missionaryAdminAboutUpdate
       tags: [missionary]
       summary: Atualiza seção sobre de um missionário (admin)
+      description: >-
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão
+        (ADR-0050). `workAddress.zip` e `workAddress.district` vão num `encryptedEnvelope` preso
+        a ela.
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
         - $ref: '#/components/parameters/MissionaryId'
       requestBody:
         required: true
@@ -312,7 +363,8 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Sem permissão para editar o perfil missionário informado. Códigos:
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Sem
+            permissão para editar o perfil missionário informado. Códigos: `E_UNSIGNED_REQUEST`,
             `E_MISSIONARY_PROFILE_FORBIDDEN`.
           content:
             application/json:
@@ -339,9 +391,16 @@ paths:
       operationId: missionaryAdminProfileUpdate
       tags: [missionary]
       summary: Atualiza contatos públicos de um missionário (admin)
+      description: >-
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão
+        (ADR-0050).
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
         - $ref: '#/components/parameters/MissionaryId'
       requestBody:
         required: true
@@ -366,7 +425,8 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Sem permissão para editar o perfil missionário informado. Códigos:
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Sem
+            permissão para editar o perfil missionário informado. Códigos: `E_UNSIGNED_REQUEST`,
             `E_MISSIONARY_PROFILE_FORBIDDEN`.
           content:
             application/json:
@@ -393,9 +453,16 @@ paths:
       operationId: missionaryAdminIdentityUpdate
       tags: [missionary]
       summary: Atualiza dados de identidade de um missionário (admin)
+      description: >-
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão
+        (ADR-0050). `identityDocument` vai num `encryptedEnvelope` preso a ela.
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
         - $ref: '#/components/parameters/MissionaryId'
       requestBody:
         required: true
@@ -420,7 +487,8 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Sem permissão para editar o perfil missionário informado. Códigos:
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Sem
+            permissão para editar o perfil missionário informado. Códigos: `E_UNSIGNED_REQUEST`,
             `E_MISSIONARY_PROFILE_FORBIDDEN`.
           content:
             application/json:
@@ -447,9 +515,16 @@ paths:
       operationId: missionaryAdminWorkAddressUpdate
       tags: [missionary]
       summary: Cria ou atualiza endereço de atuação de um missionário (admin)
+      description: >-
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão
+        (ADR-0050). `zip` e `district` vão num `encryptedEnvelope` preso a ela.
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
         - $ref: '#/components/parameters/MissionaryId'
       requestBody:
         required: true
@@ -474,7 +549,8 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Sem permissão para editar o perfil missionário informado. Códigos:
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Sem
+            permissão para editar o perfil missionário informado. Códigos: `E_UNSIGNED_REQUEST`,
             `E_MISSIONARY_PROFILE_FORBIDDEN`.
           content:
             application/json:
@@ -585,8 +661,16 @@ paths:
       operationId: missionaryAgencyStore
       tags: [missionary]
       summary: Cria agência missionária
+      description: >-
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão
+        (ADR-0050).
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -604,6 +688,14 @@ paths:
           description: >-
             Access token ausente, inválido ou revogado. Códigos:
             `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Códigos:
+            `E_UNSIGNED_REQUEST`.
           content:
             application/json:
               schema:
@@ -668,9 +760,16 @@ paths:
       operationId: missionaryAgencyUpdate
       tags: [missionary]
       summary: Atualiza uma agência missionária
+      description: >-
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão
+        (ADR-0050).
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
         - $ref: '#/components/parameters/MissionaryAgencyId'
       requestBody:
         required: true
@@ -695,7 +794,8 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Usuário sem permissão para atualizar a agência. Códigos:
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Usuário sem
+            permissão para atualizar a agência. Códigos: `E_UNSIGNED_REQUEST`,
             `E_MISSIONARY_AGENCY_FORBIDDEN`.
           content:
             application/json:
@@ -722,9 +822,16 @@ paths:
       operationId: missionaryAgencyDestroy
       tags: [missionary]
       summary: Remove uma agência missionária
+      description: >-
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão
+        (ADR-0050).
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
         - $ref: '#/components/parameters/MissionaryAgencyId'
       responses:
         '200':
@@ -743,7 +850,8 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Usuário sem permissão para remover a agência. Códigos:
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Usuário sem
+            permissão para remover a agência. Códigos: `E_UNSIGNED_REQUEST`,
             `E_MISSIONARY_AGENCY_FORBIDDEN`.
           content:
             application/json:
@@ -862,8 +970,16 @@ paths:
       operationId: faithCommunityStore
       tags: [missionary]
       summary: Cria comunidade de fé
+      description: >-
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão
+        (ADR-0050).
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
       requestBody:
         required: true
         content:
@@ -881,6 +997,14 @@ paths:
           description: >-
             Access token ausente, inválido ou revogado. Códigos:
             `E_UNAUTHORIZED_ACCESS`.
+          content:
+            application/json:
+              schema:
+                $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Códigos:
+            `E_UNSIGNED_REQUEST`.
           content:
             application/json:
               schema:
@@ -945,9 +1069,16 @@ paths:
       operationId: faithCommunityUpdate
       tags: [missionary]
       summary: Atualiza uma comunidade de fé
+      description: >-
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão
+        (ADR-0050).
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
         - $ref: '#/components/parameters/FaithCommunityId'
       requestBody:
         required: true
@@ -972,7 +1103,8 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Usuário sem permissão para atualizar a comunidade. Códigos:
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Usuário sem
+            permissão para atualizar a comunidade. Códigos: `E_UNSIGNED_REQUEST`,
             `E_FAITH_COMMUNITY_FORBIDDEN`.
           content:
             application/json:
@@ -999,9 +1131,16 @@ paths:
       operationId: faithCommunityDestroy
       tags: [missionary]
       summary: Remove uma comunidade de fé
+      description: >-
+        Só o servidor do site chama esta rota, com o pedido assinado pelo navegador da sessão
+        (ADR-0050).
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BffSecret'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserBinding'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/BrowserKey'
+        - $ref: '../auth/auth.openapi.yaml#/components/parameters/SessionContext'
         - $ref: '#/components/parameters/FaithCommunityId'
       responses:
         '200':
@@ -1020,7 +1159,8 @@ paths:
                 $ref: '../auth/auth.openapi.yaml#/components/schemas/ErrorResponse'
         '403':
           description: >-
-            Usuário sem permissão para remover a comunidade. Códigos:
+            Pedido sem a assinatura do navegador que abriu a sessão: nada muda. Usuário sem
+            permissão para remover a comunidade. Códigos: `E_UNSIGNED_REQUEST`,
             `E_FAITH_COMMUNITY_FORBIDDEN`.
           content:
             application/json:

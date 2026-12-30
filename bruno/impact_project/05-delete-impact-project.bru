@@ -14,7 +14,13 @@ auth:bearer {
   token: {{auth_token}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 docs {
   Remove o projeto; a capa e removida do storage de forma assincrona (o video e
   so um link externo, nao ha arquivo a remover).
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`.
 }

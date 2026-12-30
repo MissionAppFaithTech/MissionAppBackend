@@ -14,6 +14,10 @@ auth:bearer {
   token: {{auth_token_admin}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 body:json {
   {
     "publicEmail": "admin.contato.missionario@example.com",
@@ -27,4 +31,6 @@ docs {
 
   Atualizacao parcial: campos omitidos nao sao alterados; enviar `null` (ou
   string vazia) em qualquer campo limpa o valor salvo.
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`.
 }

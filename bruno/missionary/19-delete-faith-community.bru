@@ -13,6 +13,12 @@ auth:bearer {
   token: {{auth_token}}
 }
 
+headers {
+  x-missionapp-bff-secret: {{bff_shared_secret}}
+}
+
 docs {
   Remove uma comunidade de fe por id.
+
+  Assinado pelo navegador (ADR-0050): exige `bff_shared_secret`.
 }
