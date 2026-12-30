@@ -11,13 +11,10 @@ import { once } from 'node:events'
 import { connect, createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 
-const CRITICAL = [
-  { dependency: 'postgres', check: 'database' },
-  { dependency: 'dragonfly', check: 'redis' },
-] as const
+const CRITICAL = [{ dependency: 'postgres', check: 'database' }] as const
 
-/** Sem o escritor só o login e a renovação param (ADR-0049). */
-const OPTIONAL = ['writer', 'elasticsearch', 'storage'] as const
+/** Sem um Dragonfly, param só o que é assinado ou a entrada (ADR-0051). */
+const OPTIONAL = ['dragonfly', 'writer', 'elasticsearch', 'storage'] as const
 
 const byDependency = ({ dependency }: { dependency: string }) => dependency
 
@@ -34,6 +31,7 @@ test.group('Ciclo de vida - servidor HTTP', (group) => {
     assert.isTrue(await becomes('ready', 200))
     assert.deepEqual(await health('ready'), {
       status: 200,
+      functions: { publicPages: 'up', reading: 'up', signedOperations: 'up', signIn: 'up' },
       checks: { database: 'up', redis: 'up', kms: 'up', sessionWriter: 'up', recoveryKeys: 'up' },
     })
 
@@ -118,6 +116,27 @@ test.group('Ciclo de vida - servidor HTTP', (group) => {
       await proxy.restore()
       assert.isTrue(await becomes('ready', 200))
     })
+  })
+
+  test('sem o Dragonfly principal a réplica segue no ar, e avisa o que parou', async ({
+    assert,
+    cleanup,
+  }) => {
+    const { proxy, env } = await proxyFor('dragonfly', cleanup)
+    const { health, becomes } = await startServer(cleanup, env)
+    assert.isTrue(await becomes('ready', 200))
+
+    for (const fault of ['refuse', 'freeze'] as const) {
+      await proxy[fault]()
+      const probe = await health('ready')
+      assert.equal(probe?.status, 200, fault)
+      assert.equal(probe?.checks?.redis, 'down', fault)
+      assert.deepEqual(
+        probe?.functions,
+        { publicPages: 'up', reading: 'up', signedOperations: 'down', signIn: 'down' },
+        fault
+      )
+    }
   })
 
   test('encerra dentro do prazo com qualquer serviço parado ou travado', async ({ assert }) => {
