@@ -20,6 +20,12 @@ const routes = {
     tokens: [[0,"health"],[0,"ready"]],
     types: placeholder as Registry['health.ready']['types'],
   },
+  'metrics.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/metrics',
+    tokens: [[0,"metrics"]],
+    types: placeholder as Registry['metrics.show']['types'],
+  },
   'v1.security.envelope_key.show': {
     methods: ["GET","HEAD"],
     pattern: '/api/v1/security/envelope-key',

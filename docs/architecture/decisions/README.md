@@ -634,5 +634,10 @@ flowchart LR
          <td align="left">Entrada dos Visitantes e Ensaio Local</td>
          <td>🟢 Aceito</td>
       </tr>
+      <tr>
+         <td><a href="./0055-medidas-e-avisos-por-email.md">ADR-0055</a></td>
+         <td align="left">Medidas e Avisos por E-mail</td>
+         <td>🟢 Aceito</td>
+      </tr>
    </tbody>
 </table>

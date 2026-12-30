@@ -59,11 +59,12 @@ function ask({
   authority = current,
   headers = {},
   name = 'api.internal',
+  path = '/health',
   ...tls
 } = {}) {
   return new Promise((resolve) => {
     const ca = readFileSync(join(authority, 'ca.pem'))
-    const options = { host: '127.0.0.1', port, path: '/health', servername: name, ca, headers }
+    const options = { host: '127.0.0.1', port, path, servername: name, ca, headers }
     const sent = request({ ...options, agent: false, ...client, ...tls }, (response) => {
       let body = ''
       response.on('data', (chunk) => (body += chunk))
@@ -141,6 +142,13 @@ test('um certificado de servidor não serve para se apresentar como o site', asy
   received = 0
   const { status, refused } = await ask({ client: read(current, 'api') })
   assert.ok(status === 400 || refused, `${status}`)
+  assert.equal(received, 0)
+})
+
+test('as medidas do Prometheus não saem pelo canal do site', async () => {
+  received = 0
+  const { status } = await ask({ client: read(current, 'site'), path: '/metrics' })
+  assert.equal(status, 404)
   assert.equal(received, 0)
 })
 

@@ -263,7 +263,68 @@ services:
     ports: ['127.0.0.1:8025:8025']
     networks: [mail, mailbox]
 
+  # Avisos por e-mail e gráficos (ADR-0055)
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ../monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ${STACK_LOCAL}/monitoring/metrics-token:/run/monitoring/metrics-token:ro
+      - prometheus:/prometheus
+    networks: [api, monitoring]
+    # Antes da API, cada subida mandaria um aviso falso de que ela não responde
+    depends_on: { api: { condition: service_healthy } }
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.0
+    restart: unless-stopped
+    volumes:
+      - ${STACK_LOCAL}/monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ${STACK_LOCAL}/monitoring/smtp-password:/run/monitoring/smtp-password:ro
+      - ../monitoring/email.tmpl:/etc/alertmanager/email.tmpl:ro
+      # Lembra o que já avisou: um reinício não repete os e-mails
+      - alertmanager:/alertmanager
+    # `mailbox` tem saída para a internet: é por ela que o aviso de verdade sai
+    networks: [monitoring, mailbox]
+
+  checker:
+    <<: *hardened
+    image: missionapp-api
+    restart: unless-stopped
+    command: ['node', '/app/checker.mjs']
+    volumes:
+      - ../monitoring/checker.mjs:/app/checker.mjs:ro
+      - ${STACK_LOCAL}/certificates:/certificates:ro
+    networks: [monitoring, visitors]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  grafana:
+    image: grafana/grafana:13.3.4
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/monitoring/grafana-password
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+      GF_PLUGINS_PREINSTALL_DISABLED: 'true'
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/missionapp.json
+    ports: ['127.0.0.1:3001:3000']
+    volumes:
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - ${STACK_LOCAL}/monitoring/grafana-password:/run/monitoring/grafana-password:ro
+      - grafana:/var/lib/grafana
+    networks: [monitoring, mailbox]
+
 volumes:
+  prometheus:
+  alertmanager:
+  grafana:
   postgres:
   dragonfly:
   minio:
@@ -279,5 +340,6 @@ networks:
   replay: { internal: true }
   media: { internal: true }
   mail: { internal: true }
+  monitoring: { internal: true }
   visitors:
   mailbox:

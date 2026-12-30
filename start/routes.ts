@@ -76,6 +76,10 @@ router
   .get('/health/ready', [controllers.Health, 'ready'])
   .as('health.ready')
   .use(middleware.access('public'))
+router
+  .get('/metrics', [controllers.Metrics, 'show'])
+  .as('metrics.show')
+  .use(middleware.access('public'))
 
 /** Rotas privadas: `GET` lê, os demais métodos gravam (ADR-0049). */
 const reads = middleware.access('strictRead')

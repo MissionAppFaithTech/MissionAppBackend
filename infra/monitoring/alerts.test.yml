@@ -1,0 +1,466 @@
+# Cada aviso, logo depois do seu limite e logo antes. Rode com `promtool test rules`.
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+tests:
+  - name: 'ApiForaDoAr avisa'
+    interval: 15s
+    input_series:
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'up{job="api",instance="a"}', values: '1 1 0x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="ApiForaDoAr", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 1 }]
+  - name: 'ApiForaDoAr não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'up{job="api",instance="a"}', values: '1 1 0 1x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="ApiForaDoAr", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 0 }]
+  - name: 'PostgresForaDoAr avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_service_up{service="database"}', values: '1 0x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="PostgresForaDoAr", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 1 }]
+  - name: 'PostgresForaDoAr não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_service_up{service="database"}', values: '1 0 1x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="PostgresForaDoAr", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 0 }]
+  - name: 'DragonflyForaDoAr avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_service_up{service="main"}', values: '1 0x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyForaDoAr", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 1 }]
+  - name: 'DragonflyForaDoAr não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_service_up{service="main"}', values: '1 0 1x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyForaDoAr", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 0 }]
+  - name: 'EscritorForaDoAr avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_service_up{service="sessionWriter"}', values: '1 0x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="EscritorForaDoAr", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 1 }]
+  - name: 'EscritorForaDoAr não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_service_up{service="sessionWriter"}', values: '1 0 1x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="EscritorForaDoAr", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 0 }]
+  - name: 'KmsForaDoAr avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_service_up{service="kms"}', values: '1 0x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="KmsForaDoAr", alertstate="firing"}) or vector(0)'
+        eval_time: 3m
+        exp_samples: [{ value: 1 }]
+  - name: 'KmsForaDoAr não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_service_up{service="kms"}', values: '1 0 0 1x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="KmsForaDoAr", alertstate="firing"}) or vector(0)'
+        eval_time: 3m
+        exp_samples: [{ value: 0 }]
+  - name: 'SiteForaDoAr avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_site_up', values: '1 0x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="SiteForaDoAr", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 1 }]
+  - name: 'SiteForaDoAr não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_site_up', values: '1 0 1x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="SiteForaDoAr", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 0 }]
+  - name: 'DragonflyReiniciou avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_uptime_seconds{service="main"}', values: '9000 5+15x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyReiniciou", alertstate="firing"}) or vector(0)'
+        eval_time: 1m
+        exp_samples: [{ value: 1 }]
+  - name: 'DragonflyReiniciou não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_uptime_seconds{service="main"}', values: '9000+15x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyReiniciou", alertstate="firing"}) or vector(0)'
+        eval_time: 1m
+        exp_samples: [{ value: 0 }]
+  - name: 'DragonflyReiniciou não avisa na primeira subida'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_uptime_seconds{service="main"}', values: '0+15x40' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyReiniciou", alertstate="firing"}) or vector(0)'
+        eval_time: 1m
+        exp_samples: [{ value: 0 }]
+  - name: 'DragonflyReiniciou se resolve em 5 minutos'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_uptime_seconds{service="main"}', values: '9000 0+15x40' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyReiniciou", alertstate="firing"}) or vector(0)'
+        eval_time: 6m
+        exp_samples: [{ value: 0 }]
+  - name: 'DragonflyLento avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_latency_seconds{service="main"}', values: '0.15x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyLento", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 1 }]
+  - name: 'DragonflyLento não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - {
+          series: 'missionapp_dragonfly_latency_seconds{service="main"}',
+          values: '0.15 0.15 0.01x20',
+        }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyLento", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 0 }]
+  - name: 'DragonflyPerdeuChaves avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_evicted_keys_total{service="main"}', values: '0x4 3x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyPerdeuChaves", alertstate="firing"}) or vector(0)'
+        eval_time: 3m
+        exp_samples: [{ value: 1 }]
+  - name: 'DragonflyPerdeuChaves não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_evicted_keys_total{service="main"}', values: '7x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyPerdeuChaves", alertstate="firing"}) or vector(0)'
+        eval_time: 3m
+        exp_samples: [{ value: 0 }]
+  - name: 'DragonflyRecusouEscritas avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_refused_writes_total{service="main"}', values: '0x4 1x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyRecusouEscritas", alertstate="firing"}) or vector(0)'
+        eval_time: 3m
+        exp_samples: [{ value: 1 }]
+  - name: 'DragonflyRecusouEscritas não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_refused_writes_total{service="main"}', values: '4x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyRecusouEscritas", alertstate="firing"}) or vector(0)'
+        eval_time: 3m
+        exp_samples: [{ value: 0 }]
+  - name: 'DragonflyMemoria70 avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_memory_used_bytes{service="main"}', values: '700x20' }
+      - { series: 'missionapp_dragonfly_memory_max_bytes{service="main"}', values: '1000x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyMemoria70", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 1 }]
+  - name: 'DragonflyMemoria70 não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_memory_used_bytes{service="main"}', values: '699x20' }
+      - { series: 'missionapp_dragonfly_memory_max_bytes{service="main"}', values: '1000x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyMemoria70", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 0 }]
+  - name: 'DragonflyMemoria70 dá lugar ao aviso seguinte'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_memory_used_bytes{service="main"}', values: '800x20' }
+      - { series: 'missionapp_dragonfly_memory_max_bytes{service="main"}', values: '1000x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyMemoria70", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 0 }]
+  - name: 'DragonflyMemoria80 avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_memory_used_bytes{service="main"}', values: '800x20' }
+      - { series: 'missionapp_dragonfly_memory_max_bytes{service="main"}', values: '1000x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyMemoria80", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 1 }]
+  - name: 'DragonflyMemoria80 não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_memory_used_bytes{service="main"}', values: '799x20' }
+      - { series: 'missionapp_dragonfly_memory_max_bytes{service="main"}', values: '1000x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyMemoria80", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 0 }]
+  - name: 'DragonflyMemoria80 dá lugar ao aviso seguinte'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_memory_used_bytes{service="main"}', values: '850x20' }
+      - { series: 'missionapp_dragonfly_memory_max_bytes{service="main"}', values: '1000x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyMemoria80", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 0 }]
+  - name: 'DragonflyMemoria85 avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_memory_used_bytes{service="main"}', values: '850x20' }
+      - { series: 'missionapp_dragonfly_memory_max_bytes{service="main"}', values: '1000x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyMemoria85", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 1 }]
+  - name: 'DragonflyMemoria85 não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_memory_used_bytes{service="main"}', values: '849x20' }
+      - { series: 'missionapp_dragonfly_memory_max_bytes{service="main"}', values: '1000x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyMemoria85", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 0 }]
+  - name: 'DragonflyMemoria85 dá lugar ao aviso seguinte'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_memory_used_bytes{service="main"}', values: '900x20' }
+      - { series: 'missionapp_dragonfly_memory_max_bytes{service="main"}', values: '1000x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyMemoria85", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 0 }]
+  - name: 'DragonflyMemoria90 avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_memory_used_bytes{service="main"}', values: '900x20' }
+      - { series: 'missionapp_dragonfly_memory_max_bytes{service="main"}', values: '1000x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyMemoria90", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 1 }]
+  - name: 'DragonflyMemoria90 não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_dragonfly_memory_used_bytes{service="main"}', values: '899x20' }
+      - { series: 'missionapp_dragonfly_memory_max_bytes{service="main"}', values: '1000x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="DragonflyMemoria90", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 0 }]
+  - name: 'MuitosErros avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_http_responses_total{class="2xx"}', values: '0+94x60' }
+      - { series: 'missionapp_http_responses_total{class="5xx"}', values: '0+6x60' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="MuitosErros", alertstate="firing"}) or vector(0)'
+        eval_time: 12m
+        exp_samples: [{ value: 1 }]
+  - name: 'MuitosErros não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_http_responses_total{class="2xx"}', values: '0+96x60' }
+      - { series: 'missionapp_http_responses_total{class="5xx"}', values: '0+4x60' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="MuitosErros", alertstate="firing"}) or vector(0)'
+        eval_time: 12m
+        exp_samples: [{ value: 0 }]
+  - name: 'MuitosErros espera ter movimento'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_http_responses_total{class="2xx"}', values: '0x60' }
+      - { series: 'missionapp_http_responses_total{class="5xx"}', values: '0x20 1x40' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="MuitosErros", alertstate="firing"}) or vector(0)'
+        eval_time: 12m
+        exp_samples: [{ value: 0 }]
+  - name: 'EmailsParados avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_email_delay_seconds', values: '901x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="EmailsParados", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 1 }]
+  - name: 'EmailsParados não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_email_delay_seconds', values: '899x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="EmailsParados", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 0 }]
+  - name: 'ContaBloqueadaSemConfirmacao avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_unconfirmed_account_locks', values: '1x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="ContaBloqueadaSemConfirmacao", alertstate="firing"}) or vector(0)'
+        eval_time: 3m
+        exp_samples: [{ value: 1 }]
+  - name: 'ContaBloqueadaSemConfirmacao não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'missionapp_unconfirmed_account_locks', values: '1 1 0x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="ContaBloqueadaSemConfirmacao", alertstate="firing"}) or vector(0)'
+        eval_time: 3m
+        exp_samples: [{ value: 0 }]
+  - name: 'CertificadoVencendo avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '2505600x60' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="CertificadoVencendo", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 1 }]
+  - name: 'CertificadoVencendo não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '2678400x60' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="CertificadoVencendo", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 0 }]
+  - name: 'ConferenciaParada avisa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'outra', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '_x60' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="ConferenciaParada", alertstate="firing"}) or vector(0)'
+        eval_time: 12m
+        exp_samples: [{ value: 1 }]
+  - name: 'ConferenciaParada não avisa à toa'
+    interval: 15s
+    input_series:
+      - { series: 'up{job="api",instance="a"}', values: '1x60' }
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'outra', values: '1x60' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="ConferenciaParada", alertstate="firing"}) or vector(0)'
+        eval_time: 12m
+        exp_samples: [{ value: 0 }]
+  - name: 'ApiForaDoAr avisa quando todas as réplicas somem'
+    interval: 15s
+    input_series:
+      - { series: 'missionapp_certificate_expires_at_seconds{name="site"}', values: '7776000x60' }
+      - { series: 'up{job="api",instance="a"}', values: '_x20' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="ApiForaDoAr", alertstate="firing"}) or vector(0)'
+        eval_time: 2m
+        exp_samples: [{ value: 1 }]

@@ -12,20 +12,32 @@ export default class ServiceMonitorProvider {
 
   constructor(protected app: ApplicationService) {}
 
-  ready() {
+  register() {
+    this.app.container.singleton(
+      ServiceMonitor,
+      () =>
+        new ServiceMonitor({
+          main: async () => {
+            const cache = await this.app.container.make(OptionalCacheClient)
+            return cache.vitals()
+          },
+          sessionWriter: async () => {
+            const { writer } = await sessionEngine()
+            return writer.vitals()
+          },
+        })
+    )
+    this.app.container.singleton(
+      ServiceMeasures,
+      async (resolver) => new ServiceMeasures(await resolver.make(ServiceMonitor))
+    )
+  }
+
+  async ready() {
     if (this.app.getEnvironment() !== 'web') return
 
-    const monitor = new ServiceMonitor({
-      main: async () => {
-        const cache = await this.app.container.make(OptionalCacheClient)
-        return cache.vitals()
-      },
-      sessionWriter: async () => {
-        const { writer } = await sessionEngine()
-        return writer.vitals()
-      },
-    })
-    const measures = new ServiceMeasures(monitor)
+    const monitor = await this.app.container.make(ServiceMonitor)
+    const measures = await this.app.container.make(ServiceMeasures)
     this.#every(SERVICE_CHECK_INTERVAL_MS, () => monitor.check())
     this.#every(SERVICE_MEASURES_INTERVAL_MS, () => measures.report())
   }

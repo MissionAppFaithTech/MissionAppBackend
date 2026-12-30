@@ -33,6 +33,7 @@ export const controllers = {
     MediaUploadCompletions: () => import('#controllers/media_asset/media_upload_completions_controller'),
     MediaUploads: () => import('#controllers/media_asset/media_uploads_controller'),
   },
+  Metrics: () => import('#controllers/metrics_controller'),
   missionary: {
     About: () => import('#controllers/missionary/about_controller'),
     FaithCommunities: () => import('#controllers/missionary/faith_communities_controller'),
