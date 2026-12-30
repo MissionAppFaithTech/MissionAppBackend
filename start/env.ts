@@ -92,8 +92,11 @@ export default await Env.create(new URL('../', import.meta.url), {
   DB_POOL_MIN: Env.schema.number.optional(),
   DB_POOL_MAX: Env.schema.number.optional(),
   DB_POOL_ACQUIRE_TIMEOUT_MS: Env.schema.number.optional(),
-  // NOTE: prazo de cada consulta nos pedidos HTTP (ADR-0051). Opcional: 10000.
+  // NOTE: prazo de cada consulta (ADR-0051): pedidos HTTP, workers, migrations e comandos.
+  // Opcionais: 10000, 60000 e 900000.
   DB_QUERY_TIMEOUT_MS: Env.schema.number.optional(),
+  DB_WORKER_QUERY_TIMEOUT_MS: Env.schema.number.optional(),
+  DB_COMMAND_QUERY_TIMEOUT_MS: Env.schema.number.optional(),
 
   REDIS_HOST: Env.schema.string({ format: 'host' }),
   REDIS_PORT: Env.schema.number(),

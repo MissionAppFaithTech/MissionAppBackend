@@ -43,7 +43,7 @@ A questão central é: **o que continua funcionando em cada queda, e como voltar
 - Um banco parado recusa na hora. Um banco travado aceita a consulta e não responde. Por isso cada consulta de um pedido HTTP desiste em **10 segundos** (`DB_QUERY_TIMEOUT_MS`), e a pessoa pode tentar de novo. No meio de uma transação, desfazê-la também espera: o pedido pode levar até o dobro.
 - O PostgreSQL cancela a consulta no mesmo prazo, para ela não terminar depois de recusada.
 - Uma conexão só volta a ser usada se já respondeu tudo e não tem transação aberta. Se a rede volta, a que travou pode acordar com a transação de outro pedido, e é descartada.
-- Workers, migrations e comandos não têm limite: suas consultas podem ser longas.
+- Um worker desiste em 60 segundos (`DB_WORKER_QUERY_TIMEOUT_MS`) e o job é tentado de novo. Migrations e comandos têm 15 minutos (`DB_COMMAND_QUERY_TIMEOUT_MS`), porque criar um índice numa tabela grande demora.
 
 ### 4. A volta
 

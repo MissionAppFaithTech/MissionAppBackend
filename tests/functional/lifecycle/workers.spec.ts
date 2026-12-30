@@ -10,6 +10,7 @@ import {
 import { STOP_GRACE_MS, eventually } from '#tests/helpers/app_process'
 import { closeGracefully } from '#utils/close_gracefully'
 import logger from '@adonisjs/core/services/logger'
+import db from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import { Queue, Worker } from 'bullmq'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -116,10 +117,55 @@ test.group('Ciclo de vida - workers', (group) => {
       await proxy.freeze()
       const stopped = await app.stop()
 
-      // O Lucid não tem como desistir de um banco travado: vale o limite do processo
+      // O limite da consulta é maior que o de encerrar: vale o do processo
       assert.isNotNull(stopped.code, 'o processo precisa terminar sozinho')
       assert.isBelow(stopped.ms, STOP_GRACE_MS)
     })
+  })
+
+  test('um job desiste no prazo quando o PostgreSQL trava e o próximo funciona quando ele volta', async ({
+    assert,
+    cleanup,
+  }) => {
+    const { proxy, env } = await proxyFor('postgres', cleanup)
+    const queue = new Queue('auth-cleanup', { connection: bullMQConnection })
+    cleanup(() => queue.close())
+    const { app, listening } = startWorker('queue:auth-cleanup', cleanup, {
+      ...env,
+      DB_WORKER_QUERY_TIMEOUT_MS: '1000',
+    })
+    assert.isTrue(await listening(), app.output.slice(-1500))
+    const [scheduler] = await queue.getJobSchedulers()
+    const run = async () => {
+      const job = await queue.add(scheduler.name, {}, { attempts: 1 })
+      cleanup(async () => void (await queue.remove(job.id!)))
+      return job
+    }
+    const first = await run()
+    assert.isTrue(await eventually(() => first.isCompleted()), app.output.slice(-1500))
+
+    await proxy.freeze()
+    const stuck = await run()
+    assert.isTrue(await eventually(() => stuck.isFailed()), app.output.slice(-1500))
+
+    // A rede volta com a conexão antiga: ela não pode atender o próximo job
+    proxy.thaw()
+    const next = await run()
+    assert.isTrue(await eventually(() => next.isCompleted()), app.output.slice(-1500))
+  })
+
+  test('uma migration presa numa trava termina com erro no prazo', async ({ assert, cleanup }) => {
+    const holder = await db.transaction()
+    cleanup(async () => void (await holder.rollback()))
+    await holder.rawQuery('LOCK TABLE adonis_schema IN ACCESS EXCLUSIVE MODE')
+    const { app } = startWorker('migration:status', cleanup, {
+      DB_COMMAND_QUERY_TIMEOUT_MS: '1000',
+    })
+
+    const { code } = await app.exit(20_000)
+
+    assert.isNotNull(code, 'o comando precisa terminar sozinho')
+    assert.notEqual(code, 0)
   })
 
   test('não ficam no ar quando o boot falha', async ({ assert }) => {
