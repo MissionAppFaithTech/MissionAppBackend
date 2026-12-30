@@ -23,6 +23,8 @@ services:
 
   dragonfly:
     image: docker.dragonflydb.io/dragonflydb/dragonfly:v1.39.0
+    # Volta sozinho depois de cair, com espera crescente do Docker entre as tentativas
+    restart: unless-stopped
     container_name: ${DRAGONFLY_CONTAINER_NAME:-missionapp-dragonfly}
     command:
       - '--requirepass=${REDIS_PASSWORD}'
@@ -61,6 +63,8 @@ services:
   # apenas pede um novo login, e um snapshot antigo poderia reviver um refresh já usado.
   dragonfly-auth:
     image: docker.dragonflydb.io/dragonflydb/dragonfly:v1.39.0
+    # Volta sozinho depois de cair, com espera crescente do Docker entre as tentativas
+    restart: unless-stopped
     container_name: ${REFRESH_WRITER_CONTAINER_NAME:-missionapp-dragonfly-auth}
     command:
       - '--requirepass=${REFRESH_WRITER_PASSWORD}'

@@ -1,4 +1,6 @@
 import { CacheClient } from '#services/shared/cache/cache_client'
+import type { DragonflyVitals } from '#types/services/shared/service_monitor'
+import { readDragonflyVitals } from '#utils/dragonfly_vitals'
 import type { Redis } from 'ioredis'
 
 /**
@@ -13,6 +15,14 @@ export class OptionalCacheClient extends CacheClient {
   constructor(redis: Redis) {
     super(redis)
     this.#connection = redis
+  }
+
+  /**
+   * @returns O que o Dragonfly conta sobre si, depois de gravar e ler de verdade.
+   * @throws {Error} Ele não responde a tempo.
+   */
+  async vitals(): Promise<DragonflyVitals> {
+    return readDragonflyVitals(this.#connection)
   }
 
   /** Fecha a conexão sem falhar quando o Dragonfly já está fora do ar. */

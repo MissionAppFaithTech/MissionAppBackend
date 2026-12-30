@@ -2,6 +2,7 @@ import type { AccessPolicy } from '#types/http/access_policy'
 import { USER_POLICY_BY_ROUTE } from '#constants/rate_limit'
 import type { PacePolicyName } from '#constants/rate_limit'
 import { UserRole } from '#enums/user/user_role'
+import { serviceCounters } from '#services/shared/service_counters'
 import { RateLimiter } from '#services/shared/rate_limit/rate_limiter'
 import { browserKeyOf, browserKeyOrFail } from '#utils/browser_binding'
 import { equalBytes } from '#utils/session_secret'
@@ -18,6 +19,16 @@ function userPolicyFor(ctx: HttpContext): PacePolicyName | null {
   const name = String(ctx.route?.name)
   if (Object.hasOwn(USER_POLICY_BY_ROUTE, name)) return USER_POLICY_BY_ROUTE[name]
   return READ_METHODS.has(ctx.request.method()) ? 'user_read' : 'user_write'
+}
+
+/** Recusas que ajudam a perceber uma queda, um limite apertado ou um ataque. */
+const COUNTED_STATUS = new Set([401, 409, 429, 503])
+
+/** Conta pela política, e não pela rota: basta para comparar e nunca leva um id. */
+function countRefusals({ response }: HttpContext, policy: AccessPolicy) {
+  response.onFinish((_error, { statusCode }) => {
+    if (COUNTED_STATUS.has(statusCode)) serviceCounters.add(`http.${policy}.${statusCode}`)
+  })
 }
 
 /**
@@ -40,6 +51,7 @@ export default class AccessMiddleware {
    * @returns 429 no envelope de erro (ADR-0034) ao exceder; senão segue.
    */
   async handle(ctx: HttpContext, next: NextFn, policy: AccessPolicy) {
+    countRefusals(ctx, policy)
     // NOTE: ignora qualquer token recebido: a resposta é a mesma para todos
     if (policy === 'public' || policy === 'lifecycle') return next()
     if (policy === 'signedLifecycle') {
