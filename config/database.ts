@@ -1,12 +1,17 @@
 import env from '#start/env'
-import { queryLimit } from '#utils/query_limit'
+import { queryLimit, queryLimitFor } from '#utils/query_limit'
 import app from '@adonisjs/core/services/app'
 import { defineConfig } from '@adonisjs/lucid'
 
-// NOTE: só os pedidos das pessoas têm limite: com o banco travado, desistem em vez de esperar
-// sem fim (ADR-0051). Workers, migrations e comandos podem ter consultas longas.
+// NOTE: com o banco travado, ninguém espera sem fim (ADR-0051)
 const limit = queryLimit(
-  app.getEnvironment() === 'web' ? env.get('DB_QUERY_TIMEOUT_MS', 10_000) : undefined
+  queryLimitFor({
+    environment: app.getEnvironment(),
+    command: process.argv[2],
+    requestMs: env.get('DB_QUERY_TIMEOUT_MS'),
+    workerMs: env.get('DB_WORKER_QUERY_TIMEOUT_MS'),
+    commandMs: env.get('DB_COMMAND_QUERY_TIMEOUT_MS'),
+  })
 )
 
 const dbConfig = defineConfig({

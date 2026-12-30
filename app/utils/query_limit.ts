@@ -29,3 +29,30 @@ export function queryLimit(limitMs?: number) {
     pool: { validate: isReusable },
   }
 }
+
+const REQUEST_MS = 10_000
+const WORKER_MS = 60_000
+const COMMAND_MS = 15 * 60_000
+
+type QueryLimitContext = {
+  environment: string
+  /** Comando Ace em execução, quando houver. */
+  command?: string
+  requestMs?: number
+  workerMs?: number
+  commandMs?: number
+}
+
+/**
+ * Prazo de cada consulta, conforme quem espera por ela (ADR-0051). Uma pessoa espera pouco; um
+ * job trabalha em lotes pequenos e é tentado de novo; uma migration pode levar minutos.
+ *
+ * @returns Prazo em milissegundos.
+ * @example
+ * queryLimitFor({ environment: 'console', command: 'queue:workers' }) // 60_000
+ */
+export function queryLimitFor(context: QueryLimitContext): number {
+  if (context.environment === 'web') return context.requestMs ?? REQUEST_MS
+  if (context.command?.startsWith('queue:')) return context.workerMs ?? WORKER_MS
+  return context.commandMs ?? COMMAND_MS
+}

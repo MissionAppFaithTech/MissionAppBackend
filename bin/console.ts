@@ -40,5 +40,6 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
     exitOnSignal(app)
   })
   .ace()
-  .handle(process.argv.splice(2))
+  // NOTE: `slice`, e não `splice`: `config/database.ts` lê o nome do comando em `process.argv`
+  .handle(process.argv.slice(2))
   .catch((error) => exitAfterFailure(error, prettyPrintError))
