@@ -2,6 +2,7 @@ import { redisConnection, refreshWriterConnection } from '#config/redis'
 import AuthRevocationEvent from '#models/auth_revocation_event'
 import AuthSession from '#models/auth_session'
 import Missionary from '#models/missionary'
+import Post from '#models/post'
 import User from '#models/user'
 import { sessionEngine } from '#services/auth/session/session_engine'
 import { createActiveMissionary, createActiveSupporter } from '#tests/functional/follower/helpers'
@@ -20,9 +21,11 @@ import { newBrowser } from '#tests/helpers/session_engine_helper'
 import type { IssuedSession } from '#types/services/auth/session'
 import { BROWSER_BINDING_HEADER } from '#utils/browser_binding'
 import { refreshDigest } from '#utils/session_secret'
+import { settleAll } from '#utils/settle_all'
 import { test } from '@japa/runner'
 import { Redis } from 'ioredis'
 import type { RedisOptions } from 'ioredis'
+import { randomUUID } from 'node:crypto'
 
 type Account = { user: User; password: string }
 type Call = { headers?: Record<string, string>; body?: object }
@@ -219,6 +222,53 @@ test.group('Ciclo de vida - sessões (ADR-0049)', (group) => {
     )
     await supporter.user.refresh()
     assert.equal(supporter.user.loginAttempts, 0)
+  })
+
+  test('sem o Dragonfly principal, quem já entrou lê, curte e segue normalmente', async ({
+    assert,
+    cleanup,
+  }) => {
+    const { proxy, env } = await proxyFor('dragonfly', cleanup)
+    const { port, becomes } = await startServer(cleanup, env)
+    assert.isTrue(await becomes('ready', 200))
+    const browser = new RemoteBrowser(port)
+    const reader = await browser.open(track(await createActiveSupporter()))
+    const { user: author } = track(await createActiveMissionary())
+    const { id: missionaryId } = await Missionary.findByOrFail('userId', author.id)
+    const slug = randomUUID()
+    const post = await Post.create({ missionaryId, content: 'Continua no ar', slug })
+    const like = `/posts/${post.id}/like`
+    const follow = `/users/${author.id}/follow`
+
+    for (const fault of ['refuse', 'freeze'] as const) {
+      await proxy[fault]()
+
+      const pages = await settleAll(
+        Array.from({ length: 10 }, () => browser.as(reader, 'GET', '/feed'))
+      )
+      assert.deepEqual(new Set(pages.map(({ status }) => status)), new Set([200]), fault)
+
+      const start = performance.now()
+      const liked = await browser.as(reader, 'POST', like)
+      const followed = await browser.as(reader, 'POST', follow)
+      assert.isBelow(performance.now() - start, 5_000, `${fault}: a resposta não pode travar`)
+      assert.deepEqual([liked.status, liked.body.data.like.likesCount], [200, 1], fault)
+      assert.deepEqual([followed.status, followed.body.data.follow.followersCount], [200, 1], fault)
+      // Repetir não conta duas vezes
+      const again = await browser.as(reader, 'POST', like)
+      assert.equal(again.body.data.like.likesCount, 1, fault)
+
+      const unliked = await browser.as(reader, 'DELETE', like)
+      const unfollowed = await browser.as(reader, 'DELETE', follow)
+      assert.deepEqual([unliked.status, unliked.body.data.like.likesCount], [200, 0], fault)
+      assert.deepEqual(
+        [unfollowed.status, unfollowed.body.data.follow.followersCount],
+        [200, 0],
+        fault
+      )
+      await proxy.restore()
+      assert.isTrue(await becomes('ready', 200))
+    }
   })
 
   test('uma renovação recusada antes de chegar ao escritor pode ser repetida', async ({

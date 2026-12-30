@@ -13,6 +13,7 @@ import type { AccessTokenService } from '#services/auth/session/access_token_ser
 import type { RefreshCapsuleService } from '#services/auth/session/refresh_capsule_service'
 import type { RefreshIncidentService } from '#services/auth/session/refresh_incident_service'
 import type { RefreshWriter } from '#services/auth/session/refresh_writer'
+import { serviceCounters } from '#services/shared/service_counters'
 import type {
   AccessTokenIdentity,
   AccessTokenSubject,
@@ -249,8 +250,21 @@ export class SessionService {
     return { ...presented, secretDigest }
   }
 
+  /** Pede a troca ao escritor e conta o que aconteceu. */
+  async #exchange(operation: 'rotate' | 'resume', ...request: Parameters<RefreshWriter['rotate']>) {
+    try {
+      const outcome = await this.#engine.writer[operation](...request)
+      serviceCounters.add(`renewal.${outcome.kind}`)
+      return outcome
+    } catch (error) {
+      // NOTE: ninguém sabe se a troca aconteceu; é o caso que a pessoa pode retomar
+      serviceCounters.add('renewal.uncertain')
+      throw error
+    }
+  }
+
   async #renew(operation: 'rotate' | 'resume', input: RefreshInput): Promise<IssuedSession> {
-    const { writer, tokens, capsules, writerEpoch } = this.#engine
+    const { tokens, capsules, writerEpoch } = this.#engine
     const presented = this.#presented(input)
     const { userId, familyId, contextId, binding, browserKey, generation } = presented
     const identity = tokens.newIdentity()
@@ -261,7 +275,7 @@ export class SessionService {
       accessTokenId,
     })
 
-    const outcome = await writer[operation](presented, {
+    const outcome = await this.#exchange(operation, presented, {
       secretDigest: refreshDigest(refreshToken)!,
       capsule: await capsules.seal(refreshToken, linksOf(identity.accessTokenId)),
       ...identity,

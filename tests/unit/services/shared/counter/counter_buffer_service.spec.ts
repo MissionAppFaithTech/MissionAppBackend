@@ -2,8 +2,15 @@ import {
   CounterBufferService,
   withPendingDelta,
 } from '#services/shared/counter/counter_buffer_service'
+import { failFastConnection } from '#config/redis'
+import User from '#models/user'
 import cache from '#services/shared/cache/cache'
+import { OptionalCacheClient } from '#services/shared/cache/optional_cache_client'
+import { createTestUser } from '#tests/functional/auth/helpers'
+import { settleAll } from '#utils/settle_all'
+import db from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
+import { Redis } from 'ioredis'
 import { v7 as uuidv7 } from 'uuid'
 
 const buffer = new CounterBufferService()
@@ -45,11 +52,16 @@ test.group('CounterBufferService', (group) => {
 
     await assert.rejects(async () => {
       await buffer.withCompensatedDeltas(async (record) => {
-        await record([
-          { target: 'userFollowers', id: targetId, delta: 1 },
-          { target: 'userFollowing', id: actorId, delta: 1 },
-        ])
-        throw new Error('simulated commit failure')
+        await db.transaction(async (trx) => {
+          await record(
+            [
+              { target: 'userFollowers', id: targetId, delta: 1 },
+              { target: 'userFollowing', id: actorId, delta: 1 },
+            ],
+            trx
+          )
+          throw new Error('simulated commit failure')
+        })
       })
     }, 'simulated commit failure')
 
@@ -106,5 +118,78 @@ test.group('CounterBufferService', (group) => {
     assert.equal(withPendingDelta(3, overlay, id), 0)
     assert.equal(withPendingDelta(3, new Map([[id, 2]]), id), 5)
     assert.equal(withPendingDelta(3, new Map(), id), 3)
+  })
+})
+
+test.group('CounterBufferService - sem o Dragonfly (ADR-0051)', (group) => {
+  const redis = new Redis({ ...failFastConnection, port: 1, lazyConnect: true })
+  redis.on('error', () => {})
+  const withoutDragonfly = new CounterBufferService(new OptionalCacheClient(redis))
+  const users: User[] = []
+
+  group.setup(() => () => redis.disconnect())
+  group.each.setup(async () => {
+    for (let count = 0; count < 2; count++) {
+      const { user } = await createTestUser()
+      users.push(user)
+    }
+    return async () => {
+      await User.query()
+        .whereIn(
+          'id',
+          users.splice(0).map(({ id }) => id)
+        )
+        .delete()
+    }
+  })
+
+  /** Uma pessoa passa a seguir a outra; `fail` desfaz tudo no fim. */
+  const follow = (follower: User, followed: User, fail = false) =>
+    withoutDragonfly.withCompensatedDeltas((record) =>
+      db.transaction(async (trx) => {
+        await record(
+          [
+            { target: 'userFollowers', id: followed.id, delta: 1 },
+            { target: 'userFollowing', id: follower.id, delta: 1 },
+          ],
+          trx
+        )
+        if (fail) throw new Error('simulated commit failure')
+      })
+    )
+  const counters = async () => {
+    const counts: number[][] = []
+    for (const user of users) {
+      await user.refresh()
+      counts.push([user.followersCount, user.followingCount])
+    }
+    return counts
+  }
+
+  test('soma direto no banco, e desfaz junto com a transação', async ({ assert }) => {
+    const [ana, bruno] = users
+    await assert.rejects(() => follow(ana, bruno, true), 'simulated commit failure')
+    assert.deepEqual(await counters(), [
+      [0, 0],
+      [0, 0],
+    ])
+
+    await follow(ana, bruno)
+    assert.deepEqual(await counters(), [
+      [0, 1],
+      [1, 0],
+    ])
+  })
+
+  test('duas pessoas que se seguem ao mesmo tempo não travam uma à outra', async ({ assert }) => {
+    const [ana, bruno] = users
+    const rounds = 10
+    await settleAll(
+      Array.from({ length: rounds }).flatMap(() => [follow(ana, bruno), follow(bruno, ana)])
+    )
+    assert.deepEqual(await counters(), [
+      [rounds, rounds],
+      [rounds, rounds],
+    ])
   })
 })

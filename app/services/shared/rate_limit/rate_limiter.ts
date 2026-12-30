@@ -10,8 +10,12 @@ import { createHmac } from 'node:crypto'
 
 const PACE_WINDOW_SECONDS = 60
 const MIN_RETRY_AFTER_SECONDS = 1
-/** Parte do ritmo normal que cada processo aceita sozinho com o Dragonfly fora do ar. */
-const LOCAL_FALLBACK_SHARE = 0.1
+/**
+ * Parte do ritmo normal que cada processo aceita sozinho com o Dragonfly fora do ar. Um
+ * endereço pode ser uma igreja inteira, espalhada por todas as réplicas; uma pessoa ou
+ * sessão mantém o próprio limite, senão abrir uma página já o esgotaria.
+ */
+const LOCAL_FALLBACK_SHARE = { ip: 0.1, user: 1, session: 1 } as const
 /** Um aviso por minuto durante a queda, em vez de um por requisição. */
 const OUTAGE_LOG_INTERVAL_MS = 60_000
 
@@ -152,7 +156,8 @@ export class RateLimiter {
 
   #localRateOf(name: PacePolicyName): PaceRate {
     const { perMinute, burst } = this.#paceOf(name)
-    const share = (value: number) => Math.max(1, Math.floor(value * LOCAL_FALLBACK_SHARE))
+    const part = LOCAL_FALLBACK_SHARE[PACE_POLICIES[name].subject]
+    const share = (value: number) => Math.max(1, Math.floor(value * part))
     return { perMinute: share(perMinute), burst: share(burst) }
   }
 

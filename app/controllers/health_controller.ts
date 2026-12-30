@@ -1,5 +1,6 @@
 import { sessionEngine } from '#services/auth/session/session_engine'
 import optionalCache from '#services/shared/cache/optional_cache'
+import { serviceStatusOf } from '#services/shared/service_status'
 import { getKeyManagementProvider } from '#services/shared/crypto/kms/kms_factory'
 import { settleAll } from '#utils/settle_all'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -44,6 +45,9 @@ async function checkSessionWriter(): Promise<boolean> {
   }
 }
 
+const namesOf = (states: Record<string, boolean>) =>
+  Object.fromEntries(Object.entries(states).map(([name, up]) => [name, up ? 'up' : 'down']))
+
 /**
  * Probes de liveness e readiness para deploy em VPS (Docker healthcheck) e
  * clusters multi-réplica Kubernetes / VKS (ADR-0046).
@@ -57,7 +61,7 @@ export default class HealthController {
   async ready({ response }: HttpContext) {
     response.header('Cache-Control', 'no-store')
 
-    const [database, redis, kms, sessionWriter, recoveryKeys] = await settleAll([
+    const [database, mainDragonflyUptime, kms, sessionWriter, recoveryKeys] = await settleAll([
       db
         .rawQuery('SELECT 1')
         .timeout(HEALTH_CHECK_TIMEOUT_MS)
@@ -65,27 +69,34 @@ export default class HealthController {
         .catch(() => false),
       // NOTE: a conexão que falha rápido: a comum espera o Dragonfly voltar, e a sonda
       // ficaria sem resposta justamente quando precisa avisar
-      optionalCache.ping().catch(() => false),
+      optionalCache
+        .vitals()
+        .then(({ uptimeSeconds }) => uptimeSeconds)
+        .catch(() => null),
       checkKmsHealth(),
       checkSessionWriter(),
       checkRecoveryKeys(),
     ])
-
+    const { serves, functions, reopensInSeconds } = serviceStatusOf({
+      database,
+      mainDragonflyUptime,
+      kms,
+      sessionWriter,
+      recoveryKeys,
+    })
     const checks = {
-      database: database ? 'up' : 'down',
-      redis: redis ? 'up' : 'down',
-      kms: kms ? 'up' : 'down',
-      sessionWriter: sessionWriter ? 'up' : 'down',
-      recoveryKeys: recoveryKeys ? 'up' : 'down',
+      database,
+      redis: mainDragonflyUptime !== null,
+      kms,
+      sessionWriter,
+      recoveryKeys,
     }
 
-    // NOTE: sem o escritor só o login e a renovação param (ADR-0049): tirar a réplica do
-    // ar derrubaria também quem já entrou e as páginas públicas. O estado sai no corpo.
-    // Com outra chave de recuperação, só esta réplica sai: as outras têm a certa.
-    if (database && redis && kms && recoveryKeys) {
-      return response.ok({ status: 'ok', checks })
-    }
-
-    return response.serviceUnavailable({ status: 'degraded', checks })
+    return response.status(serves ? 200 : 503).send({
+      status: Object.values({ ...functions, ...checks }).every(Boolean) ? 'ok' : 'degraded',
+      functions: namesOf(functions),
+      ...(reopensInSeconds ? { reopensInSeconds } : {}),
+      checks: namesOf(checks),
+    })
   }
 }

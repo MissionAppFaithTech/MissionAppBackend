@@ -95,7 +95,8 @@ export async function unreachableKms(): Promise<Record<string, string>> {
   }
 }
 
-type Health = { status: number; checks?: Record<string, 'up' | 'down'> } | null
+type States = Record<string, 'up' | 'down'>
+type Health = { status: number; functions?: States; checks?: States } | null
 
 /** Servidor HTTP real num processo próprio, encerrado no fim do teste. */
 export async function startServer(cleanup: Cleanup, extraEnv: Record<string, string> = {}) {
@@ -109,8 +110,9 @@ export async function startServer(cleanup: Cleanup, extraEnv: Record<string, str
       const response = await fetch(`http://127.0.0.1:${port}/health/${probe}`, {
         signal: AbortSignal.timeout(5000),
       })
-      const body = (await response.json()) as { checks?: Record<string, 'up' | 'down'> }
-      return { status: response.status, checks: body.checks }
+      const body = (await response.json()) as { functions?: States; checks?: States }
+      const { functions, checks } = body
+      return { status: response.status, ...(functions ? { functions } : {}), checks }
     } catch {
       return null
     }

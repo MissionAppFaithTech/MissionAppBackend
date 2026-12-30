@@ -86,10 +86,13 @@ export class FollowsService {
         if (inserted.length > 0) {
           // NOTE: batch Lua atômico gravado antes do commit (ADR-0044) e
           // compensado automaticamente se o commit falhar
-          await record([
-            { target: 'userFollowers', id: target.id, delta: 1 },
-            { target: 'userFollowing', id: actor.id, delta: 1 },
-          ])
+          await record(
+            [
+              { target: 'userFollowers', id: target.id, delta: 1 },
+              { target: 'userFollowing', id: actor.id, delta: 1 },
+            ],
+            trx
+          )
         }
       })
     })
@@ -136,10 +139,13 @@ export class FollowsService {
           .returning('id')
 
         if (deleted.length > 0) {
-          await record([
-            { target: 'userFollowers', id: target.id, delta: -1 },
-            { target: 'userFollowing', id: actor.id, delta: -1 },
-          ])
+          await record(
+            [
+              { target: 'userFollowers', id: target.id, delta: -1 },
+              { target: 'userFollowing', id: actor.id, delta: -1 },
+            ],
+            trx
+          )
         }
       })
     })

@@ -213,7 +213,10 @@ test.group('Rate limit - usuário autenticado (ADR-0047)', (group) => {
     const { token } = await loggedUser(client)
 
     await withLimiterDown(async () => {
-      await expectStatus(client.get(url.profile()).bearerToken(token), 200)
+      // Uma página faz várias leituras de uma vez: a pessoa mantém o próprio limite
+      for (let read = 0; read < 10; read++) {
+        await expectStatus(client.get(url.profile()).bearerToken(token), 200)
+      }
 
       const write = await client.patch(url.updateProfile()).bearerToken(token).json({})
       write.assertStatus(503)

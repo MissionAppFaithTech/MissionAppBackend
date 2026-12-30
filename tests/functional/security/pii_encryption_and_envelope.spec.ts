@@ -408,6 +408,7 @@ test.group(
       ready.assertStatus(200)
       assert.deepEqual(ready.body(), {
         status: 'ok',
+        functions: { publicPages: 'up', reading: 'up', signedOperations: 'up', signIn: 'up' },
         checks: { database: 'up', redis: 'up', kms: 'up', sessionWriter: 'up', recoveryKeys: 'up' },
       })
     })
