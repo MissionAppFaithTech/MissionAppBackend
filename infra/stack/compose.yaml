@@ -13,6 +13,13 @@ x-hardened: &hardened
   cap_drop: [ALL]
   security_opt: ['no-new-privileges:true']
 
+# Tudo sobe ao mesmo tempo, às vezes logo depois de construir as imagens: numa máquina ocupada, um
+# serviço pode levar minutos. Falhas nesse começo não contam.
+x-patience: &patience
+  start_period: 5m
+  start_interval: 2s
+  retries: 5
+
 x-api: &api
   <<: *hardened
   image: missionapp-api
@@ -43,8 +50,8 @@ services:
     healthcheck:
       # Pela rede: durante a preparação ele só responde pelo socket
       test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'missionapp']
+      <<: *patience
       interval: 2s
-      retries: 30
 
   dragonfly:
     image: docker.dragonflydb.io/dragonflydb/dragonfly:v1.39.0
@@ -63,8 +70,8 @@ services:
     networks: [data, replay]
     healthcheck: &dragonfly-check
       test: ['CMD-SHELL', 'redis-cli ping | grep -q PONG']
+      <<: *patience
       interval: 2s
-      retries: 30
 
   # Só guarda qual renovação ainda vale: sem disco, de propósito (ADR-0049)
   dragonfly-auth:
@@ -91,8 +98,8 @@ services:
     networks: [media]
     healthcheck:
       test: ['CMD', 'curl', '-fs', 'http://127.0.0.1:9000/minio/health/live']
+      <<: *patience
       interval: 2s
-      retries: 30
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:9.4.2
@@ -105,8 +112,8 @@ services:
     networks: [data]
     healthcheck:
       test: ['CMD-SHELL', 'curl -fs http://127.0.0.1:9200/_cluster/health > /dev/null']
+      <<: *patience
       interval: 3s
-      retries: 40
 
   openbao:
     image: quay.io/openbao/openbao:2.2.2
@@ -175,8 +182,8 @@ services:
         - node
         - -e
         - "fetch('http://127.0.0.1:3333/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      <<: *patience
       interval: 5s
-      retries: 20
 
   queue-workers: { <<: *worker, command: ['node', 'ace.js', 'queue:workers'] }
   counters-sync: { <<: *worker, command: ['node', 'ace.js', 'queue:counters-sync'] }
@@ -244,8 +251,8 @@ services:
       minio: { condition: service_healthy }
     healthcheck:
       test: ['CMD', 'nc', '-z', '127.0.0.1', '${STACK_PORT}']
+      <<: *patience
       interval: 2s
-      retries: 30
 
   # Os e-mails da API param aqui
   mail-bridge:
