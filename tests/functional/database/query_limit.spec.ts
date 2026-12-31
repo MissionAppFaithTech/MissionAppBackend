@@ -73,7 +73,8 @@ test.group('Limite das consultas', () => {
   }) => {
     const { proxy, client } = await singleConnection(cleanup, LIMIT_MS)
     const table = `limite_${randomUUID().replaceAll('-', '')}`
-    await client.rawQuery(`CREATE TABLE ${table} (id int)`)
+    // NOTE: pela conexão comum: o prazo curto é só do que o teste observa
+    await db.rawQuery(`CREATE TABLE ${table} (id int)`)
     cleanup(async () => void (await db.rawQuery(`DROP TABLE ${table}`)))
     const before = await backendOf(client)
 
