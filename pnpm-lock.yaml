@@ -190,7 +190,7 @@ overrides:
   minimatch@>=11.0.0 <11.0.25: 11.0.25
   js-yaml@^4: 4.3.3
   '@opentelemetry/api': 1.10.0
-  msgpackr: 2.1.4
+  msgpackr: 2.1.5
 
 patchedDependencies:
   jsonschema@1.5.0: dca3fa539faeef0ead30ccac3dfdc155a31ea77fbf2755fcccd903b38de4a9ba
@@ -3025,8 +3025,8 @@ packages:
     resolution: {integrity: sha512-/dOQboWnkR1cjm88XyH/cGSivECGgyQu3814+bNUAq5wACQC8Ya/CViB9WApvWJ5Hya/JJQQmUeBFOZj8MLjGA==}
     hasBin: true
 
-  msgpackr@2.1.4:
-    resolution: {integrity: sha512-TvP18sX5U3MXoHHSUZen/FagaNTEJObyb8OlnJcNbqN6Ux/oCwYJrHhCOzi31bItyW/Efz1IDnRDKQ23j4ZuvA==}
+  msgpackr@2.1.5:
+    resolution: {integrity: sha512-H9q/Btx6XRddCN92h4cE+RIxKNHAcEfdSB2DlAoPoEnSQB1xbs4vbi5RYirRicDAVUh1WOhIuxjcin4CaeXTmw==}
 
   napi-postinstall@0.3.7:
     resolution: {integrity: sha512-jyU4cU4kVAmy/3qjP+DcoQTNXfINHc+dFw54gGqWC8nu0mpV0kOnk7kff+J+Q18SbX0k3Np8Rm7yFjd3phatNQ==}
@@ -5361,7 +5361,7 @@ snapshots:
   bullmq@6.7.14(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1):
     dependencies:
       cron-parser: 5.10.7
-      msgpackr: 2.1.4
+      msgpackr: 2.1.5
       node-abort-controller: 3.1.1
       semver: 7.8.6
       tslib: 2.9.1
@@ -6304,7 +6304,7 @@ snapshots:
       '@msgpackr-extract/msgpackr-extract-win32-x64': 3.0.7
     optional: true
 
-  msgpackr@2.1.4:
+  msgpackr@2.1.5:
     optionalDependencies:
       msgpackr-extract: 3.0.7
 
