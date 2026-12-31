@@ -24,18 +24,16 @@ openssl, cerca de 5 GB de memória livre e do repositório do site ao lado deste
 
 ## Instalar a autoridade no navegador
 
-Ela só vale para `missionapp.localhost`. No Windows, com o projeto no WSL, rode no PowerShell, dentro da pasta deste
-repositório:
+No Windows, com o projeto no WSL:
 
-```powershell
-Import-Certificate -FilePath infra\stack\.local\trusted\ca.crt -CertStoreLocation Cert:\CurrentUser\Root
+```bash
+just stack-trust     # instala; o Windows pede uma confirmação
+just stack-untrust   # remove
 ```
 
-O Windows pede uma confirmação. Vale para Chrome e Edge, só na sua conta. Para remover:
-
-```powershell
-Get-ChildItem Cert:\CurrentUser\Root | Where-Object Subject -like '*MissionApp interno*' | Remove-Item
-```
+Vale para o Chrome e o Edge, só na sua conta. A autoridade só assina para `missionapp.localhost`: um certificado dela para
+outro site ou para um endereço IP é recusado. Se você apagar `infra/stack/.local`, uma autoridade nova é criada: rode
+`stack-untrust` antes e `stack-trust` depois.
 
 No Firefox: Configurações → Privacidade e Segurança → Certificados → Ver certificados → Autoridades → Importar.
 
