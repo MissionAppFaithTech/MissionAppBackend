@@ -1,6 +1,7 @@
+import { freePort } from '#tests/helpers/free_port'
 import { once } from 'node:events'
 import { connect, createServer } from 'node:net'
-import type { AddressInfo, Server, Socket } from 'node:net'
+import type { Server, Socket } from 'node:net'
 
 type Mode = 'forward' | 'freeze'
 
@@ -19,14 +20,15 @@ export class FaultProxy {
   readonly #pairs = new Set<readonly [Socket, Socket]>()
   #server: Server | null = null
   #mode: Mode = 'forward'
-  #port = 0
+  readonly #port: number
 
-  private constructor(target: { host: string; port: number }) {
+  private constructor(target: { host: string; port: number }, port: number) {
     this.#target = target
+    this.#port = port
   }
 
   static async start(target: { host: string; port: number }): Promise<FaultProxy> {
-    const proxy = new FaultProxy(target)
+    const proxy = new FaultProxy(target, await freePort())
     await proxy.#listen()
     return proxy
   }
@@ -73,7 +75,6 @@ export class FaultProxy {
     const server = createServer((client) => this.#accept(client))
     server.listen(this.#port, '127.0.0.1')
     await once(server, 'listening')
-    this.#port = (server.address() as AddressInfo).port
     this.#server = server
   }
 
