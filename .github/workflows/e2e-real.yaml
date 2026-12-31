@@ -38,7 +38,8 @@ jobs:
         env:
           BRANCH: ${{ github.head_ref || 'main' }}
         run: |
-          if git ls-remote --exit-code --heads https://github.com/MissionAppFaithTech/MissionAppFrontend.git "refs/heads/$BRANCH" > /dev/null; then
+          # NOTE: o Renovate usa os mesmos nomes de branch nos dois repositórios, sem relação entre elas.
+          if [[ "$BRANCH" != renovate/* ]] && git ls-remote --exit-code --heads https://github.com/MissionAppFaithTech/MissionAppFrontend.git "refs/heads/$BRANCH" > /dev/null; then
             echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
           else
             echo "ref=main" >> "$GITHUB_OUTPUT"

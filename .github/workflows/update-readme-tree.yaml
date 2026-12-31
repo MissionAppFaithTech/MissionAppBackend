@@ -29,10 +29,10 @@ jobs:
       - name: Create pull request
         uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
         with:
-          commit-message: 'docs: atualizar árvore de diretórios'
+          commit-message: 'docs: update the directory tree'
           branch: chore/update-docs-tree
           delete-branch: true
-          title: 'docs: atualização automática da árvore de diretórios'
+          title: 'docs: automatic update of the directory tree'
           body: |
             # 🤖 **Atualização Automática**
 
