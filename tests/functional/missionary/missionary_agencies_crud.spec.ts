@@ -7,6 +7,7 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
 import { test } from '@japa/runner'
 import { uniqueClientIp } from '#tests/functional/missionary/helpers'
+import { runCommitHooks } from '#tests/helpers/commit_hooks'
 
 type TokensBody = { data: { accessToken: string } }
 type ApiBody = { data: Record<string, any> }
@@ -182,6 +183,7 @@ test.group('Missionary agencies - CRUD', (group) => {
         .json({ phoneNumber: '+5511933344455', ...body })
       created.assertStatus(200)
     }
+    await runCommitHooks()
 
     const createdNames = new Set(['Alfa Central', 'Beta Norte', 'Gamma 100%'])
     const names = async (qs: Record<string, string>) => {

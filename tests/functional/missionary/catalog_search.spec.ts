@@ -3,6 +3,7 @@ import MissionaryAgency from '#models/missionary_agency'
 import User from '#models/user'
 import { createTestUser } from '#tests/functional/auth/helpers'
 import { uniqueClientIp } from '#tests/functional/missionary/helpers'
+import { runCommitHooks } from '#tests/helpers/commit_hooks'
 import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
 import { test } from '@japa/runner'
@@ -369,6 +370,7 @@ test.group('Busca de catálogos - índice acompanha o banco (ADR-0042)', (group)
         .header('Authorization', `Bearer ${token}`)
         .json({ name: `Comunidade Esperança ${m}` })
       created.assertStatus(200)
+      await runCommitHooks()
       const id = (created.body() as { data: Record<string, { id: string }> }).data[catalog.itemKey]
         .id
       assert.deepEqual(await searchNames(client, catalog, `esperanca ${m}`), [
@@ -380,6 +382,7 @@ test.group('Busca de catálogos - índice acompanha o banco (ADR-0042)', (group)
         .header('Authorization', `Bearer ${token}`)
         .json({ name: `Comunidade Renovação ${m}` })
       renamed.assertStatus(200)
+      await runCommitHooks()
       assert.deepEqual(await searchNames(client, catalog, `renovacao ${m}`), [
         `Comunidade Renovação ${m}`,
       ])
@@ -388,6 +391,7 @@ test.group('Busca de catálogos - índice acompanha o banco (ADR-0042)', (group)
         .delete(router.builder().params({ id }).make(`${catalog.routes}.destroy`)!)
         .header('Authorization', `Bearer ${token}`)
       removed.assertStatus(200)
+      await runCommitHooks()
       assert.deepEqual(await searchNames(client, catalog, `renovacao ${m}`), [])
     })
 
@@ -405,6 +409,7 @@ test.group('Busca de catálogos - índice acompanha o banco (ADR-0042)', (group)
           .header('Authorization', `Bearer ${token}`)
           .json({ name: `Comunidade Fila ${marker()}` })
         created.assertStatus(200)
+        await runCommitHooks()
         const id = (created.body() as { data: Record<string, { id: string }> }).data[
           catalog.itemKey
         ].id
