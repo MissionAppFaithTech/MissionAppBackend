@@ -381,6 +381,16 @@ stack-down:
 stack-reset:
     {{STACK}} down --volumes
 
+# Faz o Chrome e o Edge do Windows aceitarem o certificado do ensaio (pede confirmação)
+[group('stack')]
+stack-trust:
+    sh infra/stack/trust.sh install
+
+# Desfaz o stack-trust
+[group('stack')]
+stack-untrust:
+    sh infra/stack/trust.sh remove
+
 # Logs do ensaio
 [group('stack')]
 stack-logs:
