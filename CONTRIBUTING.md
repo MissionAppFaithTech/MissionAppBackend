@@ -199,19 +199,19 @@ Convenções de prefixo:
 
 ### Commits
 
-Siga o padrão [Conventional Commits](https://www.conventionalcommits.org/):
+Siga o padrão [Conventional Commits](https://www.conventionalcommits.org/), em **inglês**, no imperativo e em minúsculas. O título do Pull Request segue a mesma regra, porque vira o título do commit na `main`:
 
 ```
-<tipo>(<escopo opcional>): <descrição imperativa em minúsculas>
+<type>(<optional scope>): <imperative description in lowercase>
 ```
 
 Exemplos:
 
 ```
-feat(auth): adicionar verificação de expiração do token de verificação de email
-fix(doações): corrigir arredondamento de moeda no payload pix
-docs(adr): adicionar ADR-0015 para estratégia de autenticação
-test(missionários): adicionar teste de integração para atualização de perfil
+feat(auth): check whether the e-mail verification token has expired
+fix(donations): fix the currency rounding in the pix payload
+docs(adr): add ADR-0015 for the authentication strategy
+test(missionary): add an integration test for the profile update
 ```
 
 ---
@@ -253,6 +253,7 @@ O CI rejeitará PRs com erros de lint ou falhas de typecheck.
 
 - **Identificadores** (variáveis, funções, classes, arquivos, pastas) sempre em **inglês**.
 - **Comentários e JSDoc** sempre em **português (pt-BR)**.
+- **Commits e títulos de Pull Request** sempre em **inglês**. A descrição do Pull Request continua em português.
 
 ### Comentários no código
 
