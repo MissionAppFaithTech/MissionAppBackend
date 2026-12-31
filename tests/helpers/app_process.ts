@@ -1,8 +1,6 @@
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
-import { createServer } from 'node:net'
-import type { AddressInfo } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 
 type Env = Record<string, string>
@@ -13,15 +11,6 @@ const START_TIMEOUT_MS = 25_000
 
 /** Tempo que o Docker espera entre o SIGTERM e o SIGKILL. */
 export const STOP_GRACE_MS = 10_000
-
-export async function freePort(): Promise<number> {
-  const server = createServer().listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const { port } = server.address() as AddressInfo
-  server.close()
-  await once(server, 'close')
-  return port
-}
 
 /** Repete `check` até dar certo ou o prazo acabar. */
 export async function eventually(

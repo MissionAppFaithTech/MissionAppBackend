@@ -1,5 +1,6 @@
-import { AppProcess, eventually, freePort } from '#tests/helpers/app_process'
+import { AppProcess, eventually } from '#tests/helpers/app_process'
 import { FaultProxy } from '#tests/helpers/fault_proxy'
+import { freePort } from '#tests/helpers/free_port'
 import { refreshWriterConnection } from '#config/redis'
 import env from '#start/env'
 
