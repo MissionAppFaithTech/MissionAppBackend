@@ -5,7 +5,7 @@
 #   node ace.js migration:run --force    uma vez, antes de a versão nova entrar
 #   node ace.js queue:workers     um processo por comando `queue:*`
 
-FROM node:26.15.0-trixie-slim AS base
+FROM node:26.15.1-trixie-slim AS base
 WORKDIR /app
 # Nenhum script de instalação roda: o argon2 e o sharp já vêm compilados.
 ENV CI=1 HUSKY=0 npm_config_store_dir=/pnpm/store
@@ -22,7 +22,7 @@ RUN node ace build && rm -rf build/tests build/bin/test.*
 FROM base AS dependencies
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --prod --frozen-lockfile --ignore-scripts
 
-FROM node:26.15.0-trixie-slim
+FROM node:26.15.1-trixie-slim
 # Em produção só o node roda: sem npm, há menos o que atualizar e explorar.
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /opt/yarn-*
 ENV NODE_ENV=production TZ=UTC HOST=0.0.0.0 PORT=3333
