@@ -24,6 +24,8 @@ overrides:
   # (via @adonisjs/assembler) e no eslint-plugin-import-x (>=4.19 aceita a 11).
   'minimatch@^10': 11.0.25
   'minimatch@>=11.0.0 <11.0.25': 11.0.25
+  # NOTE: corrige GHSA-2xrw-5p2q-h55j (high) no js-yaml das ferramentas de desenvolvimento.
+  'js-yaml@^4': 4.3.3
   # NOTE: o @opentelemetry/core 2.x (via @elastic/transport) exige api <1.10.
   '@opentelemetry/api': 1.10.0
   # NOTE: corrige SNYK-JS-MSGPACKR-22744130 (high) no msgpackr 2.1.2 do bullmq 6.4.1.
