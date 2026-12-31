@@ -109,9 +109,12 @@ test.group('Ciclo de vida - servidor HTTP', (group) => {
       assert.isTrue(await becomes('ready', 200))
 
       await proxy.freeze()
-      const frozen = await health('ready')
-      assert.equal(frozen?.status, 503)
-      assert.equal(frozen?.checks?.[check], 'down')
+      // NOTE: a primeira sonda usa a conexão que já existia; as seguintes precisam abrir outra
+      for (const attempt of ['primeira', 'segunda', 'terceira']) {
+        const frozen = await health('ready')
+        assert.equal(frozen?.status, 503, `${attempt} sonda`)
+        assert.equal(frozen?.checks?.[check], 'down', `${attempt} sonda`)
+      }
 
       await proxy.restore()
       assert.isTrue(await becomes('ready', 200))
