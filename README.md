@@ -33,10 +33,10 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 .
 ├── app
 │   ├── auth
-│   │   ├── guards
-│   │   └── providers
+│   │   └── guards
 │   ├── constants
 │   ├── controllers
+│   │   ├── admin
 │   │   ├── auth
 │   │   ├── financial_config
 │   │   ├── impact_project
@@ -46,22 +46,23 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │   │   ├── security
 │   │   └── user
 │   ├── enums
+│   │   ├── auth
 │   │   ├── authentication_audit
 │   │   ├── financial_config
 │   │   ├── media_asset
 │   │   ├── missionary
 │   │   ├── post
-│   │   ├── refresh_token
+│   │   ├── security_notification
 │   │   ├── user
 │   │   └── user_action_audit
 │   ├── events
 │   │   ├── auth
-│   │   ├── financial_config
 │   │   ├── media_asset
 │   │   ├── missionary
 │   │   └── user
 │   ├── exceptions
 │   │   ├── auth
+│   │   ├── financial_config
 │   │   ├── impact_project
 │   │   ├── media_asset
 │   │   ├── missionary
@@ -74,10 +75,11 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │   │   ├── counter
 │   │   ├── financial_config
 │   │   ├── media_asset
+│   │   ├── missionary
+│   │   ├── security_notification
 │   │   └── user
 │   ├── listeners
 │   │   ├── auth
-│   │   ├── financial_config
 │   │   ├── media_asset
 │   │   ├── missionary
 │   │   └── user
@@ -85,31 +87,31 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │   ├── models
 │   │   ├── filters
 │   │   └── mixins
+│   ├── policies
 │   ├── queues
 │   ├── services
 │   │   ├── auth
+│   │   │   └── session
 │   │   ├── financial_config
 │   │   ├── impact_project
 │   │   ├── media_asset
 │   │   ├── missionary
 │   │   ├── post
 │   │   ├── search
+│   │   ├── security_notification
 │   │   ├── shared
 │   │   │   ├── cache
 │   │   │   ├── counter
 │   │   │   ├── crypto
 │   │   │   │   └── kms
+│   │   │   ├── rate_limit
 │   │   │   └── search
 │   │   ├── storage
 │   │   └── user
 │   ├── transformers
 │   ├── types
-│   │   ├── auth
 │   │   ├── events
-│   │   │   ├── auth
-│   │   │   ├── financial_config
 │   │   │   ├── media_asset
-│   │   │   ├── missionary
 │   │   │   └── user
 │   │   ├── http
 │   │   ├── jobs
@@ -118,10 +120,12 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │   │       ├── auth
 │   │       ├── financial_config
 │   │       ├── post
+│   │       ├── security_notification
 │   │       ├── shared
 │   │       └── user
 │   ├── utils
 │   └── validators
+│       ├── admin
 │       ├── financial_config
 │       ├── impact_project
 │       ├── media_asset
@@ -133,6 +137,7 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │       └── user
 ├── bin
 ├── bruno
+│   ├── admin
 │   ├── auth
 │   │   └── sessions
 │   ├── environments
@@ -140,14 +145,13 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │   │   └── admin
 │   ├── impact_project
 │   │   └── admin
+│   ├── lib
 │   ├── media_asset
 │   ├── missionary
 │   │   └── admin
 │   ├── post
 │   │   └── admin
 │   └── user
-├── client
-│   └── registry
 ├── commands
 ├── config
 ├── database
@@ -166,7 +170,21 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │   ├── architecture
 │   │   ├── decisions
 │   │   └── templates
-│   └── deployment
+│   ├── deployment
+│   └── operations
+├── infra
+│   ├── docker
+│   ├── monitoring
+│   │   └── grafana
+│   │       ├── dashboards
+│   │       └── provisioning
+│   │           ├── dashboards
+│   │           └── datasources
+│   ├── nginx
+│   │   ├── edge
+│   │   └── templates
+│   ├── openbao
+│   └── stack
 ├── patches
 ├── providers
 ├── resources
@@ -177,6 +195,7 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │           ├── auth
 │           ├── components
 │           ├── financial_config
+│           ├── missionary
 │           └── user
 ├── start
 ├── stubs
@@ -185,45 +204,62 @@ O **MissionApp** é uma plataforma open-source de conexão entre **missionários
 │       └── util
 ├── tests
 │   ├── functional
+│   │   ├── admin
 │   │   ├── auth
+│   │   │   └── session
+│   │   ├── commands
 │   │   ├── counter
+│   │   ├── database
 │   │   ├── errors
 │   │   ├── financial_config
 │   │   ├── follower
 │   │   ├── impact_project
+│   │   ├── lifecycle
 │   │   ├── media_asset
 │   │   ├── missionary
 │   │   ├── post
 │   │   ├── rate_limit
 │   │   ├── security
+│   │   ├── security_notification
 │   │   └── user
+│   ├── helpers
+│   ├── performance
+│   │   ├── lib
+│   │   ├── load
+│   │   └── smoke
 │   └── unit
+│       ├── ci
 │       ├── commands
 │       ├── config
 │       ├── constants
 │       ├── docs
 │       ├── exceptions
+│       ├── helpers
 │       ├── jobs
 │       │   ├── auth
 │       │   ├── catalog
 │       │   ├── financial_config
+│       │   ├── missionary
 │       │   └── user
 │       ├── listeners
+│       │   ├── missionary
 │       │   └── user
 │       ├── providers
 │       ├── services
 │       │   ├── auth
+│       │   │   └── session
 │       │   ├── search
 │       │   ├── shared
 │       │   │   ├── cache
 │       │   │   ├── counter
-│       │   │   └── crypto
+│       │   │   ├── crypto
+│       │   │   └── rate_limit
 │       │   └── storage
 │       ├── utils
 │       └── validators
 └── tmp
 
-192 directories
+228 directories
 ```
 <!-- readme-tree end -->
 
